@@ -50,3 +50,32 @@ Fill in before building or submitting:
 
 The `development` profile is a simulator build; for a dev client, `npx expo install expo-dev-client`
 and add `"developmentClient": true`.
+
+## Local Android APK
+
+Use Node 22.23.2 or newer, Java 17 and the [Android SDK](https://developer.android.com/tools/sdkmanager).
+Expo SDK 58 compiles against API 37 with Android Build Tools 37.0.0 and NDK 27.1.12297006. Some Android library jobs also use Build Tools 36.0.0.
+Set the two Connect build values described above and leave `EXPO_PUBLIC_VENKYCODE_DEMO` unset.
+From `mobile/`, generate the Android project and build an unsigned APK:
+
+```sh
+npm ci
+npx expo prebuild --platform android --no-install
+cd android
+./gradlew :app:assembleRelease -PvenkyAndroidUnsignedRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+```
+
+On Windows, call `gradlew.bat` for the last command. Gradle writes the APK under
+`app/build/outputs/apk/release/`. The unsigned build is for build checks and separate signing.
+If Windows CMake emits `CLANG_~1.EXE` and the linker reports missing C++ runtime symbols, add
+`--init-script ../scripts/clang-windows.init.gradle` from the generated Android folder.
+If the SDK's Ninja repeatedly regenerates `build.ninja`, build with a short checkout path or a
+current Ninja in an isolated SDK. The local candidate used Ninja 1.12.1.
+For a direct download, use the approved existing Android release signer for `com.aicodeking.venky`.
+An APK with a different signing certificate cannot update earlier installations signed by that key.
+
+Use Android Build Tools' [`zipalign`](https://developer.android.com/tools/zipalign) before signing and
+[`apksigner verify --verbose --print-certs`](https://developer.android.com/tools/apksigner) afterward.
+Match the verified certificate SHA-256 against the approved signer fingerprint and generate a separate
+SHA-256 file for the signed APK. Keep private keys and passwords outside the repository and build logs.
+Test the signed artifact on a clean emulator or a designated test device before distributing it.

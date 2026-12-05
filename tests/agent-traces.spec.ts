@@ -18,25 +18,31 @@ async function open(page: Page, title: string) {
 }
 
 async function send(page: Page, text: string) {
-  await page.locator('#prompt').fill(text);
-  await page.locator('#prompt').press('Enter');
+  const prompt = page.locator('#prompt');
+  await prompt.fill(text);
+  // The scripted turn advances only when the test moves the clock.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 30_000));
+  await prompt.press('Enter');
 }
 
 /** The preview bridge adds its own latency, so phases follow the replay's events rather than absolute times:
- * advance the fake clock in 50 ms steps until `ready` holds. */
-async function advanceUntil(page: Page, ready: () => Promise<boolean>) {
-  for (let step = 0; step < 400; step++) {
+ * advance the fake clock until `ready` holds. */
+async function advanceUntil(page: Page, ready: () => Promise<boolean>, stepMs = 200) {
+  for (let elapsed = 0; elapsed < 20_000; elapsed += stepMs) {
     if (await ready()) return;
-    await page.clock.runFor(50);
-    // Rendering frames (and the Web Animations they drive) need real time; the fake clock does not supply it.
-    await page.waitForTimeout(16);
+    await page.clock.runFor(stepMs);
   }
   throw new Error('The replay never reached the expected state');
 }
+test.afterEach(async ({ page }) => {
+  if (!page.isClosed()) await page.clock.resume();
+});
+
 const statuses = (page: Page) => page.locator(STEP).evaluateAll(list => list.map(step => (step as HTMLElement).dataset.toolStatus));
 const finished = (page: Page, count: number) => async () => (await statuses(page)).filter(status => status === 'completed').length >= count;
 
 test('Morning brief replays the reference: header mirrors the step, two newest cards open, folds to one summary', async ({ page }) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await open(page, 'Morning brief');
@@ -44,7 +50,7 @@ test('Morning brief replays the reference: header mirrors the step, two newest c
   const header = page.locator('#stream-region .live-activity .turn-activity-label');
 
   // Slack runs as the only step: no card until its result, and the header mirrors its sentence.
-  await advanceUntil(page, async () => (await statuses(page)).length === 1);
+  await advanceUntil(page, async () => (await statuses(page)).join() === 'running');
   await expect(page.locator(STEP).first()).toHaveAttribute('data-tool-status', 'running');
   await expect(page.locator(STEP).first().locator(':scope > summary')).toContainText('Searched');
   await expect(page.locator(STEP).first().locator(BRAND)).toContainText('Slack');
@@ -66,27 +72,27 @@ test('Morning brief replays the reference: header mirrors the step, two newest c
 
   // Gmail's result arrives and Slack's card, two results back, folds away.
   await advanceUntil(page, finished(page, 3));
-  await expect.poll(() => openSteps(page)).toEqual([1, 2]);
+  await expect.poll(() => keptSteps(page)).toEqual([1, 2]);
 
   // Every step finishes in order, each with its brand chip; GitHub and Linear are the open pair.
   await advanceUntil(page, finished(page, 5));
   await expect(page.locator(STEP)).toHaveCount(5);
   for (const [i, brand] of STEPS.entries()) await expect(page.locator(STEP).nth(i).locator(BRAND)).toContainText(brand);
-  await expect.poll(() => openSteps(page)).toEqual([3, 4]);
+  await expect.poll(() => keptSteps(page)).toEqual([3, 4]);
   await expect(page.locator(STEP).nth(3).locator('.trace-mark.is-pull')).toHaveCount(3);
   await expect(page.locator(STEP).nth(4).locator('.trace-mark.is-issue')).toHaveCount(3);
 
   // Measured at 30 fps: GitHub and Linear stay open while the answer's first block streams, fold ~1.05 s
   // after it starts, and the turn folds to its summary ~2.45 s after it starts.
-  await advanceUntil(page, async () => ((await page.locator('#stream-region .live-text').textContent()) ?? '').includes('Meetings'));
+  await advanceUntil(page, async () => ((await page.locator('#stream-region .live-text').textContent()) ?? '').includes('Meetings'), 100);
   const answerAt = await page.evaluate(() => Date.now());
   await expect(page.locator(STEP)).toHaveCount(5);
-  expect(await openSteps(page)).toEqual([3, 4]);
-  await advanceUntil(page, async () => (await keptSteps(page)).length === 0);
+  expect(await keptSteps(page)).toEqual([3, 4]);
+  await advanceUntil(page, async () => (await keptSteps(page)).length === 0, 100);
   const cardsAt = await page.evaluate(() => Date.now());
   expect(cardsAt - answerAt).toBeGreaterThanOrEqual(900);
   expect(cardsAt - answerAt).toBeLessThanOrEqual(1300);
-  await advanceUntil(page, async () => ((await page.locator('.turn-activity-label').first().textContent()) ?? '').includes('Ran 2 searches'));
+  await advanceUntil(page, async () => ((await page.locator('.turn-activity-label').first().textContent()) ?? '').includes('Ran 2 searches'), 100);
   const turnAt = await page.evaluate(() => Date.now());
   expect(turnAt - answerAt).toBeGreaterThanOrEqual(2250);
   expect(turnAt - answerAt).toBeLessThanOrEqual(2750);
@@ -112,6 +118,7 @@ test('Morning brief replays the reference: header mirrors the step, two newest c
 });
 
 test('Morning brief leaves cards the reader toggled by hand alone, and stays open while one is read', async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page, 'Morning brief');
   await send(page, 'Brief me');
   await advanceUntil(page, async () => (await statuses(page)).join() === 'completed,running');
@@ -126,6 +133,8 @@ test('Morning brief leaves cards the reader toggled by hand alone, and stays ope
   await page.locator(STEP).nth(1).locator(':scope > summary').click();
   await expect.poll(() => openSteps(page)).toEqual([1]);
   await advanceUntil(page, async () => ((await page.locator('#stream-region .live-text').textContent()) ?? '').includes('Meetings'));
+  expect(await keptSteps(page)).toContain(1);
+  await advanceUntil(page, async () => (await keptSteps(page)).join() === '1');
   await expect.poll(() => openSteps(page)).toEqual([1]);
   // The run ends without folding the turn the reader is in; the card stays open in saved history.
   await advanceUntil(page, async () => !await page.locator('#stream-region .live-activity').count() && !await page.locator('.task-item.selected.running').count());

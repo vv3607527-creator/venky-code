@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 
 const repo = 'https://github.com/vv3607527-creator/venky-code';
 
@@ -36,7 +36,7 @@ test('changelog lists every release, newest first, with dates and working anchor
   const latest = newest(versions);
   const first = page.locator('.release').first();
   await expect(first.locator('h2')).toHaveText(latest);
-  await expect(first.locator('.release-badge')).toHaveText('Latest');
+  await expect(first.locator('.release-badge')).toHaveText('Latest note');
   await expect(page.locator('.release time')).toHaveCount(versions.length);
   await expect(page.locator('.changelog-latest')).toContainText(latest);
   // Repeated signing boilerplate is stated once, not under every release.
@@ -78,19 +78,33 @@ test('privacy policy says VENKY Code collects nothing, with a contents rail', as
   await expect(page.locator('.legal-toc a.is-current')).toHaveText('This website');
   await expect(prose.getByRole('link', { name: 'GitHub issues' })).toHaveAttribute('href', `${repo}/issues`);
   await expect(prose.getByRole('link', { name: 'security policy' })).toHaveAttribute('href', `${repo}/security/policy`);
-  await expect(prose.getByRole('link', { name: 'VENKY Code License' })).toHaveAttribute('href', '/license/');
+  await expect(prose.getByRole('link', { name: 'license scope and notices' })).toHaveAttribute('href', '/license/');
   await expect(page.locator('.nav-links a[aria-current="page"]')).toHaveText('Privacy');
   await expectNoOverflow(page);
 });
 
-test('license page renders the exact root LICENSE and links its required fork attribution', async ({ page }) => {
+test('license page renders scope and both license texts with PandaCode attribution', async ({ page }) => {
   await page.goto('/license/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('License');
-  const license = await readFile(new URL('../../LICENSE', import.meta.url), 'utf8');
-  expect(await page.locator('.license-text').textContent()).toBe(license);
-  expect(license.replace(/\s+/g, ' ').trim()).toContain('"This is a fork of PandaCode" together with a link to https://github.com/aicodeking/pandacode.');
-  await expect(page.locator('.license-text').getByRole('link', { name: 'https://github.com/aicodeking/pandacode', exact: true })).toHaveAttribute('href', 'https://github.com/aicodeking/pandacode');
-  await expect(page.locator('.legal-prose section')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('License and attribution');
+  const index = await readFile(new URL('../../LICENSE', import.meta.url), 'utf8');
+  const scope = await readFile(new URL('../../LICENSE-SCOPE.md', import.meta.url), 'utf8');
+  const scopeStat = await stat(new URL('../../LICENSE-SCOPE.md', import.meta.url));
+  const panda = await readFile(new URL('../../LICENSE-PANDACODE', import.meta.url), 'utf8');
+  const venky = await readFile(new URL('../../LICENSE-VENKY', import.meta.url), 'utf8');
+  expect(await page.locator('[data-license="scope-index"]').textContent()).toBe(index.replace(/\r\n/g, '\n'));
+  expect(scope).toBe('');
+  expect(scopeStat.size).toBe(0);
+  await expect(page.locator('#scope')).toContainText('No VENKY-authored contribution is currently assigned to the standard MIT scope. LICENSE-SCOPE.md is intentionally empty pending explicit confirmation.');
+  expect(await page.locator('[data-license="pandacode"]').textContent()).toBe(panda.replace(/\r\n/g, '\n'));
+  expect(await page.locator('[data-license="venky"]').textContent()).toBe(venky.replace(/\r\n/g, '\n'));
+  expect(index).toContain('This repository is a fork of PandaCode');
+  expect(index).toContain('No VENKY-authored contribution is currently assigned to the standard MIT scope');
+  expect(panda).toContain('Copyright (c) 2026 PandaCode contributors');
+  expect(panda.replace(/\s+/g, ' ').trim()).toContain('"This is a fork of PandaCode"');
+  expect(venky).toContain('Copyright (c) 2026 VENKY');
+  expect(venky).not.toContain('This is a fork of VENKY Code');
+  await expect(page.locator('[data-license="pandacode"]').getByRole('link', { name: 'https://github.com/aicodeking/pandacode', exact: true })).toHaveAttribute('href', 'https://github.com/aicodeking/pandacode');
+  await expect(page.locator('.legal-prose section')).toHaveCount(4);
   await expect(page.locator('.nav-links a[aria-current="page"]')).toHaveText('License');
   await expectNoOverflow(page);
 });
@@ -98,18 +112,21 @@ test('license page renders the exact root LICENSE and links its required fork at
 test('reading pages are complete without JavaScript', async ({ browser, baseURL }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.use.viewport, isMobile: info.project.use.isMobile });
   const page = await context.newPage();
-  for (const path of ['/changelog/', '/privacy/', '/license/']) {
+  for (const path of ['/changelog/', '/privacy/', '/license/', '/downloads/']) {
     await page.goto(`${baseURL}${path}`);
     await expect(page.locator('html')).not.toHaveClass(/motion-ready/);
     const last = page.locator('.release, .legal-prose section').last();
     await last.scrollIntoViewIfNeeded();
     await expect(last).toHaveCSS('opacity', '1');
     const footer = page.locator('footer');
+    const forkCredit = footer.getByRole('link', { name: 'PandaCode', exact: true });
+    await expect(forkCredit).toBeVisible();
+    await expect(forkCredit).toHaveAttribute('href', 'https://github.com/aicodeking/pandacode');
     await expect(footer.getByRole('link', { name: 'License', exact: true })).toHaveAttribute('href', '/license/');
     await expect(footer.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', repo);
     await expect(footer.getByRole('link', { name: 'Support', exact: true })).toHaveAttribute('href', '/support/');
     await expect(footer.getByRole('link', { name: 'Issues', exact: true })).toHaveAttribute('href', `${repo}/issues`);
-    await expect(page.locator('.navigation .button')).toHaveAttribute('href', '/#download');
+    await expect(page.locator('.navigation .button')).toHaveAttribute('href', '/downloads/');
     await expectNoOverflow(page);
   }
   await context.close();

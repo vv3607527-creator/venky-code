@@ -1,7 +1,8 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-const screenshots = '/private/tmp/venky-landing-checks';
+const screenshots = fileURLToPath(new URL('../test-results/site-screenshots', import.meta.url));
 const repo = 'https://github.com/vv3607527-creator/venky-code';
 const issues = `${repo}/issues`;
 const test = base.extend<{ browserHealth: void }>({
@@ -30,8 +31,11 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 async function expectNoOverflow(page: Page) {
-  expect(await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth })))
-    .toEqual(expect.objectContaining({ document: await page.evaluate(() => innerWidth) }));
+  const { documentWidth, viewportWidth } = await page.evaluate(() => ({
+    documentWidth: document.documentElement.scrollWidth,
+    viewportWidth: innerWidth,
+  }));
+  expect(documentWidth).toBe(viewportWidth);
 }
 
 async function selectScene(page: Page, scene: string) {
@@ -59,12 +63,13 @@ test('hero, supported harnesses, and complete page have valid resources and resp
   }
   for (const section of ['#hero-demo', '#whats-new', '.nf-grid', '#experience', '.overlay-feature', '#your-space', '#open-source', '#comparison', '#download', '#preview-notes']) {
     await page.locator(section).scrollIntoViewIfNeeded();
+    if (section === '#open-source') await expect(page.locator('#open-source')).toContainText('No VENKY-authored contribution is currently assigned to the standard MIT scope; LICENSE-SCOPE.md is empty pending explicit confirmation.');
     await expectNoOverflow(page);
   }
-  await expect(page.locator('#preview-notes')).toContainText('free, open-source software');
+  await expect(page.locator('#preview-notes')).toContainText('PandaCode-derived code keeps its upstream terms');
   await expect(page.locator('#preview-notes')).toContainText('provider subscriptions and model usage are separate');
-  await expect(page.locator('#preview-notes')).toContainText('Verified desktop downloads are not available yet');
-  await expect(page.locator('#preview-notes').getByRole('link', { name: 'VENKY Code License' })).toHaveAttribute('href', '/license/');
+  await expect(page.locator('#preview-notes').getByRole('link', { name: 'platform availability and installation' })).toHaveAttribute('href', '/downloads/');
+  await expect(page.locator('#preview-notes').getByRole('link', { name: 'license scope and attribution' })).toHaveAttribute('href', '/license/');
   await expect(page.locator('#preview-notes').getByRole('link', { name: /Report an issue/ })).toHaveAttribute('href', issues);
   await expect.poll(() => page.locator('img:visible').evaluateAll(images => images.filter(image => !(image as HTMLImageElement).complete || !(image as HTMLImageElement).naturalWidth).map(image => (image as HTMLImageElement).src))).toEqual([]);
   const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
@@ -140,7 +145,7 @@ async function expectComparison(page: Page) {
   }
   await expect(table).toHaveAccessibleName(/VENKY Code.*T3 Code.*Conductor.*Herdr/);
   expect(await table.locator('tbody tr').count()).toBeGreaterThan(1);
-  await expect(table.getByRole('row', {name: /Price & license/})).toContainText('Open source · MIT-based · No account');
+  await expect(table.getByRole('row', {name: /Price & license/})).toContainText('Open source · Mixed licenses · No account');
   await expect(table).not.toContainText('$20');
   const sources = await comparison.locator('a[href^="https://"]').evaluateAll(links => links.map(link => ({name: link.textContent?.trim(), href: (link as HTMLAnchorElement).href})));
   expect(new Set(sources.map(source => new URL(source.href).hostname)).size).toBeGreaterThanOrEqual(3);
@@ -200,12 +205,12 @@ test('the open-source section explains the license, privacy and building from so
   const section = page.locator('#open-source');
   await expect(section).toBeInViewport();
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('Free to use.Open to everyone.');
-  for (const fact of ['MIT-based license.', 'No account.', 'No telemetry.', 'Bring your own agents.', 'Built in the open.']) await expect(section).toContainText(fact);
+  for (const fact of ['Mixed-license project.', 'No account.', 'No telemetry.', 'Bring your own agents.', 'Built in the open.']) await expect(section).toContainText(fact);
   const build = section.locator('pre');
   for (const command of [`git clone ${repo}.git`, 'cd venky-code', 'npm ci', 'npm run desktop']) await expect(build).toContainText(command);
   await expect(section.getByRole('link', { name: /Star on GitHub/ })).toHaveAttribute('href', repo);
   await expect(section.getByRole('link', { name: /Contribute/ })).toHaveAttribute('href', issues);
-  await expect(section.getByRole('link', { name: /Read the license/ })).toHaveAttribute('href', '/license/');
+  await expect(section.getByRole('link', { name: /Read license scope and notices/ })).toHaveAttribute('href', '/license/');
   await expectNoOverflow(page);
 });
 
@@ -303,7 +308,7 @@ test('task peeks, worker updates, and both diff layouts respond to controls', as
   await expect(detail).toBeHidden();
   await selectScene(page, 'team');
   for (const [worker, title] of [['interface', 'The interface · Codex'], ['details', 'The details · Kimi Code'], ['checks', 'The checks · OpenCode']]) {
-    await page.locator(`[data-worker="${worker}"]`).click();
+    await page.locator(`#story-demo [data-worker="${worker}"]`).press('Enter');
     await expect(page.locator('.team-note strong')).toHaveText(title);
   }
   await selectScene(page, 'review');
@@ -391,7 +396,8 @@ test('server-rendered hero and feature copy remain visible without JavaScript', 
   await expectPrivacyDetails(page);
   await expectComparison(page);
   await expect(page.locator('.noscript-note')).toHaveCount(0);
-  await expect(page.locator('a[href*="/downloads/"]')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Downloads' })).toHaveAttribute('href', '/downloads/');
+  await expect(page.locator('a[download], a[href*="/releases/latest/download/"], a[href*="/downloads/"]:not([href="/downloads/"])')).toHaveCount(0);
   await context.close();
 });
 

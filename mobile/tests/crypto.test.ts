@@ -7,8 +7,8 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
-// Computed with the same crates as src-tauri/src/remote/crypto.rs (x25519-dalek, hkdf,
-// chacha20poly1305): secrets of all 0x01 / 0x02 bytes, nonce of 0x07 bytes.
+// X25519 and HKDF independently checked with OpenSSL (node:crypto) against the Rust
+// `venky-remote v1` domain: secrets of 0x01 / 0x02 bytes and a nonce of 0x07 bytes.
 test('matches the Rust implementation byte for byte', () => {
   const a = new Uint8Array(32).fill(1);
   const b = new Uint8Array(32).fill(2);
@@ -16,8 +16,8 @@ test('matches the Rust implementation byte for byte', () => {
   assert.equal(publicKey(b), 'zo060cy2M+x7cMF4FKXHbs0CloUFDTRHRboFhw5YfVk=');
   assert.equal(fingerprint(publicKey(b)), 'cfa570c653bd212b10a9cb551fd7a1b4');
   const key = pairKey(a, A, publicKey(b), B);
-  assert.equal(hex(key), 'c899f243f803caec44b4ebdb1e920a24e492762031c22c3e0ab9da3a7d508c86');
-  const body = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMGOxXqaPoZtqHa3PeEVUMzZrHV5UT032sJ0M1BXd';
+  assert.equal(hex(key), 'ffd743833a97002c0dcd4ef071628a00376c3e68c6e029c25a6c2bc56bfa0376');
+  const body = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHRNBrvRAeRwN79smVRKDAOzpTUdYtMmFW4O3tFHU9';
   assert.equal(seal(key, A, B, '{"type":"req"}', new Uint8Array(24).fill(7)), body);
   assert.equal(open(pairKey(b, B, publicKey(a), A), A, B, body), '{"type":"req"}');
 });

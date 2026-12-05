@@ -1,6 +1,6 @@
 # Provider brand assets
 
-Retrieved from provider-owned sources on September 12, 2026. These marks identify the corresponding integrations in VENKY Code. They are not VENKY Code branding and do not imply sponsorship or endorsement. The marks remain the property of their respective owners; the application's source license does not grant trademark rights.
+Retrieved from provider-owned sources on September 12, 2026. These marks identify the corresponding integrations in VENKY Code. They are not VENKY Code branding and do not imply sponsorship or endorsement. The marks remain the property of their respective owners; neither the PandaCode license nor the VENKY MIT license grants trademark rights.
 
 | Local file | Original source | Preparation | Bytes |
 | --- | --- | --- | ---: |

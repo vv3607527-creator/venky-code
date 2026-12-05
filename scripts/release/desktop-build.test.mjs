@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, builtArtifact, checksumLine, macosSigning } from './build.mjs';
-import { appImageBundleOptions } from './common.mjs';
+import { appImageBundleOptions, targetConfig } from './common.mjs';
 
 const env = { VENKYCODE_LICENSE_PUBLIC_KEY: 'stale', VENKYCODE_UPDATE_PUBLIC_KEY: 'stale', TAURI_SIGNING_PRIVATE_KEY: 'stale', APPLE_ID: 'someone', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Someone', PATH: 'test-path' };
 const config = plan => JSON.parse(plan.args.at(-1));
@@ -63,9 +63,20 @@ test('Developer ID signing requires a real identity and notarization credentials
 });
 
 test('the build selects the exact versioned bundle Tauri produced', () => {
-  for (const [target, file] of [['windows-x86_64', 'VENKY_1.2.3_x64-setup.exe'], ['linux-x86_64', 'VENKY_1.2.3_amd64.AppImage'], ['darwin-aarch64', 'VENKY_1.2.3_aarch64.dmg'], ['darwin-x86_64', 'VENKY_1.2.3_x64.dmg']]) {
+  const packages = [
+    ['windows-x86_64', 'VENKY Code_1.2.3_x64-setup.exe'],
+    ['windows-aarch64', 'VENKY Code_1.2.3_arm64-setup.exe'],
+    ['linux-x86_64', 'VENKY Code_1.2.3_amd64.AppImage'],
+    ['linux-aarch64', 'VENKY Code_1.2.3_aarch64.AppImage'],
+    ['darwin-aarch64', 'VENKY Code_1.2.3_aarch64.dmg'],
+    ['darwin-x86_64', 'VENKY Code_1.2.3_x64.dmg'],
+  ];
+  for (const [target, file] of packages) {
     assert.equal(builtArtifact([file, file.replace('1.2.3', '1.2.2')], '1.2.3', target), file);
     assert.throws(() => builtArtifact([file], '1.2.4', target), /did not produce/);
+    const config = targetConfig(target);
+    const updater = target.startsWith('darwin-') ? 'macos/VENKY Code.app.tar.gz' : `${config.bundleDir}/${file}`;
+    assert.equal(config.updater('1.2.3'), updater);
   }
 });
 

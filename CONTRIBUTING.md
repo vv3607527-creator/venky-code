@@ -1,7 +1,7 @@
 # Contributing to VENKY Code
 
-Thanks for helping. VENKY Code is an open-source desktop app (MIT-based
-[VENKY Code License](LICENSE)) built with Tauri 2
+Thanks for helping. VENKY Code is a mixed-license open-source desktop app; check
+the [license index](LICENSE) and [scope](LICENSE-SCOPE.md) before reusing code. It is built with Tauri 2
 (Rust in `src-tauri/`), plain TypeScript (`src/`) and an Astro website
 (`website/`). This guide covers setup, checks and pull requests. Code
 conventions for humans and coding agents are in [AGENTS.md](AGENTS.md).
@@ -109,5 +109,8 @@ Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`.
 - Never commit secrets, API keys or personal paths. Provider keys belong in the
   OS keychain (`secret_store.rs`).
 - Keep files small and focused, and handle errors explicitly.
-- By contributing, you agree your contributions are licensed under the
-  [VENKY Code License](LICENSE).
+- Record the exact license scope for original contributions in
+  [LICENSE-SCOPE.md](LICENSE-SCOPE.md). Changes to PandaCode-derived files do not
+  relicense their inherited portions; preserve all third-party notices and terms.
+- Do not assign a file or hunk to the VENKY MIT scope until its author and
+  third-party inputs have been confirmed.

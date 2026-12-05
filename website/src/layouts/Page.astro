@@ -8,7 +8,7 @@ import PreviewTag from '../components/PreviewTag.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import { project } from '../lib/distribution';
 
-interface Props { title: string; description: string; eyebrow: string; heading: string; lede?: string; current: 'changelog' | 'privacy' | 'license' | 'support' }
+interface Props { title: string; description: string; eyebrow: string; heading: string; lede?: string; current: 'changelog' | 'privacy' | 'license' | 'support' | 'downloads' }
 const { title, description, eyebrow, heading, lede, current } = Astro.props;
 const links = [['/changelog/', 'Changelog', 'changelog'], ['/privacy/', 'Privacy', 'privacy'], ['/license/', 'License', 'license'], ['/support/', 'Support', 'support']] as const;
 ---
@@ -31,7 +31,7 @@ const links = [['/changelog/', 'Changelog', 'changelog'], ['/privacy/', 'Privacy
     <nav class="nav-inner" aria-label="Main navigation">
       <a class="wordmark" href="/" aria-label="VENKY Code home"><img src="/favicon.svg" width="30" height="30" alt="">VENKY Code<PreviewTag /></a>
       <div class="nav-links"><a href="/#whats-new">What’s new</a>{links.map(([href, label, id]) => <a href={href} aria-current={id === current ? 'page' : undefined}>{label}</a>)}<a href={project.repo} target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a></div>
-      <a class="button button-small" href="/#download" aria-label="See desktop download availability">Get the app <span aria-hidden="true">↓</span></a>
+      <a class="button button-small" href="/downloads/" aria-current={current === 'downloads' ? 'page' : undefined}>Downloads</a>
     </nav>
     <span class="scroll-progress" aria-hidden="true"></span>
   </header>

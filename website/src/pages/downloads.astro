@@ -1,0 +1,92 @@
+---
+import Page from '../layouts/Page.astro';
+import { project } from '../lib/distribution';
+
+const platforms = [
+  { name: 'Windows', target: 'x64 and ARM64', requirements: 'Windows 10 version 1809 or later on x64, Windows 11 on ARM64, and Microsoft Edge WebView2.', packaging: 'NSIS installer. Check the signing status of the exact release before installing.' },
+  { name: 'macOS', target: 'Apple silicon and Intel', requirements: 'macOS 12 or later.', packaging: 'DMG containing VENKY Code.app. Gatekeeper may restrict builds without Apple notarization.' },
+  { name: 'Linux', target: 'x86_64 and ARM64', requirements: 'An X11 or XWayland session. Documented AppImage baselines are Ubuntu 22.04 on x86_64 and Ubuntu 24.04 on ARM64.', packaging: 'AppImage bundles WebKitGTK. DEB and RPM availability and prerequisites depend on the release.' },
+  { name: 'Android', target: 'Native companion', requirements: 'A supported Android device and an online, Connect-configured desktop for remote tasks.', packaging: 'Direct APK and installation QR become available after a signed APK is verified and published.' },
+];
+---
+<Page title="Downloads" current="downloads" eyebrow="DISTRIBUTION"
+  heading="Get VENKY Code."
+  description="VENKY Code platform availability, system requirements, release notes and Home Screen installation for iPhone and iPad."
+  lede="Choose your platform. Verified installer and checksum links appear here after publication.">
+  <article class="legal-prose section-width distribution-page" aria-label="Platform availability and installation">
+    <div class="platform-grid">
+      <section class="platform" aria-labelledby="platform-web">
+        <span class="availability available">Install from Safari</span>
+        <h2 id="platform-web">iPhone and iPad</h2>
+        <p class="target">Web companion</p>
+        <p>Use Safari over HTTPS to add the companion to your Home Screen and save its setup guide for offline use.</p>
+        <p>Browser pairing and live tasks are unavailable in this build.</p>
+        <a href="/companion/">Open the web companion</a>
+      </section>
+      {platforms.map(({ name, target, requirements, packaging }) => (
+        <section class="platform" aria-label={name}>
+          <span class="availability">No public installer</span>
+          <h2>{name}</h2>
+          <p class="target">{target}</p>
+          <p>{requirements}</p>
+          <p>{packaging}</p>
+        </section>
+      ))}
+    </div>
+
+    <section id="verification" aria-labelledby="verification-title">
+      <h2 id="verification-title">Checksums and signing</h2>
+      <p>Verified installers and their SHA-256 checksums will be published together on GitHub Releases. There are currently no public installer checksums. Compare the checksum of the file you download with the value published for that exact file. Check the release notes for the platform’s signing or notarization status.</p>
+      <ul>
+        <li>In Windows PowerShell, run <code>Get-FileHash -Algorithm SHA256 &lt;file&gt;</code> with the installer path.</li>
+        <li>On macOS, run <code>shasum -a 256 &lt;file&gt;</code> with the disk image path.</li>
+        <li>On Linux, run <code>sha256sum &lt;file&gt;</code> with the package path.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="installers-title">
+      <h2 id="installers-title">Installing a verified release</h2>
+      <ul>
+        <li><strong>Windows.</strong> Choose the installer for your system’s architecture and follow its prompts. A missing WebView2 runtime requires an internet connection.</li>
+        <li><strong>macOS.</strong> Open the matching disk image and move VENKY Code to Applications. Consult the release notes for the exact signing and notarization status.</li>
+        <li><strong>Linux.</strong> Mark the matching AppImage executable or use your distribution’s package manager for a supported DEB or RPM release.</li>
+        <li><strong>Android.</strong> Check the signing and checksum information for the exact APK before opening it on your phone. Follow the device’s installation prompts.</li>
+      </ul>
+      <p>Install Git and a supported coding CLI for desktop agent tasks. Sign in to the CLI using the provider’s own setup instructions.</p>
+    </section>
+
+    <section id="known-issues" aria-labelledby="issues-title">
+      <h2 id="issues-title">Known issues</h2>
+      <ul>
+        <li>Connect requires a configured relay, internet access and an awake desktop with remote control enabled.</li>
+        <li>Safari can clear offline website data. Open the companion online again to save its guide.</li>
+        <li>Desktop builds are in preview. Check the release notes for tested operating systems and architectures.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="resources-title">
+      <h2 id="resources-title">Documentation and support</h2>
+      <ul>
+        <li><a href={project.platformGuide}>Desktop system requirements and installation</a></li>
+        <li><a href={project.mobileGuide}>Native companion build instructions</a></li>
+        <li><a href="/changelog/">Release notes</a></li>
+        <li><a href="/support/">Connect setup and troubleshooting</a></li>
+        <li><a href="/privacy/">Privacy policy</a> · <a href="/license/">License and attribution</a></li>
+        <li><a href={project.repo}>Source on GitHub</a> · <a href={project.issues}>Report an issue</a></li>
+      </ul>
+    </section>
+  </article>
+</Page>
+
+<style>
+  .distribution-page { padding-block: 3rem 5rem; }
+  .platform-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 3rem; }
+  .platform-grid .platform { margin: 0; padding: 1.25rem; border: 1px solid #d6dfd1; border-radius: 1rem; background: #fff; }
+  .platform-grid h2 { margin-block: 0.5rem 0; font-size: 1.5rem; }
+  .platform-grid p, .platform-grid a { line-height: 1.55; font-size: 1rem; }
+  .platform-grid .target { margin-top: 0.2rem; font-weight: 650; }
+  .availability { display: inline-block; padding: 0.25rem 0.65rem; border-radius: 1rem; background: #f2f2ec; color: #4e5144; font-size: 0.875rem; font-weight: 650; }
+  .available { background: #e7efdf; color: #34583e; }
+  @media (max-width: 980px) { .platform-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .platform-grid { grid-template-columns: 1fr; } }
+</style>

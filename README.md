@@ -8,9 +8,12 @@ fork **omp** (through Pi's RPC mode), and Meta's **Muse Code** (through its MSP
 protocol) — side by side, with your projects, Git, a
 terminal and a browser in one window.
 
-VENKY Code is free and open source under the [VENKY Code License](LICENSE), the MIT
-License with one addition: forks that are used commercially or released publicly
-must say "This is a fork of VENKY Code" and link to this repository. There is no
+VENKY Code is free and open source under a mixed-license structure. PandaCode-derived
+code retains its upstream terms; only original VENKY-authored contributions listed in
+the scope document use standard MIT. Third-party code and assets keep their own
+notices. No VENKY-authored contribution is currently assigned to the standard MIT
+scope; LICENSE-SCOPE.md is intentionally empty pending explicit confirmation. See
+the [license index](LICENSE) and [scope](LICENSE-SCOPE.md). There is no
 account, no license key and no telemetry.
 
 Built with Tauri 2, Rust, SQLite and plain TypeScript. It uses the operating
@@ -287,18 +290,27 @@ Data lives in Tauri's per-user application data directory (on macOS,
 database keeps its legacy internal name. Project source stays in the folders you
 open, and removing a project from the app never deletes its files.
 
-## License
+## License and attribution
 
-[PandaCode License](LICENSE) (MIT License with an attribution requirement) ©
-2026 PandaCode contributors. Provider names and logos belong to
-their owners and do not imply endorsement ([brand assets](docs/brand-assets.md)).
+This is a mixed-license project; no single license covers every file. No VENKY-authored contribution is currently assigned to the standard MIT scope; LICENSE-SCOPE.md is intentionally empty pending explicit confirmation.
+
+- PandaCode-derived code, including inherited portions of modified files, remains
+  under [LICENSE-PANDACODE](LICENSE-PANDACODE), with its original copyright,
+  notice and fork-attribution condition.
+- Only original VENKY-authored contributions later confirmed and specifically
+  listed by file and hunk in [LICENSE-SCOPE.md](LICENSE-SCOPE.md) are offered
+  under the standard [MIT License](LICENSE-VENKY). That MIT text has no extra
+  VENKY-credit condition.
+- Third-party components and assets retain their own notices and terms. Provider
+  marks belong to their owners and do not imply endorsement
+  ([brand assets](docs/brand-assets.md)).
 
 ## Fork notice
 
 This is a fork of PandaCode; the upstream project is [PandaCode](https://github.com/aicodeking/pandacode). This is not an official PandaCode release.
 
-The required notice for a public or commercial fork is **“This is a fork of PandaCode”** with a link to the upstream project above, as stated in the unchanged `LICENSE`.
+Because this repository contains PandaCode-derived material, public or commercial distributions must retain the visible statement **“This is a fork of PandaCode”** with a link to the upstream project above, as required by LICENSE-PANDACODE.
 
 The upstream authors and their release builds are not responsible for this copy,
 and this copy implies no endorsement by or affiliation with them. The full
-upstream license and notices are preserved in [`LICENSE`](LICENSE).
+upstream license and notices are preserved in [`LICENSE-PANDACODE`](LICENSE-PANDACODE).

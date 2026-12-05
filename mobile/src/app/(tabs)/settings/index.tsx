@@ -13,10 +13,10 @@ import { WallpaperSettings } from '../../../ui/WallpaperSettings.tsx';
 
 const SOURCE = 'https://github.com/vv3607527-creator/venky-code';
 const UPSTREAM = 'https://github.com/aicodeking/pandacode';
+const LICENSES = `${SOURCE}/blob/main/LICENSE`;
 const SUPPORT = `${SOURCE}/issues`;
-// The website (website/, Worker venky-site) has no domain in the repo; confirm this one before release.
-const SITE = 'https://venky.bambooed.ai';
-const PRIVACY = `${SITE}/privacy`;
+const SITE = 'https://venky-code.vercel.app';
+const PRIVACY = `${SITE}/privacy/`;
 
 export default function Settings() {
   const colors = useBackdrop();
@@ -94,6 +94,7 @@ export default function Settings() {
         {link('Privacy Policy', PRIVACY)}
         {link('Support', SUPPORT)}
         {link('This is a fork of PandaCode', UPSTREAM)}
+        {link('License index (online)', LICENSES)}
         {link('Source code', SOURCE)}
       </Section>
     </ScrollView>

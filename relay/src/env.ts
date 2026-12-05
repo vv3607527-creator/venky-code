@@ -6,6 +6,8 @@ export interface Env {
   SESSION_SECRET: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
+  /** Exact origin of the isolated browser stage. Missing in the standard relay configuration. */
+  BROWSER_CONNECT_ORIGIN?: string;
 }
 
 export const json = (body: unknown, status = 200) =>

@@ -1,33 +1,18 @@
 // The "Installing" section of a release's notes.
 //
-// A macOS build without a Developer ID carries an ad-hoc signature only. Gatekeeper
-// refuses to open it, and "Open Anyway" in System Settings does not always clear that
-// warning, so the notes name the step that does: removing the quarantine attribute a
-// download leaves behind. A notarized build needs none of that, so the notes do not
-// ask for it.
-//
 //   node scripts/release/install-notes.mjs [--signed]
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/// The command that clears the quarantine attribute on an installed app.
-export const UNQUARANTINE = 'xattr -dr com.apple.quarantine /Applications/VENKY Code.app';
-
 /// What a macOS user is told before the app opens for the first time.
 export function macosNote(signed) {
   if (signed) {
-    return 'This build is signed and notarized, so macOS opens it without a warning.';
+    return 'This build is signed and notarized.';
   }
   return [
-    'This build is not signed with a Developer ID, so macOS refuses to open it the first',
-    '  time, and **Open Anyway** in System Settings > Privacy & Security does not always',
-    '  clear it. Run this once instead:',
-    '',
-    '  ```',
-    `  ${UNQUARANTINE}`,
-    '  ```',
-    '',
-    '  then open VENKY Code again.',
+    'This build has an ad-hoc signature and has no Apple notarization. macOS may block launch.',
+    '  After verifying the publisher and checksum, use Apple’s [Open Anyway instructions](https://support.apple.com/en-us/102445) if the option appears.',
+    '  If macOS or your organization blocks the app, stop installation.',
   ].join('\n');
 }
 
@@ -38,13 +23,12 @@ export function installNotes({ signed = false } = {}) {
     '',
     '- **macOS (Apple silicon):** open `VENKY-macOS-arm64.dmg` and drag VENKY Code to Applications. ' + macosNote(signed),
     '- **macOS (Intel):** the same, with `VENKY-macOS-x64.dmg`.',
-    '- **Windows x64:** run `VENKY-Windows-x64-setup.exe`. If SmartScreen warns about an unknown publisher, choose **More info > Run anyway**.',
-    '- **Windows arm64:** run `VENKY-Windows-arm64-setup.exe` (same SmartScreen step).',
+    '- **Windows x64:** verify the SHA-256 for `VENKY-Windows-x64-setup.exe`. The installer is unsigned and Windows may block it.',
+    '- **Windows arm64:** verify the SHA-256 for `VENKY-Windows-arm64-setup.exe`. The installer is unsigned and Windows may block it.',
     '- **Linux x64:** `chmod +x VENKY-Linux-x86_64.AppImage` and run it.',
     '- **Linux arm64:** `chmod +x VENKY-Linux-aarch64.AppImage` and run it.',
-    '- **Any of the above, from a terminal:** `npx venky` downloads, verifies and installs the right build, and signs it locally on macOS, so no Gatekeeper warning appears.',
     '',
-    'Each file has a `.sha256` checksum beside it. Installed copies update themselves from this page. Build from source: see CONTRIBUTING.md.',
+    'Each installer has a `.sha256` checksum beside it. Automatic updates and installation through the npm CLI are disabled. See CONTRIBUTING.md to build from source.',
     '',
   ].join('\n');
 }

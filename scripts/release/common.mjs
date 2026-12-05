@@ -6,18 +6,19 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
+const tauriProductName = 'VENKY Code';
 
 // One entry per published desktop build. `asset` is the stable file name on a
 // GitHub Release, so the authorized VENKY release asset location
 // always points at the newest build for that platform. `updater` is the signed file the
 // in-app updater installs (relative to the bundle directory), published as `updaterAsset`.
 export const targets = Object.freeze({
-  'darwin-aarch64': { platform: 'darwin', arch: 'arm64', triple: 'aarch64-apple-darwin', bundles: 'app,dmg', bundleDir: 'dmg', built: v => `VENKY_${v}_aarch64.dmg`, asset: 'VENKY-macOS-arm64.dmg', updater: () => 'macos/VENKY Code.app.tar.gz', updaterAsset: 'VENKY-macOS-arm64.app.tar.gz' },
-  'darwin-x86_64': { platform: 'darwin', arch: 'x64', triple: 'x86_64-apple-darwin', bundles: 'app,dmg', bundleDir: 'dmg', built: v => `VENKY_${v}_x64.dmg`, asset: 'VENKY-macOS-x64.dmg', updater: () => 'macos/VENKY Code.app.tar.gz', updaterAsset: 'VENKY-macOS-x64.app.tar.gz' },
-  'windows-x86_64': { platform: 'win32', arch: 'x64', triple: 'x86_64-pc-windows-msvc', bundles: 'nsis', bundleDir: 'nsis', built: v => `VENKY_${v}_x64-setup.exe`, asset: 'VENKY-Windows-x64-setup.exe', updater: v => `nsis/VENKY_${v}_x64-setup.exe`, updaterAsset: 'VENKY-Windows-x64-setup.exe' },
-  'windows-aarch64': { platform: 'win32', arch: 'arm64', triple: 'aarch64-pc-windows-msvc', bundles: 'nsis', bundleDir: 'nsis', built: v => `VENKY_${v}_arm64-setup.exe`, asset: 'VENKY-Windows-arm64-setup.exe', updater: v => `nsis/VENKY_${v}_arm64-setup.exe`, updaterAsset: 'VENKY-Windows-arm64-setup.exe' },
-  'linux-x86_64': { platform: 'linux', arch: 'x64', triple: 'x86_64-unknown-linux-gnu', bundles: 'appimage', bundleDir: 'appimage', built: v => `VENKY_${v}_amd64.AppImage`, asset: 'VENKY-Linux-x86_64.AppImage', updater: v => `appimage/VENKY_${v}_amd64.AppImage`, updaterAsset: 'VENKY-Linux-x86_64.AppImage' },
-  'linux-aarch64': { platform: 'linux', arch: 'arm64', triple: 'aarch64-unknown-linux-gnu', bundles: 'appimage', bundleDir: 'appimage', built: v => `VENKY_${v}_aarch64.AppImage`, asset: 'VENKY-Linux-aarch64.AppImage', updater: v => `appimage/VENKY_${v}_aarch64.AppImage`, updaterAsset: 'VENKY-Linux-aarch64.AppImage' },
+  'darwin-aarch64': { platform: 'darwin', arch: 'arm64', triple: 'aarch64-apple-darwin', bundles: 'app,dmg', bundleDir: 'dmg', built: v => `${tauriProductName}_${v}_aarch64.dmg`, asset: 'VENKY-macOS-arm64.dmg', updater: () => `macos/${tauriProductName}.app.tar.gz`, updaterAsset: 'VENKY-macOS-arm64.app.tar.gz' },
+  'darwin-x86_64': { platform: 'darwin', arch: 'x64', triple: 'x86_64-apple-darwin', bundles: 'app,dmg', bundleDir: 'dmg', built: v => `${tauriProductName}_${v}_x64.dmg`, asset: 'VENKY-macOS-x64.dmg', updater: () => `macos/${tauriProductName}.app.tar.gz`, updaterAsset: 'VENKY-macOS-x64.app.tar.gz' },
+  'windows-x86_64': { platform: 'win32', arch: 'x64', triple: 'x86_64-pc-windows-msvc', bundles: 'nsis', bundleDir: 'nsis', built: v => `${tauriProductName}_${v}_x64-setup.exe`, asset: 'VENKY-Windows-x64-setup.exe', updater: v => `nsis/${tauriProductName}_${v}_x64-setup.exe`, updaterAsset: 'VENKY-Windows-x64-setup.exe' },
+  'windows-aarch64': { platform: 'win32', arch: 'arm64', triple: 'aarch64-pc-windows-msvc', bundles: 'nsis', bundleDir: 'nsis', built: v => `${tauriProductName}_${v}_arm64-setup.exe`, asset: 'VENKY-Windows-arm64-setup.exe', updater: v => `nsis/${tauriProductName}_${v}_arm64-setup.exe`, updaterAsset: 'VENKY-Windows-arm64-setup.exe' },
+  'linux-x86_64': { platform: 'linux', arch: 'x64', triple: 'x86_64-unknown-linux-gnu', bundles: 'appimage', bundleDir: 'appimage', built: v => `${tauriProductName}_${v}_amd64.AppImage`, asset: 'VENKY-Linux-x86_64.AppImage', updater: v => `appimage/${tauriProductName}_${v}_amd64.AppImage`, updaterAsset: 'VENKY-Linux-x86_64.AppImage' },
+  'linux-aarch64': { platform: 'linux', arch: 'arm64', triple: 'aarch64-unknown-linux-gnu', bundles: 'appimage', bundleDir: 'appimage', built: v => `${tauriProductName}_${v}_aarch64.AppImage`, asset: 'VENKY-Linux-aarch64.AppImage', updater: v => `appimage/${tauriProductName}_${v}_aarch64.AppImage`, updaterAsset: 'VENKY-Linux-aarch64.AppImage' },
 });
 
 export function targetConfig(value) {

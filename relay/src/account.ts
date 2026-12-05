@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { deleteAccountState } from "./account-delete.ts";
+import { BROWSER_PROTOCOL, CREATE_BROWSER_TICKETS, consumeBrowserTicket } from "./browser-ticket.ts";
 import { type Bucket, fullBucket, take } from "./bucket.ts";
 import { type Env, fail, json } from "./env.ts";
 import { type DeviceView, errorFrame, forwardFrame, parseClientFrame, presenceFrame, undeliverableFrame } from "./frames.ts";
@@ -11,9 +12,11 @@ interface Attachment extends Bucket {
   device: string;
   /** Join time; counts as the last activity until the first ping is answered. */
   joinedAt: number;
+  /** Only browser sockets have a fixed session deadline or a viewer-only transport role. */
+  expiresAt?: number;
 }
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 interface Row {
   id: string;
@@ -62,6 +65,7 @@ export class Account extends DurableObject<Env> {
     if (!sql.exec<{ name: string }>("PRAGMA table_info(devices)").toArray().some((c) => c.name === "gen")) {
       sql.exec("ALTER TABLE devices ADD COLUMN gen INTEGER NOT NULL DEFAULT 0");
     }
+    sql.exec(CREATE_BROWSER_TICKETS);
     if (version >= 0) sql.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
 
@@ -79,6 +83,8 @@ export class Account extends DurableObject<Env> {
 
     if (pathname === "/v1/account") return request.method === "DELETE" ? this.deleteAccount() : fail(405, "method not allowed");
     if (pathname === "/v1/connect") return this.join(request, device);
+    if (pathname === "/v1/browser/connect") return this.joinBrowser(request, device);
+    if (pathname === "/v1/browser/logout") return request.method === "POST" ? this.revoke(device) : fail(405, "method not allowed");
     // The Worker signs the fresh token after this 200; reaching here means the device is still registered.
     if (pathname === "/v1/token") return request.method === "POST" ? json({ ok: true, gen: row.gen }) : fail(405, "method not allowed");
     if (pathname === "/v1/devices" && request.method === "GET") {
@@ -123,10 +129,23 @@ export class Account extends DurableObject<Env> {
     return json({ ok: true });
   }
 
-  private join(request: Request, device: string): Response {
+  private joinBrowser(request: Request, device: string): Response {
+    if (request.method !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket")
+      return fail(426, "WebSocket upgrade required");
+    const id = request.headers.get("x-browser-ticket");
+    const ticketExp = Number(request.headers.get("x-browser-ticket-exp")) * 1000;
+    const sessionExp = Number(request.headers.get("x-browser-session-exp")) * 1000;
+    const now = Date.now();
+    if (!isUuid(id) || !Number.isSafeInteger(ticketExp) || !Number.isSafeInteger(sessionExp) || ticketExp <= now || sessionExp < ticketExp)
+      return fail(401, "invalid browser ticket");
+    if (!consumeBrowserTicket(this.ctx.storage.sql, id, ticketExp, now)) return fail(401, "browser ticket has already been used");
+    return this.join(request, device, sessionExp);
+  }
+
+  private join(request: Request, device: string, expiresAt?: number): Response {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return fail(426, "WebSocket upgrade required");
     const hostParam = new URL(request.url).searchParams.get("host");
-    const host = hostParam === "1" ? 1 : hostParam === "0" ? 0 : null;
+    const host = expiresAt !== undefined ? 0 : hostParam === "1" ? 1 : hostParam === "0" ? 0 : null;
     const now = Date.now();
     // Seed from the old socket before closing it, so a reconnect after hibernation does not refill the burst.
     const old = this.ctx.getWebSockets(device);
@@ -135,19 +154,25 @@ export class Account extends DurableObject<Env> {
     for (const ws of old) this.close(ws, 4000, "replaced by a newer connection");
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [device]);
-    pair[1].serializeAttachment({ device, ...bucket, joinedAt: now } satisfies Attachment);
+    pair[1].serializeAttachment({ device, ...bucket, joinedAt: now, expiresAt } satisfies Attachment);
     this.ctx.storage.sql.exec("UPDATE devices SET last_seen = ?, host = COALESCE(?, host) WHERE id = ?", now, host, device);
     this.broadcastPresence();
-    return new Response(null, { status: 101, webSocket: pair[0] });
+    const headers = expiresAt === undefined ? undefined : { "Sec-WebSocket-Protocol": BROWSER_PROTOCOL };
+    return new Response(null, { status: 101, webSocket: pair[0], headers });
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!att) return ws.close(1011, "missing attachment");
     const now = Date.now();
+    if (att.expiresAt !== undefined && att.expiresAt <= now) {
+      this.close(ws, 4001, "browser session expired");
+      this.left(ws);
+      return;
+    }
     const spent = take(this.buckets.get(att.device) ?? att, now);
     this.buckets.set(att.device, spent.bucket);
-    ws.serializeAttachment({ device: att.device, joinedAt: att.joinedAt, ...spent.bucket } satisfies Attachment);
+    ws.serializeAttachment({ ...att, ...spent.bucket } satisfies Attachment);
 
     // Parsed before the bucket check so a small rate-limited send can still name its `to` and `ref`; a large one is not parsed at all.
     if (!spent.ok && (typeof message !== "string" || message.length > RATE_LIMITED_PARSE_CHARS)) return this.send(ws, errorFrame("rate limit exceeded"));
@@ -157,6 +182,7 @@ export class Account extends DurableObject<Env> {
     }
     if (frame.kind === "invalid") return this.send(ws, errorFrame(frame.error));
     if (frame.kind === "host") {
+      if (att.expiresAt !== undefined) return this.send(ws, errorFrame("browser sockets cannot host"));
       if (!hostChanged(this.row(att.device)?.host, frame.enabled)) return;
       this.ctx.storage.sql.exec("UPDATE devices SET host = ? WHERE id = ?", frame.enabled ? 1 : 0, att.device);
       return this.broadcastPresence();
@@ -203,7 +229,8 @@ export class Account extends DurableObject<Env> {
   private live(ws: WebSocket, now: number): boolean {
     if (ws.readyState !== WebSocket.READY_STATE_OPEN || this.departed.has(ws)) return false;
     const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
-    return !isStale(pinged ?? (ws.deserializeAttachment() as Attachment | null)?.joinedAt ?? 0, now);
+    const att = ws.deserializeAttachment() as Attachment | null;
+    return (att?.expiresAt === undefined || att.expiresAt > now) && !isStale(pinged ?? att?.joinedAt ?? 0, now);
   }
 
   /** Close sockets that stopped answering pings. Returns true when presence changed, so the caller broadcasts. */

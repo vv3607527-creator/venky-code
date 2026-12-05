@@ -13,11 +13,11 @@ export const PROJECT_LINKS = {
 const link = (label: string, url: string) =>
   `<button type="button" class="secondary-button" data-action="open-url" data-url="${url}">${label}${icon('forward')}</button>`;
 
-/** The About group: app version, license, update availability, and project links. */
+/** The About group: app version, license scope, update availability, and project links. */
 export function aboutSettingsHtml(): string {
   return `<div class="settings-group settings-about" aria-labelledby="settings-about-heading">
     <div class="setting-row"><div><strong id="settings-about-heading">About VENKY Code</strong><small class="settings-about-version">Version …</small></div></div>
-    <div class="setting-row"><div><strong>License</strong><small>Open source (MIT-based). No account, no telemetry.</small></div>${link('VENKY Code License', PROJECT_LINKS.license)}</div>
+    <div class="setting-row"><div><strong>Licenses</strong><small>Mixed licensing. No VENKY-authored contribution is currently assigned to the standard MIT scope. Packaged desktop builds include notices in their licenses folder.</small></div>${link('License index (online)', PROJECT_LINKS.license)}</div>
     <div class="setting-row"><div><strong>Fork attribution</strong><small>This is a fork of PandaCode. The original PandaCode contributors did not build or endorse this copy; the upstream project is <a href="${PROJECT_LINKS.upstream}" target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>.</small></div>${link('PandaCode upstream', PROJECT_LINKS.upstream)}</div>
     <div class="setting-row settings-updates"><div><strong>Updates</strong><small class="settings-update-status" aria-live="polite">Verified VENKY releases are not available yet.</small></div><div class="settings-row-actions"><button type="button" class="secondary-button settings-update-action" hidden></button></div></div>
     <div class="setting-row settings-updates-auto"><div><strong>Update mode</strong><small>Automatic restarts when no agent is working; Notify me asks first.</small></div><select class="settings-select" data-update-mode aria-label="Update mode"><option value="automatic">Automatic</option><option value="notify">Notify me</option><option value="off">Off</option></select></div>

@@ -4,7 +4,7 @@
 import { project } from '../lib/distribution';
 const facts = [
   ['Free, for good.', 'No subscription, no trial, no paid tier. Every feature is in the download.'],
-  ['MIT-based license.', 'Use it, change it, ship it. Forks just say where they came from.'],
+  ['Mixed-license project.', 'PandaCode-derived code keeps its upstream terms; third-party components keep their own notices. No VENKY-authored contribution is currently assigned to the standard MIT scope; LICENSE-SCOPE.md is empty pending explicit confirmation.'],
   ['No account.', 'Nothing to sign up for and no license key. Open the app and start.'],
   ['No telemetry.', 'No analytics, crash reports or usage tracking. Not in the app, not on this site.'],
   ['Bring your own agents.', 'Claude Code, Codex, Kimi Code, OpenCode and more, signed in with your own accounts.'],
@@ -12,7 +12,7 @@ const facts = [
 ];
 const steps = [
   ['git clone', project.clone],
-  ['cd', 'venky'],
+  ['cd', 'venky-code'],
   ['npm ci', ''],
   ['npm run desktop', ''],
 ];
@@ -37,7 +37,7 @@ const steps = [
       <div class="oss-links">
         <a class="button" href={project.repo} target="_blank" rel="noopener noreferrer" data-source>Star on GitHub <span aria-hidden="true">↗</span></a>
         <a class="text-link" href={project.issues} target="_blank" rel="noopener noreferrer">Contribute <span aria-hidden="true">↗</span></a>
-        <a class="text-link" href="/license/">Read the license <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="/license/">Read license scope and notices <span aria-hidden="true">→</span></a>
       </div>
     </div>
   </div>

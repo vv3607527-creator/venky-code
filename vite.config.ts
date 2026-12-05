@@ -1,2 +1,11 @@
 import { defineConfig } from 'vite';
-export default defineConfig({ clearScreen: false, server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } }, build: { target: 'es2022', assetsInlineLimit: 0 } });
+
+export default defineConfig({
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: { ignored: ['**/src-tauri/**', '**/.work/**', '**/.cache/**', '**/mobile/android/**'] },
+  },
+  build: { target: 'es2022', assetsInlineLimit: 0 },
+});

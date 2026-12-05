@@ -1,0 +1,17 @@
+// Optional local build workaround for CMake 3.22 emitting CLANG_~1.EXE on Windows.
+// Clang cannot infer its C++ driver from that short filename.
+if (System.getProperty('os.name').startsWith('Windows')) {
+    gradle.beforeProject { project ->
+        ['com.android.application', 'com.android.library'].each { pluginId ->
+            project.pluginManager.withPlugin(pluginId) {
+                project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                    if (pluginId == 'com.android.application' || android.externalNativeBuild.cmake.path != null) {
+                        android.defaultConfig.externalNativeBuild.cmake.arguments.add(
+                            '-DCMAKE_CXX_FLAGS=--driver-mode=g++'
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

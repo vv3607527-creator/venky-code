@@ -1,0 +1,87 @@
+---
+import pandaLicense from '../../../../LICENSE-PANDACODE?raw';
+const appleInstall = {
+  iPhone: 'https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios',
+  iPad: 'https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados',
+};
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f9f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191f18" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="VENKY Code">
+  <meta name="description" content="Install the VENKY Code web companion on iPhone and iPad. Keep setup instructions and browser diagnostics available offline.">
+  <title>Web companion — VENKY Code</title>
+  <link rel="manifest" href="/companion/app.webmanifest">
+  <link rel="icon" type="image/png" href="/companion/icon-192.png">
+  <link rel="apple-touch-icon" href="/companion/apple-touch-icon.png">
+  <link rel="stylesheet" href="/companion/companion.css">
+  <script is:inline src="/companion/companion.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="app-header frame">
+    <a class="brand" href="/" aria-label="VENKY Code home">
+      <img src="/companion/icon-192.png" width="32" height="32" alt="">
+      VENKY Code
+    </a>
+    <a href="/downloads/">Downloads</a>
+  </header>
+  <main class="frame" id="main">
+    <header class="intro">
+      <p class="eyebrow">iPhone and iPad</p>
+      <h1>Web companion</h1>
+      <p>Keep VENKY Code installation and desktop setup instructions on your Home Screen.</p>
+    </header>
+
+    <section class="connection" aria-labelledby="connection-title">
+      <h2 id="connection-title">Browser status</h2>
+      <dl>
+        <div><dt>Website connection</dt><dd id="connection-status" role="status">Open online to prepare this companion for offline use.</dd></div>
+        <div><dt>Offline guide</dt><dd id="cache-status" role="status">Requires an initial online visit over HTTPS.</dd></div>
+        <div><dt>Display mode</dt><dd id="display-status">See the installation steps below.</dd></div>
+      </dl>
+      <button id="check-connection" type="button" hidden>Check connection</button>
+    </section>
+
+    <div class="guides">
+      <section class="guide" aria-labelledby="install-title">
+        <h2 id="install-title">Add to Home Screen</h2>
+        <ol>
+          <li>Open this page in Safari while online.</li>
+          <li>Open the Share menu and choose <strong>Add to Home Screen</strong>. On iPad, look under <strong>View More</strong> if needed.</li>
+          <li>Turn on <strong>Open as Web App</strong> when shown, then tap <strong>Add</strong>.</li>
+          <li>Open VENKY Code from your Home Screen once while online and wait for <strong>Guide saved on this device</strong>.</li>
+        </ol>
+        <p class="guide-links"><a href={appleInstall.iPhone}>Apple’s iPhone guide</a><a href={appleInstall.iPad}>Apple’s iPad guide</a></p>
+      </section>
+      <section class="guide" aria-labelledby="desktop-title">
+        <h2 id="desktop-title">Prepare your desktop</h2>
+        {process.env.VENKYCODE_BROWSER_CONNECT === '1'
+          ? <p><a href="/companion/connect/">Open the browser pairing preview</a></p>
+          : <p>VENKY Code Connect pairs supported native builds with your desktop. Desktop pairing, GitHub sign-in and live tasks are unavailable in this web companion.</p>}
+        <ol>
+          <li>Open <strong>Settings → Remote access</strong> in a Connect-configured desktop build.</li>
+          <li>For a supported native client, sign in to both devices with the same GitHub account and turn on <strong>Allow remote control</strong> on the desktop.</li>
+          <li>Keep the desktop awake, online and running VENKY Code to reach its tasks.</li>
+        </ol>
+        <p class="guide-links"><a href="/support/">Connect support</a></p>
+      </section>
+    </div>
+    <noscript><p>Turn on JavaScript to save this guide for offline use and check the website connection.</p></noscript>
+  </main>
+  <footer class="app-footer frame">
+    <p>The offline guide stores public setup files on this device.</p>
+    <p>This is a fork of <a href="https://github.com/aicodeking/pandacode">PandaCode</a>.</p>
+    <details>
+      <summary>PandaCode license</summary>
+      <pre class="notice-text" data-notice="pandacode">{pandaLicense}</pre>
+    </details>
+    <nav aria-label="Site information"><a href="/privacy/">Privacy</a><a href="/license/">License</a></nav>
+  </footer>
+</body>
+</html>

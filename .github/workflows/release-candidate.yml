@@ -1,0 +1,464 @@
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_scope:
+        description: 'Select the approved runner scope; native-required runs only Linux ARM64 and both Mac architectures'
+        type: choice
+        options:
+          - native-required
+          - full
+        default: native-required
+      collect:
+        description: 'Upload build outputs after source and artifact redistribution are approved'
+        type: boolean
+        default: false
+      windows_arm64:
+        description: 'Build and test Windows ARM64 after approval for that target'
+        type: boolean
+        default: false
+      macos_universal:
+        description: 'Also build an optional DMG with both Mac architectures'
+        type: boolean
+        default: false
+      apple_simulator:
+        description: 'Run the approved iPhone and iPad Safari loopback smoke'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+  NODE_VERSION: '22.23.4'
+  RUSTUP_TOOLCHAIN: '1.100.0'
+
+jobs:
+  prepare:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      collect: ${{ steps.gate.outputs.collect }}
+      full: ${{ steps.gate.outputs.full }}
+      desktop_matrix: ${{ steps.gate.outputs.desktop_matrix }}
+    steps:
+      - name: Enforce free runner and redistribution requirements
+        id: gate
+        shell: bash
+        env:
+          PUBLIC_REPOSITORY: ${{ github.event.repository.visibility == 'public' }}
+          COLLECT_REQUESTED: ${{ inputs.collect }}
+          REDISTRIBUTION_APPROVED: ${{ vars.VENKY_RELEASE_DISTRIBUTION_APPROVED == 'true' }}
+          RUN_SCOPE: ${{ inputs.run_scope }}
+          WINDOWS_ARM64_REQUESTED: ${{ inputs.windows_arm64 }}
+        run: |
+          if [[ "$PUBLIC_REPOSITORY" != true ]]; then
+            echo '::error::This workflow uses only free standard runners on an authorized public repository.'
+            exit 1
+          fi
+          if [[ "$COLLECT_REQUESTED" == true && "$REDISTRIBUTION_APPROVED" != true ]]; then
+            echo '::error::Artifact upload requires documented redistribution clearance and VENKY_RELEASE_DISTRIBUTION_APPROVED.'
+            exit 1
+          fi
+          if [[ "$RUN_SCOPE" != native-required && "$RUN_SCOPE" != full ]]; then
+            echo '::error::Select either the native-required or full approved runner scope.'
+            exit 1
+          fi
+          echo "collect=$COLLECT_REQUESTED" >> "$GITHUB_OUTPUT"
+          if [[ "$RUN_SCOPE" == full ]]; then
+            echo 'full=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'full=false' >> "$GITHUB_OUTPUT"
+          fi
+          desktop_targets=(
+            '{"os":"macos-15","target":"darwin-aarch64","triple":"aarch64-apple-darwin"}'
+            '{"os":"macos-15-intel","target":"darwin-x86_64","triple":"x86_64-apple-darwin"}'
+            '{"os":"ubuntu-24.04-arm","target":"linux-aarch64","triple":"aarch64-unknown-linux-gnu"}'
+          )
+          if [[ "$RUN_SCOPE" == full ]]; then
+            desktop_targets+=(
+              '{"os":"windows-2022","target":"windows-x86_64","triple":"x86_64-pc-windows-msvc"}'
+              '{"os":"ubuntu-22.04","target":"linux-x86_64","triple":"x86_64-unknown-linux-gnu"}'
+            )
+          fi
+          if [[ "$WINDOWS_ARM64_REQUESTED" == true ]]; then
+            desktop_targets+=('{"os":"windows-11-arm","target":"windows-aarch64","triple":"aarch64-pc-windows-msvc"}')
+          fi
+          (
+            IFS=,
+            printf 'desktop_matrix={"include":[%s]}\n' "${desktop_targets[*]}"
+          ) >> "$GITHUB_OUTPUT"
+
+  web:
+    needs: prepare
+    if: needs.prepare.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:release
+      - run: npm ci --prefix relay
+      - run: npm --prefix relay run typecheck
+      - run: npm --prefix relay test
+      - name: Test desktop navigation and Connect in Chromium
+        env:
+          VENKYCODE_TEST_PORT: '1437'
+        run: |
+          npx --no-install playwright install --with-deps chromium webkit
+          export VENKYCODE_TEST_CHROME="$(node -p "require('playwright').chromium.executablePath()")"
+          npx --no-install playwright test --workers 2 --timeout 90000 tests/remote.spec.ts tests/remote-connect-ux.spec.ts tests/remote-pairing.spec.ts tests/ui.spec.ts
+      - run: npm ci --prefix website
+      - run: npm run site:build
+      - run: npx --no-install playwright test -c website/playwright.companion.config.ts
+      - run: npx --no-install playwright test -c website/playwright.config.ts
+      - name: Hash website and PWA
+        working-directory: website/dist
+        run: find . -type f -print0 | sort -z | xargs -0 sha256sum > ../WEBSITE-SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: needs.prepare.outputs.collect == 'true'
+        with:
+          name: venky-candidate-website-and-pwa
+          path: |
+            website/dist/
+            website/WEBSITE-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.desktop_matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      RELEASE_TARGET: ${{ matrix.target }}
+      CARGO_BUILD_TARGET: ${{ matrix.triple }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install the locked Rust toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal --component clippy --target ${{ matrix.triple }}
+      - name: Install native Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          . /etc/os-release
+          fuse_package=libfuse2
+          if [[ "$VERSION_ID" == '24.04' ]]; then fuse_package=libfuse2t64; fi
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev "$fuse_package" patchelf squashfs-tools xvfb xauth dbus-x11 xdg-utils xdotool rpm libarchive-tools
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --target ${{ matrix.triple }}
+      - name: Lint native code
+        if: matrix.target == 'linux-x86_64'
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --target ${{ matrix.triple }} -- -D warnings
+      - name: Build and hash the desktop installer
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: ${{ runner.os == 'Linux' && '1' || '' }}
+        run: npm run release:build
+      - name: Check build lockfiles
+        run: git diff --exit-code -- src-tauri/Cargo.lock package-lock.json
+      - name: Verify Windows payload architecture, identity, and signature status
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $targetArch = if ($env:RELEASE_TARGET -eq 'windows-aarch64') { 'arm64' } else { 'x64' }
+          $machine = if ($targetArch -eq 'arm64') { 0xaa64 } else { 0x8664 }
+          $setup = Get-Item -LiteralPath "release/$version/VENKY-Windows-$targetArch-setup.exe"
+          $payload = Get-Item -LiteralPath "src-tauri/target/$env:CARGO_BUILD_TARGET/release/venky.exe"
+          $pe = [IO.File]::ReadAllBytes($payload.FullName)
+          $header = [BitConverter]::ToInt32($pe, 0x3c)
+          if ([BitConverter]::ToUInt32($pe, $header) -ne 0x4550 -or [BitConverter]::ToUInt16($pe, $header + 4) -ne $machine) {
+            throw "Unexpected PE machine for $env:RELEASE_TARGET."
+          }
+          if ($payload.VersionInfo.ProductName -ne 'VENKY Code' -or $payload.VersionInfo.ProductVersion -ne $version) {
+            throw 'Unexpected Windows payload product or version.'
+          }
+          foreach ($file in $setup, $payload) {
+            $signature = (Get-AuthenticodeSignature -LiteralPath $file.FullName).Status
+            Write-Host "$($file.Name): Authenticode $signature"
+            if ($signature -ne 'NotSigned') { throw 'Expected unsigned Windows candidate.' }
+          }
+          Write-Host ('Payload PE machine: 0x{0:x4}' -f $machine)
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup.FullName).Hash
+          $sidecar = Get-Content -LiteralPath "$($setup.FullName).sha256" -Raw
+          if ($sidecar.TrimEnd() -ne "$hash  $($setup.Name)") { throw 'Windows installer checksum mismatch.' }
+          Write-Host "$hash  $($setup.Name)"
+      - name: Check staged NSIS startup with a disposable profile
+        if: runner.os == 'Windows'
+        run: node scripts/release/ci-startup-smoke.mjs --candidate
+      - name: Verify macOS packages and launch the copied app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          app="src-tauri/target/$CARGO_BUILD_TARGET/release/bundle/macos/VENKY Code.app"
+          archive="VENKY-$RELEASE_TARGET.app.zip"
+          arch=arm64
+          dmg=VENKY-macOS-arm64.dmg
+          if [[ "$RELEASE_TARGET" == darwin-x86_64 ]]; then
+            arch=x86_64
+            dmg=VENKY-macOS-x64.dmg
+          fi
+          bash scripts/release/ci-candidate-macos.sh "$app" "release/$version/$dmg" "release/$version/$archive" "$arch"
+      - name: Verify Linux packages and check AppImage and DEB startup
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles deb,rpm
+          release_binary="$PWD/src-tauri/target/$CARGO_BUILD_TARGET/release/venky"
+          bundle="$PWD/src-tauri/target/$CARGO_BUILD_TARGET/release/bundle"
+          output="$PWD/release/$version"
+          shopt -s nullglob
+          debs=("$bundle"/deb/*.deb)
+          rpms=("$bundle"/rpm/*.rpm)
+          appimages=("$output"/*.AppImage)
+          test "${#debs[@]}" -eq 1
+          test "${#rpms[@]}" -eq 1
+          test "${#appimages[@]}" -eq 1
+          deb_arch=amd64
+          rpm_arch=x86_64
+          elf_machine='Advanced Micro Devices X86-64'
+          if [[ "$RELEASE_TARGET" == linux-aarch64 ]]; then
+            deb_arch=arm64
+            rpm_arch=aarch64
+            elf_machine=AArch64
+          fi
+          test "$(dpkg-deb --field "${debs[0]}" Architecture)" = "$deb_arch"
+          test "$(dpkg-deb --field "${debs[0]}" Package)" = venky-code
+          test "$(dpkg-deb --field "${debs[0]}" Version)" = "$version"
+          deb_members="$(ar t "${debs[0]}")"
+          if grep -Eq '^_gpg' <<< "$deb_members"; then
+            echo '::error::Expected an unsigned Debian candidate.'
+            exit 1
+          fi
+          test "$(rpm --query --package --queryformat '%{ARCH}' "${rpms[0]}")" = "$rpm_arch"
+          test "$(rpm --query --package --queryformat '%{NAME} %{VERSION}' "${rpms[0]}")" = "venky-code $version"
+          dpkg-deb --info "${debs[0]}"
+          rpm --query --package --info "${rpms[0]}"
+          rpm_check="$(LC_ALL=C rpm --checksig --verbose "${rpms[0]}")"
+          printf '%s\n' "$rpm_check"
+          grep -F 'Header SHA256 digest: OK' <<< "$rpm_check"
+          grep -F 'Payload SHA256 digest: OK' <<< "$rpm_check"
+          test "$(rpm --query --package --queryformat '%{SIGPGP}|%{SIGGPG}|%{RSAHEADER}|%{DSAHEADER}' "${rpms[0]}")" = '(none)|(none)|(none)|(none)'
+          scratch="$(mktemp -d "$RUNNER_TEMP/venky-linux-packages.XXXXXXXX")"
+          mkdir "$scratch/rpm"
+          test ! -e "${appimages[0]}.sig"
+          appimage_sections="$(readelf -SW "${appimages[0]}")"
+          if grep -Fq ' .sha256_sig ' <<< "$appimage_sections"; then
+            objcopy --dump-section ".sha256_sig=$scratch/appimage-signature" "${appimages[0]}" "$scratch/appimage-elf"
+            python3 - "$scratch/appimage-signature" <<'PY'
+          import sys
+          from pathlib import Path
+
+          if any(Path(sys.argv[1]).read_bytes()):
+              raise SystemExit('Expected an unsigned AppImage candidate')
+          PY
+          fi
+          dpkg-deb --extract "${debs[0]}" "$scratch/deb"
+          bsdtar --extract --file "${rpms[0]}" --directory "$scratch/rpm"
+          (cd "$scratch"; "${appimages[0]}" --appimage-extract > /dev/null)
+          python3 - "$release_binary" "$scratch/deb/usr/bin/venky" "$scratch/rpm/usr/bin/venky" "$scratch/squashfs-root/usr/bin/venky" <<'PY'
+          import sys
+          from pathlib import Path
+
+          original = Path(sys.argv[1]).read_bytes()
+          marker = b'__TAURI_BUNDLE_TYPE_VAR_UNK'
+          offset = original.index(marker) + len(marker) - 3
+          for name, bundle_type in zip(sys.argv[2:4], (b'DEB', b'RPM'), strict=True):
+              expected = original[:offset] + bundle_type + original[offset + 3:]
+              if Path(name).read_bytes() != expected:
+                  raise SystemExit(f'Bundled payload differs from the release binary: {name}')
+          # linuxdeploy adjusts the AppImage ELF layout when it bundles libraries.
+          if Path(sys.argv[4]).read_bytes().count(b'__TAURI_BUNDLE_TYPE_VAR_APP') != 1:
+              raise SystemExit('The AppImage payload lacks the Tauri AppImage marker')
+          PY
+          for elf in "${appimages[0]}" "$scratch/squashfs-root/usr/bin/venky" "$scratch/deb/usr/bin/venky" "$scratch/rpm/usr/bin/venky"; do
+            printf '%s\n' "$elf"
+            LC_ALL=C readelf -h "$elf" | grep -F "$elf_machine"
+          done
+          for payload in "$scratch/deb" "$scratch/rpm" "$scratch/squashfs-root"; do
+            node scripts/release/ci-candidate-resources.mjs "$payload/usr/lib/VENKY Code"
+          done
+          cp "${debs[0]}" "$output/VENKY-$RELEASE_TARGET.deb"
+          cp "${rpms[0]}" "$output/VENKY-$RELEASE_TARGET.rpm"
+          (
+            cd "$output"
+            for package in ./*.deb ./*.rpm; do
+              sha256sum "${package#./}" > "$package.sha256"
+            done
+            sha256sum -c ./*.sha256
+            cat ./*.sha256
+          )
+          node scripts/release/ci-startup-smoke.mjs --candidate
+          bash scripts/release/ci-candidate-deb.sh "$output/VENKY-$RELEASE_TARGET.deb" "$deb_arch" "$version" "$scratch/deb/usr/bin/venky"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: needs.prepare.outputs.collect == 'true'
+        with:
+          name: venky-candidate-${{ matrix.target }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  macos-universal:
+    needs: prepare
+    if: inputs.macos_universal
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: npm ci
+      - name: Build and check the universal candidate
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: |
+          npx --no-install tauri build --target universal-apple-darwin --bundles app,dmg -- --locked
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          app="$bundle/macos/VENKY Code.app"
+          shopt -s nullglob
+          images=("$bundle"/dmg/*.dmg)
+          test "${#images[@]}" -eq 1
+          mkdir -p release/universal
+          cp "${images[0]}" release/universal/VENKY-macOS-universal.dmg
+          (cd release/universal; shasum -a 256 VENKY-macOS-universal.dmg > VENKY-macOS-universal.dmg.sha256)
+          bash scripts/release/ci-candidate-macos.sh "$app" release/universal/VENKY-macOS-universal.dmg release/universal/VENKY-macOS-universal.app.zip 'arm64 x86_64'
+          cd release/universal
+          cat ./*.sha256 > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: needs.prepare.outputs.collect == 'true'
+        with:
+          name: venky-candidate-macos-universal
+          path: release/universal/
+          if-no-files-found: error
+          retention-days: 7
+
+  apple-simulator:
+    needs: prepare
+    if: inputs.apple_simulator
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci --prefix website
+      - run: npm run site:build
+      - run: node scripts/release/ci-candidate-apple-simulator.mjs
+
+  android:
+    needs: prepare
+    if: needs.prepare.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: 'true'
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Build unsigned release APK for engineering review
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          unset EXPO_PUBLIC_VENKYCODE_DEMO
+          sdkmanager --install 'platforms;android-37.0' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PvenkyAndroidUnsignedRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          unzip -tq "$apk"
+          badging="$("$tools/aapt" dump badging "$apk")"
+          printf '%s\n' "$badging"
+          grep -F "package: name='com.aicodeking.venky' versionCode='1' versionName='1.0.0'" <<< "$badging"
+          grep -Fx "native-code: 'arm64-v8a'" <<< "$badging"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          python3 - "$apk" <<'PY'
+          import struct
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          notices = Path('../notices/android')
+          with ZipFile(sys.argv[1]) as apk:
+              for notice in sorted(notices.rglob('*')):
+                  if notice.is_file():
+                      name = (Path('assets') / notice.relative_to(notices)).as_posix()
+                      if apk.read(name) != notice.read_bytes():
+                          raise SystemExit(f'Packaged notice differs: {name}')
+                      print(f'Verified resource: {name}')
+              libraries = [name for name in apk.namelist() if name.startswith('lib/') and name.endswith('.so')]
+              if not libraries:
+                  raise SystemExit('No ARM64 libraries found')
+              for name in libraries:
+                  elf = apk.read(name)
+                  if not name.startswith('lib/arm64-v8a/') or elf[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<H', elf, 18)[0] != 183:
+                      raise SystemExit(f'Expected a little-endian ARM64 ELF: {name}')
+                  offset = struct.unpack_from('<Q', elf, 32)[0]
+                  size, count = struct.unpack_from('<HH', elf, 54)
+                  alignments = [segment[7] for segment in (struct.unpack_from('<IIQQQQQQ', elf, offset + size * i) for i in range(count)) if segment[0] == 1]
+                  if not alignments or min(alignments) < 16384:
+                      raise SystemExit(f'ELF load segment is not 16 KiB aligned: {name}')
+                  print(f'Verified ARM64 ELF alignment: {name}')
+          PY
+          if "$tools/apksigner" verify "$apk"; then
+            echo '::error::Unsigned candidate unexpectedly has a valid signing identity.'
+            exit 1
+          fi
+          mkdir ../candidate-android
+          cp "$apk" ../candidate-android/VENKY-Android-unsigned.apk
+          cd ../candidate-android
+          sha256sum VENKY-Android-unsigned.apk > VENKY-Android-unsigned.apk.sha256
+          sha256sum -c VENKY-Android-unsigned.apk.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: needs.prepare.outputs.collect == 'true'
+        with:
+          name: venky-candidate-android-unsigned-engineering-only
+          path: mobile/candidate-android/
+          if-no-files-found: error
+          retention-days: 7

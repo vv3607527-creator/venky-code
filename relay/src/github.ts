@@ -25,6 +25,8 @@ export async function githubUser(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ access_token: token }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
     });
   } catch {
     return { status: 502, error: "GitHub is unreachable" };

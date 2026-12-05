@@ -3,6 +3,7 @@ import * as ExpoDevice from 'expo-device';
 import { Platform } from 'react-native';
 import { build, NOT_CONFIGURED } from './config.ts';
 import { publicKey } from './crypto.ts';
+import { fetchJson } from './json-request.ts';
 import * as secrets from './secrets.ts';
 import type { Account, Device } from './types.ts';
 
@@ -21,31 +22,12 @@ const config = () => {
   return build;
 };
 
-async function fetchJson(url: string, init: RequestInit, label: string): Promise<{ status: number; body: any }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const response = await fetch(url, { ...init, signal: init.signal ?? controller.signal });
-    const text = await response.text();
-    if (text.length > 1024 * 1024) throw new Error(`${label} sent a response that is too large.`);
-    let body: any = null;
-    try { body = JSON.parse(text); } catch { /* not JSON */ }
-    return { status: response.status, body };
-  } catch (error) {
-    if ((error as Error).name === 'AbortError') throw new Error(init.signal?.aborted ? 'Sign-in was cancelled.' : `${label} did not answer in time.`);
-    if (error instanceof Error && error.message.startsWith(label)) throw error;
-    throw new Error(`Could not reach ${label}. Check your connection.`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** An authenticated (or, for sign-in, anonymous) relay call. 401 → SignedOut, 409 → KEY_CHANGED. */
-export async function relay(method: string, path: string, token: string | null, body?: unknown): Promise<any> {
+export async function relay(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal): Promise<any> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const reply = await fetchJson(`${config().relay}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }, 'the relay');
+  const reply = await fetchJson(`${config().relay}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal }, 'the relay');
   if (reply.status >= 200 && reply.status < 300) return reply.body;
   if (reply.status === 401 && token) throw new SignedOut(token);
   if (reply.status === 409 && !token) throw new Error(KEY_CHANGED);
@@ -60,21 +42,23 @@ const safe = (value: unknown): value is string => typeof value === 'string' && /
 
 export interface SignInCode { userCode: string; verificationUri: string; expiresIn: number; deviceCode: string; interval: number; expiresAt: number }
 
-export async function startSignIn(): Promise<SignInCode> {
-  const reply = await github('/login/device/code', `client_id=${encodeURIComponent(config().clientId)}&scope=`);
+export async function startSignIn(signal?: AbortSignal): Promise<SignInCode> {
+  const reply = await github('/login/device/code', `client_id=${encodeURIComponent(config().clientId)}&scope=`, signal);
   const { device_code, user_code, verification_uri } = reply;
   if (typeof user_code !== 'string' || typeof verification_uri !== 'string') {
     throw new Error(`GitHub did not start sign-in: ${reply.error_description ?? 'unexpected reply'}`);
   }
   if (!safe(device_code) || !verification_uri.startsWith('https://github.com/')) throw new Error('GitHub returned an unexpected sign-in code.');
   const expiresIn = Math.min(Number(reply.expires_in) || 900, 3600);
-  const interval = Math.min(Math.max(Number(reply.interval) || 5, 1), 60);
+  const interval = Math.max(Number(reply.interval) || 5, 1);
   return { userCode: user_code, verificationUri: verification_uri, expiresIn, deviceCode: device_code, interval, expiresAt: Date.now() + expiresIn * 1000 };
 }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('Sign-in was cancelled.')); }, { once: true });
+  if (signal?.aborted) return reject(new Error('Sign-in was cancelled.'));
+  const abort = () => { clearTimeout(timer); reject(new Error('Sign-in was cancelled.')); };
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, ms);
+  signal?.addEventListener('abort', abort, { once: true });
 });
 
 /** Waits for the user to approve on GitHub; the GitHub token lives only in memory. */
@@ -82,13 +66,14 @@ async function githubToken(code: SignInCode, signal?: AbortSignal): Promise<stri
   let interval = code.interval;
   const form = `client_id=${encodeURIComponent(config().clientId)}&device_code=${code.deviceCode}&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code`;
   for (;;) {
+    const remaining = code.expiresAt - Date.now();
+    await sleep(Math.min(Math.max(remaining, 0), interval * 1000), signal);
     if (Date.now() >= code.expiresAt) throw new Error('The sign-in code expired. Start again.');
-    await sleep(interval * 1000, signal);
     const reply = await github('/login/oauth/access_token', form, signal);
     if (typeof reply.access_token === 'string') return reply.access_token;
     switch (reply.error) {
       case 'authorization_pending': break;
-      case 'slow_down': interval = Math.min(interval + 5, 60); break;
+      case 'slow_down': interval += 5; break;
       case 'expired_token': throw new Error('The sign-in code expired. Start again.');
       case 'access_denied': throw new Error('Sign-in was cancelled on GitHub.');
       default: throw new Error(`GitHub sign-in failed: ${reply.error_description ?? reply.error ?? 'unexpected reply'}`);
@@ -106,7 +91,7 @@ export async function finishSignIn(code: SignInCode, signal?: AbortSignal): Prom
   const secret = await secrets.getSecret(); // made before polling; a failed write fails sign-in
   const ghToken = await githubToken(code, signal);
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
-  const register = (id: string) => relay('POST', '/v1/auth/github', null, { githubToken: ghToken, device: { id, name: deviceName(), platform, publicKey: publicKey(secret) } });
+  const register = (id: string) => relay('POST', '/v1/auth/github', null, { githubToken: ghToken, device: { id, name: deviceName(), platform, publicKey: publicKey(secret) } }, signal);
   let deviceId = await secrets.getDeviceId();
   let reply;
   try {
@@ -120,8 +105,6 @@ export async function finishSignIn(code: SignInCode, signal?: AbortSignal): Prom
   if (typeof token !== 'string' || token.length > 4096) throw new Error('The relay did not return a token.');
   if (!account || typeof account.login !== 'string') throw new Error('The relay returned an unreadable account.');
   const clean: Account = { id: String(account.id), login: account.login, avatarUrl: String(account.avatarUrl ?? '') };
-  await secrets.setToken(token);
-  await secrets.setAccount(clean);
   return { token, account: clean, deviceId };
 }
 

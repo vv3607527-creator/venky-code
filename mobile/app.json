@@ -65,6 +65,8 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-android-unsigned-release.cjs",
+      "./plugins/with-android-notices.cjs",
       [
         "expo-splash-screen",
         {

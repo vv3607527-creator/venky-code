@@ -954,17 +954,19 @@ mod tests {
     #[test]
     fn connection_environment_selects_its_own_config_folder_and_login() {
         let pair = |k: &str, v: &str| (k.to_owned(), v.to_owned());
-        let work = [pair("CLAUDE_CONFIG_DIR", "/tmp/old"), pair("CLAUDE_CONFIG_DIR", "/Users/me/.claude-work")];
+        let config = std::env::temp_dir().join(".claude-work");
+        let config_text = config.to_str().unwrap();
+        let work = [pair("CLAUDE_CONFIG_DIR", "old"), pair("CLAUDE_CONFIG_DIR", config_text)];
         // The connection's last value wins; anything it doesn't set comes from VENKY Code's environment.
-        assert_eq!(var(&work, "CLAUDE_CONFIG_DIR").as_deref(), Some("/Users/me/.claude-work"));
+        assert_eq!(var(&work, "CLAUDE_CONFIG_DIR").as_deref(), Some(config_text));
         assert_eq!(var(&work, "PATH"), std::env::var("PATH").ok());
-        assert_eq!(claude_config_dir_in(&work), Some(PathBuf::from("/Users/me/.claude-work")));
+        assert_eq!(claude_config_dir_in(&work), Some(config.clone()));
         assert_eq!(claude_config_dir_in(&[pair("CLAUDE_CONFIG_DIR", "relative")]), None);
         assert_eq!(claude_config_dir_in(&[]), claude_config_dir());
         #[cfg(target_os = "macos")]
         assert_eq!(
             claude_service(var(&work, "CLAUDE_CONFIG_DIR").as_deref(), None),
-            claude_service(Some("/Users/me/.claude-work"), None)
+            claude_service(Some(config_text), None)
         );
     }
 

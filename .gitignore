@@ -14,6 +14,10 @@ website/dist/
 website/.astro/
 .wrangler/
 .secrets/
+/.work/
+/.cache/
+/.android-tools/
+/.npm-cache/
 *.p12
 *.p8
 *.key

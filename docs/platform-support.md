@@ -24,8 +24,7 @@ Release builds are unsigned unless the maintainers configure signing secrets
 - **macOS:** an unsigned build has an ad-hoc signature. The first time you open
   it, macOS may say it cannot verify the app. Open **System Settings → Privacy &
   Security** and choose **Open Anyway**.
-- **Windows:** SmartScreen may show an unknown-publisher warning. Choose
-  **More info → Run anyway**.
+- **Windows:** SmartScreen may warn or block installation because the installer has no verified publisher signature. Check the checksum and follow your device’s security policy.
 - **Linux:** mark the AppImage executable (see below).
 
 The release workflow is designed to produce checksums, but no download or checksum is available until a real artifact is built and verified.

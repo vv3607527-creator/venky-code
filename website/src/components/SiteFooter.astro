@@ -6,8 +6,9 @@ const { home = false } = Astro.props;
 ---
 <footer class="footer section-width">
   <a class="wordmark" href={home ? '#' : '/'}><img src="/favicon.svg" width="24" height="24" alt="">VENKY Code</a>
-  <p>A calmer place to build. Free and open source.</p>
+  <p class="fork-credit">This is a fork of <a href="https://github.com/aicodeking/pandacode" target="_blank" rel="noopener noreferrer">PandaCode</a>.</p>
   <nav class="footer-links" aria-label="Site">
+    <a href="/downloads/">Downloads</a>
     <a href="/changelog/">Changelog</a>
     <a href="/privacy/">Privacy</a>
     <a href="/license/">License</a>
@@ -17,3 +18,7 @@ const { home = false } = Astro.props;
   </nav>
   <a href={home ? '#hero-title' : '#main'}>Back to the top <span aria-hidden="true">↑</span></a>
 </footer>
+
+<style>
+  .footer .fork-credit { display: block; }
+</style>

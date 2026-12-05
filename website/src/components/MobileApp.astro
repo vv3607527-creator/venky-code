@@ -1,6 +1,5 @@
 ---
-/* The VENKY Code iPhone app (VENKY Code Connect) on the landing page. Screenshots are
- * resized copies of docs/app-store/screenshots; keep the copy in step with /support/. */
+/* The screenshots show the native VENKY Code Connect companion. */
 const shots = [
   ['mobile-inbox', 'The inbox, listing tasks from every computer'],
   ['mobile-task', 'A task streaming its turns'],
@@ -9,18 +8,19 @@ const shots = [
 ---
 <section id="mobile" class="mobile-app section-width" aria-labelledby="mobile-title">
   <div class="mobile-copy reveal">
-    <p class="eyebrow">NEW · VENKYCODE FOR IPHONE</p>
+    <p class="eyebrow">VENKY CODE COMPANIONS</p>
     <h2 id="mobile-title">Step away.<br>Stay in the loop.</h2>
-    <p>See and control your tasks from your phone. One inbox for every computer: read turns as they stream, approve a tool call, answer a question, send a follow-up or start something new.</p>
+    <p>The native Connect companion follows tasks across your computers, with live conversations, tool approvals and follow-ups. The iPhone and iPad web companion keeps installation and setup instructions on your Home Screen.</p>
     <ul>
       <li><strong>End-to-end encrypted.</strong> The relay between your devices can’t read your work.</li>
       <li><strong>A remote, not a runner.</strong> Agents keep running on your computer, with its keys and permissions.</li>
       <li><strong>Free, no tracking.</strong> Sign in with GitHub. No ads, no analytics.</li>
     </ul>
-    <p class="mobile-links"><a href="/support/">Set up the app <span aria-hidden="true">→</span></a><a href="/privacy/#connect">How Connect handles your data <span aria-hidden="true">→</span></a></p>
+    <p class="mobile-links"><a href="/companion/">Open the iPhone and iPad web companion</a><a href="/downloads/">Check native app availability</a></p>
   </div>
   <div class="mobile-shots">
     {shots.map(([file, alt]) => <img src={`/assets/${file}.webp`} width="660" height="1434" alt={alt} loading="lazy" decoding="async">)}
+    <p>Native Connect app</p>
   </div>
 </section>
 
@@ -35,6 +35,7 @@ const shots = [
   .mobile-shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: center; }
   .mobile-shots img { width: 100%; height: auto; border-radius: 22px; box-shadow: 0 24px 60px #2f3a2426; }
   .mobile-shots img:nth-child(2) { translate: 0 -28px; }
+  .mobile-shots p { grid-column: 1 / -1; margin: 0; color: var(--muted); text-align: center; font-size: 0.875rem; }
   @media (max-width: 760px) {
     .mobile-app { grid-template-columns: 1fr; gap: 40px; padding-block: 20px 80px; }
     .mobile-copy > p:not(.eyebrow) { font-size: 16px; }

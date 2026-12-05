@@ -1,11 +1,21 @@
 # Releasing VENKY Code
 
-The intended source repository is [https://github.com/vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code). No repository has been approved or created and no real VENKY Code release artifacts have been verified. This runbook describes future release automation only; do not publish or link downloads until separately approved.
+The source repository is [vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code). Verify the exact output files and obtain separate permission before pushing candidate source, triggering public CI, publishing a release or deploying the site.
 
 When authorized, pushing a `vX.Y.Z` tag runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds
 the desktop installers on GitHub-hosted runners and attaches them to a
 release whose notes come from `releases/X.Y.Z.md`.
+
+## Build a candidate
+
+[Release candidate](../.github/workflows/release-candidate.yml) is a manual workflow on standard GitHub-hosted runners for public repositories. The workflow file must exist on the repository's default branch before any branch can be selected for manual dispatch. The default **run_scope** of **native-required** selects Linux ARM64 and both Mac architectures. Use **full** when the approved scope also includes Windows x64, Linux x64, Android ARM64, the frontend and relay suites, and the website and PWA. Enable **windows_arm64** or **macos_universal** only when the approved scope includes that optional target. Both options default off. [GitHub’s manual dispatch requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+
+The candidate jobs check package identity, architecture, signature status, SHA-256 and exact bundled notices. The Linux job checks the staged AppImage startup, installs and purges the DEB after checking its visible window and fresh profile, and verifies the unsigned RPM's digests and extracted payload. Verify RPM installation, launch and removal separately on a matching Fedora or RPM-based target. The Mac jobs inspect the read-only DMG, copy the ad-hoc signed app to a temporary install directory, verify the archive and check that the copied app starts. The optional Windows ARM64 runner checks the unsigned NSIS installer, its installed payload and resources, startup and uninstallation. Test the selected packages on representative systems before distribution.
+
+Keep **collect** off until the outputs are cleared for redistribution. Signed-in users with read access to the public repository can download workflow artifacts. After recording clearance and receiving approval, set `VENKY_RELEASE_DISTRIBUTION_APPROVED=true` and request collection. The **Release** workflow requires the same variable before it uploads installers. Leave **publish** unchecked when collecting artifacts for verification. npm publication also requires `VENKY_NPM_PUBLICATION_APPROVED=true`. [GitHub’s artifact access rules](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+
+The candidate workflow uses no release signing keys. Android requires the approved signing identity and a final `apksigner verify --print-certs` check of the certificate fingerprint and SHA-256. Test the signed package on an isolated emulator or authorized device before enabling a download link.
 
 Instructions for agents: a request to write or review release instructions does
 not authorize a release. Ship only what the user asked for, and preserve their
@@ -55,7 +65,7 @@ change the version and checksum together. Actions in the workflow are pinned by 
 commit SHA; keep it that way. Run the helper's tests with `npm run test:release`.
 
 ## `npx venky` and Homebrew
-The `npx venky` installer is fail-closed and does not download or install anything while verified artifacts are unavailable. The release workflow currently contains a tag-triggered npm publish job; do not tag or publish until separately approved and until the package is ready. No Homebrew tap or formula is offered by this candidate.
+The `npx venky` installer is disabled until the supported installer and signature flow are verified. Its tagged publication requires both `VENKY_NPM_PUBLICATION_APPROVED=true` and the repository npm token. No Homebrew tap or formula is offered by this candidate.
 
 ## 1. Prepare the version
 
@@ -102,10 +112,7 @@ The workflow refuses a tag that does not match the version in
 `tauri.conf.json`, and a missing or empty `releases/X.Y.Z.md`. Never move a
 published tag; fix problems in a higher version.
 
-To try the build without publishing, run the workflow manually (Actions →
-Release → Run workflow) and leave **publish** unchecked: the installers are kept
-as workflow artifacts for 14 days. Checking **publish** on a manual run creates
-the release and the `vX.Y.Z` tag at the selected commit.
+Use **Release candidate** for a build before publication. Workflow artifact collection and the **Release** workflow require redistribution approval. Checking **publish** on an approved manual **Release** run creates the release and the `vX.Y.Z` tag at the selected commit.
 
 ## 4. Watch and verify
 
@@ -157,13 +164,7 @@ Builds are unsigned by default: macOS gets an ad-hoc signature, Windows and
 Linux are not signed. Users see first-launch warnings, which the release notes
 explain.
 
-An ad-hoc macOS build is not notarized, and Gatekeeper refuses to open it.
-**Open Anyway** in System Settings → Privacy & Security does not always clear
-that warning, so the release notes name the step that does:
-`xattr -dr com.apple.quarantine /Applications/VENKY Code.app`. `npx venky`
-signs the app locally and needs no such step. The notes come from
-`scripts/release/install-notes.mjs`, which takes `--signed` when a Developer ID
-signature was used and then asks for no workaround.
+An ad-hoc macOS build has no notarization. Gatekeeper may block launch. After verifying the publisher and checksum, use Apple’s per-app **Open Anyway** control if it is available. Stop installation if macOS or your organization blocks it. [Apple’s macOS guidance](https://support.apple.com/en-us/102445).
 
 To ship Developer ID signed and notarized macOS builds, add these repository
 secrets (Settings → Secrets and variables → Actions):

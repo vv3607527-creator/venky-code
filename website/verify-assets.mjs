@@ -7,8 +7,8 @@ async function verify(directory) {
     throw error;
   })) {
     const path = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, directory);
-    if (/\.(?:zip|dmg|pkg|exe|msi|app|appimage|deb|rpm|tar|gz|sig|sha256)$/i.test(entry.name) || entry.name === 'downloads') {
-      throw new Error(`Private desktop artifact found in static assets: ${path.pathname}. Remove it; builds are published on GitHub Releases, not with the website.`);
+    if (/\.(?:zip|dmg|pkg|exe|msi|app|appimage|deb|rpm|tar|gz|sig|sha256|apk|aab|ipa)$/i.test(entry.name)) {
+      throw new Error(`Release artifact found in static assets at ${path.pathname}. Verified builds belong on GitHub Releases.`);
     }
     if (entry.isDirectory()) await verify(path);
   }

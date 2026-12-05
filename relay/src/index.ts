@@ -1,5 +1,6 @@
 import { Account } from "./account.ts";
 import { readJsonCapped } from "./body.ts";
+import { browserConnect } from "./browser.ts";
 import { configured } from "./config.ts";
 import { type Env, fail, json } from "./env.ts";
 import { githubUser } from "./github.ts";
@@ -38,12 +39,13 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     if (!configured(env, path === "/v1/auth/github")) return fail(500, "server error");
+    if (path.startsWith("/v1/browser/")) return browserConnect(request, env, (acct, forwarded) => stub(env, acct).fetch(forwarded));
     if (path === "/v1/auth/github") return request.method === "POST" ? authGithub(request, env) : fail(405, "method not allowed");
 
     if (!isKnownRoute(path)) return fail(404, "not found");
     const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
     const claims = bearer ? await verifyToken(env.SESSION_SECRET, bearer, Math.floor(Date.now() / 1000)) : null;
-    if (!claims) return fail(401, "invalid or expired token");
+    if (!claims || claims.aud !== undefined) return fail(401, "invalid or expired token");
 
     if (!(await env.ACCOUNT_LIMITER.limit({ key: claims.acct })).success) return fail(429, "too many requests");
 

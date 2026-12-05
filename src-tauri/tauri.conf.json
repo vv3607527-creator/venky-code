@@ -37,6 +37,13 @@
     "targets": [
       "app"
     ],
+    "resources": {
+      "../LICENSE-PANDACODE": "licenses/LICENSE-PANDACODE.txt",
+      "../LICENSE-VENKY": "licenses/LICENSE-VENKY.txt",
+      "../src/vendor/enriched-markdown/LICENSE": "licenses/LICENSE-SOFTWARE-MANSION.txt",
+      "notices/desktop-frontend.txt": "licenses/DESKTOP-FRONTEND-NOTICES.txt",
+      "notices/desktop-native-runtime.txt": "licenses/DESKTOP-NATIVE-RUNTIME-NOTICES.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

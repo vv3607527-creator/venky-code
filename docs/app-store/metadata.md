@@ -133,10 +133,10 @@ are indexed anyway.
 ### Copyright
 
 ```
-2026 VENKY Code contributors
+2026 VENKY (original contributions only)
 ```
 
-(App Store Connect adds the © sign. This matches `LICENSE`.)
+(App Store Connect adds the © sign. This identifies only the original VENKY contributions; it does not replace the mixed-license notices.)
 
 ### What's New in This Version (1.0) (4000 max) — 180
 

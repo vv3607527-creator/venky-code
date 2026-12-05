@@ -768,7 +768,7 @@ mod tests {
         git_in(&main, &["remote", "add", "origin", "https://github.com/Orbit-Labs/Orbit.git"]);
         git_in(&main, &["commit", "-q", "--allow-empty", "-m", "one"]);
         let linked = base.join("linked");
-        git_in(&main, &["worktree", "add", "-q", linked.to_str().unwrap()]);
+        git_in(&main, &["worktree", "add", "-q", "../linked"]);
         let included = base.join("included");
         std::fs::create_dir_all(&included).unwrap();
         git_in(&included, &["init", "-q"]);
@@ -849,7 +849,7 @@ mod tests {
         git_in(&origin, &["add", "."]);
         git_in(&origin, &["commit", "-q", "-m", "one"]);
         git_in(&origin, &["branch", "feature"]);
-        git_in(&base, &["clone", "-q", "--no-checkout", origin.to_str().unwrap(), "clone"]);
+        git_in(&base, &["clone", "-q", "--no-checkout", "./origin", "clone"]);
         assert!(!clone.join("a.txt").exists());
         git_in(&origin, &["commit", "-q", "--allow-empty", "-m", "two"]);
         assert_eq!(pick_branch(&clone, Some("feature"), false).unwrap(), "feature");

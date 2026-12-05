@@ -56,6 +56,7 @@ let token: string | null = null;
 let secret: Uint8Array | null = null;
 let presence = false;
 let signInAbort: AbortController | null = null;
+let signInSaved: Promise<unknown> = Promise.resolve();
 let timers: ReturnType<typeof setInterval>[] = [];
 /** Per module instance: Fast Refresh re-runs this file with fresh state while the store says ready. */
 let initialized = false;
@@ -142,8 +143,15 @@ async function init(): Promise<void> {
   const read = Promise.all([saved, secrets.getAccount(), secrets.getDeviceId(), secrets.getSecret(), readInbox()]);
   booted = read.then(() => undefined, () => undefined);
   void loadIcons();
-  const [, account, deviceId, key, cached] = await read;
+  const restoredState = await read.catch(() => null);
   if (!current()) return;
+  if (!restoredState) {
+    token = null;
+    socket.stop();
+    patch({ ready: true, signedIn: false, account: null, error: 'Could not read this phone’s secure storage. Try signing in again.' });
+    return;
+  }
+  const [, account, deviceId, key, cached] = restoredState;
   secret = key;
   const restored = token && account ? decodeInbox(cached, account.id) : null;
   patch(s => ({ ready: true, deviceId, signedIn: !!token, account: token ? account : null, ...(restored ? withCached(s, restored) : {}) }));
@@ -171,20 +179,41 @@ function current() { return instances.__venkySocket === socket; }
 async function signInStart(): Promise<auth.SignInCode> {
   if (!build) throw new Error(NOT_CONFIGURED);
   signInAbort?.abort();
-  signInAbort = new AbortController();
-  return auth.startSignIn();
+  const attempt = new AbortController();
+  signInAbort = attempt;
+  try {
+    return await auth.startSignIn(attempt.signal);
+  } catch (error) {
+    if (signInAbort === attempt) signInAbort = null;
+    throw error;
+  }
 }
 
 /** Waits for approval on GitHub and registers this phone. */
 async function signInFinish(code: auth.SignInCode): Promise<void> {
-  const abort = signInAbort ?? new AbortController();
+  const abort = signInAbort;
+  if (!abort) return;
   const result = await auth.finishSignIn(code, abort.signal);
-  if (signInAbort === abort) signInAbort = null;
-  token = result.token;
-  presence = false;
-  patch({ signedIn: true, account: result.account, deviceId: result.deviceId, error: null });
-  socket.stop();
-  socket.start();
+  const key = await secrets.getSecret();
+  // Serialize storage writes so an aborted attempt cannot erase a later sign-in.
+  const save = signInSaved.then(async () => {
+    if (signInAbort !== abort || !current()) return;
+    await secrets.setAccount(result.account);
+    if (signInAbort === abort && current()) await secrets.setToken(result.token);
+    if (signInAbort !== abort || !current()) {
+      await secrets.clearSession();
+      return;
+    }
+    signInAbort = null;
+    token = result.token;
+    secret = key;
+    presence = false;
+    patch({ signedIn: true, account: result.account, deviceId: result.deviceId, error: null });
+    socket.stop();
+    socket.start();
+  });
+  signInSaved = save.catch(() => undefined);
+  await save;
 }
 
 function signInCancel() {

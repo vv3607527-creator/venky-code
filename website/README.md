@@ -1,7 +1,8 @@
 # VENKY Code website
 
-The static VENKY Code website: the landing page (desktop app and iPhone app), the changelog,
-the privacy policy, mobile app support and the VENKY Code License (MIT-based). VENKY Code is free, open source and collects nothing,
+The static VENKY Code website includes a landing page, a distribution center, an installable iPhone and iPad setup companion, a changelog,
+the privacy policy, native Connect support and the mixed-license scope and notices. PandaCode-derived
+code keeps its upstream terms; confirmed VENKY-authored scope uses standard MIT. VENKY Code is free, open source and collects nothing,
 and the site follows suit: no cookies, no analytics, no remote fonts or scripts, and no
 third-party requests of any kind. Verified desktop downloads are not available yet; this site
 exposes no release or direct-download links. The intended source repository is
@@ -37,7 +38,7 @@ background dev server with `npm --prefix website exec astro -- dev stop`.
 
 ## Reading pages
 
-`/changelog/`, `/privacy/`, `/support/` and `/license/` share `src/layouts/Page.astro`, `src/pages.css`
+`/downloads/`, `/changelog/`, `/privacy/`, `/support/` and `/license/` share `src/layouts/Page.astro`, `src/pages.css`
 and `src/scripts/pages.ts` (reveals and the contents rail); the footer is
 `src/components/SiteFooter.astro`. The changelog is built from `../releases/X.Y.Z.md` by
 `src/lib/changelog.ts`, dated from `src/data/release-dates.json` (filled in by
@@ -46,6 +47,30 @@ and `src/scripts/pages.ts` (reveals and the contents rail); the footer is
 The privacy policy describes what the app actually sends (agent version checks, the
 public price list, the services you connect). Change it whenever the app's network
 behavior changes. The license page must match `LICENSE` in the repository root.
+
+## Installable web companion
+
+`/companion/` provides Safari Home Screen instructions and a desktop setup guide.
+The production build emits a scoped service worker at `/companion/sw.js`. It installs
+one revision of the public guide, stylesheet, client script, manifest and icons, with a
+revision derived from the bytes served. The icons are PNG exports of `public/favicon.svg`.
+The worker handles only the allowlisted static GET paths. The same-origin reachability check,
+authenticated requests, unknown routes and downloads stay outside service-worker caching.
+
+Use HTTPS on a real phone or tablet. Install from Safari and then open the Home Screen app
+once while online. Localhost supports service worker development. Use `npm run build` and
+`npm run preview` to test the installable build.
+
+The standard browser build provides setup instructions and site reachability. An opt-in
+staging build adds GitHub sign-in and desktop pairing at `/companion/connect/`. See the
+[relay staging instructions](../relay/README.md#browser-pairing-preview) for the matched
+origin, test credentials and WebSocket routing.
+
+For a local pairing check, install the root, website and mobile dependencies. From
+`website/`, build the preview with
+`VENKYCODE_BROWSER_CONNECT=1 npx astro build --outDir ../.work/browser-stage-site`, then run
+`npx playwright test -c playwright.browser-connect.config.ts`. The test serves the built page
+and a synthetic desktop over loopback and never contacts GitHub.
 
 ## Content Security Policy
 
@@ -61,7 +86,11 @@ ASTRO_TELEMETRY_DISABLED=1 npm run site:build
 ```
 
 Output is `website/dist`. `verify-assets.mjs` rejects app archives, installers,
-signatures and checksum files in static assets: **this candidate has no verified desktop artifacts or release links.** Do not copy installers into the website.
+signatures and checksum files in static assets. The candidate has no public verified installer links.
+Include actual published GitHub Release assets with their checksums only after verification and release approval.
+
+The Vercel configuration in `website/vercel.json` specifies the build, output, page URLs,
+and response headers for a project rooted at `website/`. A deployment requires publication approval.
 
 The site deploys as a static-assets-only Cloudflare Worker (`wrangler.jsonc`, Worker
 name `venky-site`, serving `./dist` with `_headers` applied). From `website/`:
@@ -98,4 +127,14 @@ page's controls and copy, download and source links, the What's New scenes, the 
 pages, pages without JavaScript, phone-width overflow, and that every request the site
 makes is same-origin. Set `VENKYCODE_SITE_URL` to test another server (for example a
 production preview or a dev server on another port). Screenshots and traces go under
-`/private/tmp/venky-landing-checks`.
+`website/test-results`. Set `VENKYCODE_TEST_CHROME` to use an installed Chromium browser.
+
+Run the companion tests against the production output:
+
+```sh
+ASTRO_TELEMETRY_DISABLED=1 npm run build
+npx playwright test -c playwright.companion.config.ts
+```
+
+The phone and tablet tests cover manifest and icon delivery, offline reload, cache
+contents, recovery after a network interruption, and platform download gating.

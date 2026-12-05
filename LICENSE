@@ -1,29 +1,13 @@
-PandaCode License (MIT License with an attribution requirement)
+VENKY Code contains material under more than one license. This file is an index, not a license grant covering every file.
 
-Copyright (c) 2026 PandaCode contributors
+PandaCode-derived code, including inherited portions of modified files, remains under the exact terms in LICENSE-PANDACODE. The PandaCode copyright notice and attribution condition are preserved there.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Only original VENKY-authored contributions expressly listed by file and, where needed, hunk in LICENSE-SCOPE.md are offered under the standard MIT License in LICENSE-VENKY. No extra VENKY-credit condition is added to that MIT license.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+No VENKY-authored contribution is currently assigned to the standard MIT scope. LICENSE-SCOPE.md is intentionally empty pending explicit confirmation.
 
-If a modified version of the Software, or any work based on it (a "fork"), is
-used commercially or released publicly in any form (including as source code,
-a binary, an app, a hosted service or a website), the fork must state "This is
-a fork of PandaCode" together with a link to
-https://github.com/aicodeking/pandacode. The statement must appear in the
-fork's README or main documentation, and in a place its users can readily see,
-such as its About screen, website or store listing.
+Third-party components, assets, generated files, fixtures, and material with unverified provenance remain under their own terms or are not included in the VENKY MIT scope. This index does not replace required third-party notices; some notice texts and asset rights remain under review and are not yet packaged. See docs/brand-assets.md.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+This repository is a fork of PandaCode: https://github.com/aicodeking/pandacode
+
+Because this repository contains PandaCode-derived material, public or commercial distributions must retain the visible notice “This is a fork of PandaCode” with the upstream link, as required by LICENSE-PANDACODE.

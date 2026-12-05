@@ -132,6 +132,7 @@ test('Settings shows an About section with the version and GitHub links', async 
     'https://github.com/aicodeking/pandacode',
   ]));
   await expect(about.getByRole('button', { name: 'Releases', exact: true })).toHaveCount(0);
-  await expect(about.getByRole('button', { name: 'VENKY Code License' })).toBeVisible();
+  await expect(about.getByRole('button', { name: 'License index (online)', exact: true })).toBeVisible();
+  await expect(about).toContainText('Packaged desktop builds include notices in their licenses folder.');
   await expect(settings).not.toContainText('License & updates');
 });

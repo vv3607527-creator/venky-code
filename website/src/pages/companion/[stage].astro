@@ -1,0 +1,77 @@
+---
+import { readFile } from 'node:fs/promises';
+
+export function getStaticPaths() {
+  return process.env.VENKYCODE_BROWSER_CONNECT === '1' ? [{ params: { stage: 'connect' } }] : [];
+}
+
+const notices = await Promise.all([
+  ['@noble/ciphers', '@noble/ciphers/chacha.js'],
+  ['@noble/curves', '@noble/curves/ed25519.js'],
+  ['@noble/hashes', '@noble/hashes/sha2.js'],
+].map(async ([name, entry]) => ({
+  name,
+  text: await readFile(new URL('LICENSE', import.meta.resolve(entry)), 'utf8'),
+})));
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="/companion/companion.css">
+  <title>Pair a browser · VENKY Code Connect</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main id="main" class="frame" data-browser-connect>
+    <header class="intro">
+      <p><a href="/companion/">Web companion</a></p>
+      <h1>Pair a browser</h1>
+      <p>Sign in with the same GitHub account as your desktop. This preview supports pairing.</p>
+    </header>
+    <section class="guide">
+      <h2>VENKY Code Connect</h2>
+      <p id="connect-status" role="status" aria-live="polite">Sign in to begin.</p>
+      <button id="connect-start" type="button" disabled>Sign in with GitHub</button>
+      <button id="connect-cancel" type="button" hidden>Cancel sign-in</button>
+      <button id="connect-retry" type="button" hidden>Reconnect</button>
+      <div id="connect-github" hidden>
+        <p>Enter <strong><code id="connect-user-code"></code></strong> on GitHub to approve this browser.</p>
+        <p><a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Open GitHub device verification</a></p>
+      </div>
+      <p id="connect-browser-key" hidden></p>
+      <form id="connect-pair" autocomplete="off" hidden>
+        <p>On your desktop, open <strong>Settings → Remote access</strong>. Turn on remote control and show a pairing code.</p>
+        <label>Computer<select id="connect-host" required></select></label>
+        <label>This computer’s key from desktop settings<input id="connect-host-key" required maxlength="32" spellcheck="false" autocapitalize="off" autocomplete="off"></label>
+        <label>Six-digit pairing code<input id="connect-pair-code" required maxlength="8" inputmode="numeric" autocomplete="off"></label>
+        <button id="connect-pair-button" type="submit">Pair this browser</button>
+      </form>
+    </section>
+    <details>
+      <summary>Third-party notices</summary>
+      {notices.map(notice => <section>
+        <h2>{notice.name}</h2>
+        <pre class="notice-text" data-notice={notice.name}>{notice.text}</pre>
+      </section>)}
+    </details>
+    <noscript><p>Turn on JavaScript to pair this browser.</p></noscript>
+  </main>
+  <script>
+    declare const __VENKYCODE_BROWSER_CONNECT__: boolean;
+    if (__VENKYCODE_BROWSER_CONNECT__) void import('../../browser-connect/ui.ts');
+  </script>
+</body>
+</html>
+<style>
+  main { max-width: 38rem; padding-bottom: 2.5rem; }
+  .guide { display: block; }
+  form { margin-top: 1rem; }
+  label { display: block; margin-top: 0.75rem; }
+  input, select { display: block; width: 100%; padding: 0.5rem; min-height: 44px; font: inherit; }
+  :is(input, select):focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  #connect-github, #connect-browser-key { margin-top: 1rem; }
+</style>

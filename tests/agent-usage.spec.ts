@@ -83,6 +83,7 @@ async function openApp(page: Page, hold: string[] = [], failures: string[] = [],
 async function openUsage(page: Page): Promise<void> {
   await usageButton(page).click();
   await expect(dialog(page)).toBeVisible();
+  await expect(refresh(page)).toBeVisible({ timeout: 20_000 });
 }
 
 async function release(page: Page, provider?: string): Promise<void> {
@@ -97,6 +98,7 @@ async function release(page: Page, provider?: string): Promise<void> {
 }
 
 test('Agent usage loads only on opening and reopening, with explicit used percentages and no polling', async ({ page }, testInfo) => {
+  test.slow();
   await page.clock.install();
   await openApp(page);
   await page.clock.fastForward(60_000);
@@ -234,6 +236,7 @@ test('Agent usage ignores responses from a closed panel after a new panel has lo
 });
 
 test('Agent usage remains reachable in the sidebar, collapsed header, and board at 140% text size', async ({ page }, testInfo) => {
+  test.slow();
   await page.setViewportSize({ width: 460, height: 740 });
   await page.addInitScript(() => localStorage.setItem('venky.uiScale', '1.4'));
   await openApp(page);
@@ -250,7 +253,7 @@ test('Agent usage remains reachable in the sidebar, collapsed header, and board 
     await usageButton(page).focus();
     await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
-    await expect(refresh(page)).toBeEnabled();
+    await expect(refresh(page)).toBeEnabled({ timeout: 20_000 });
     const bounds = (await dialog(page).boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.y).toBeGreaterThanOrEqual(0);

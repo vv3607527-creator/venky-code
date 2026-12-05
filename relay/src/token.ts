@@ -7,6 +7,10 @@ export interface TokenClaims {
   exp: number;
   /** Registration generation of the device row; absent in tokens issued before it existed. */
   gen?: number;
+  /** Omitted for native credentials. Browser credentials are restricted to the browser routes. */
+  aud?: "browser" | "browser-socket";
+  jti?: string;
+  sessionExp?: number;
 }
 
 const enc = new TextEncoder();
@@ -39,8 +43,11 @@ function hmacKey(secret: string): Promise<CryptoKey> {
   return key;
 }
 
-export async function signToken(secret: string, acct: string, dev: string, nowSeconds: number, gen?: number): Promise<string> {
-  const claims: TokenClaims = { acct, dev, iat: nowSeconds, exp: nowSeconds + TOKEN_TTL_SECONDS, ...(gen === undefined ? {} : { gen }) };
+export function signToken(secret: string, acct: string, dev: string, nowSeconds: number, gen?: number): Promise<string> {
+  return signClaims(secret, { acct, dev, iat: nowSeconds, exp: nowSeconds + TOKEN_TTL_SECONDS, gen });
+}
+
+export async function signClaims(secret: string, claims: TokenClaims): Promise<string> {
   const payload = b64url(enc.encode(JSON.stringify(claims)));
   const sig = await crypto.subtle.sign("HMAC", await hmacKey(secret), enc.encode(payload));
   return `${payload}.${b64url(new Uint8Array(sig))}`;
@@ -60,6 +67,7 @@ export async function verifyToken(secret: string, token: string, nowSeconds: num
     const c = JSON.parse(new TextDecoder().decode(raw)) as Partial<TokenClaims>;
     if (typeof c.acct !== "string" || typeof c.dev !== "string" || typeof c.iat !== "number" || typeof c.exp !== "number") return null;
     if (c.gen !== undefined && typeof c.gen !== "number") return null;
+    if (c.aud !== undefined && c.aud !== "browser" && c.aud !== "browser-socket") return null;
     return c.exp > nowSeconds ? (c as TokenClaims) : null;
   } catch {
     return null;

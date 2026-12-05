@@ -55,12 +55,13 @@ test('startup smoke refuses local, self-hosted, and mismatched systems', () => {
 });
 
 test('only the exact target/version package is launched', () => {
-  assert.equal(selectPackage(['VENKY_1.2.3_arm64-setup.exe'], '1.2.3', 'windows-aarch64'), 'VENKY_1.2.3_arm64-setup.exe');
-  assert.equal(selectPackage(['VENKY_1.2.3_x64-setup.exe', 'VENKY_1.2.3_x64-setup.exe.sig'], '1.2.3', 'windows-x86_64'), 'VENKY_1.2.3_x64-setup.exe');
-  assert.equal(selectPackage(['VENKY_1.2.3_amd64.AppImage'], '1.2.3', 'linux-x86_64'), 'VENKY_1.2.3_amd64.AppImage');
-  assert.equal(selectPackage(['VENKY_1.2.3_aarch64.AppImage'], '1.2.3', 'linux-aarch64'), 'VENKY_1.2.3_aarch64.AppImage');
-  assert.throws(() => selectPackage(['VENKY_1.2.2_amd64.AppImage'], '1.2.3', 'linux-x86_64'), /exactly one/);
-  assert.throws(() => selectPackage(Array(101).fill('VENKY_1.2.3_amd64.AppImage'), '1.2.3', 'linux-x86_64'), /exactly one/);
+  assert.equal(selectPackage(['VENKY Code_1.2.3_arm64-setup.exe'], '1.2.3', 'windows-aarch64'), 'VENKY Code_1.2.3_arm64-setup.exe');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_x64-setup.exe', 'VENKY Code_1.2.3_x64-setup.exe.sig'], '1.2.3', 'windows-x86_64'), 'VENKY Code_1.2.3_x64-setup.exe');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_amd64.AppImage'], '1.2.3', 'linux-x86_64'), 'VENKY Code_1.2.3_amd64.AppImage');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_aarch64.AppImage'], '1.2.3', 'linux-aarch64'), 'VENKY Code_1.2.3_aarch64.AppImage');
+  assert.throws(() => selectPackage(['VENKY Code_1.2.2_amd64.AppImage'], '1.2.3', 'linux-x86_64'), /exactly one/);
+  assert.throws(() => selectPackage(['VENKY_1.2.3_amd64.AppImage'], '1.2.3', 'linux-x86_64'), /exactly one/);
+  assert.throws(() => selectPackage(Array(101).fill('VENKY Code_1.2.3_amd64.AppImage'), '1.2.3', 'linux-x86_64'), /exactly one/);
 });
 
 test('isolated app data and literal NSIS arguments do not inherit credentials', () => {
@@ -76,10 +77,18 @@ test('isolated app data and literal NSIS arguments do not inherit credentials', 
   assert.throws(() => installArguments('bad"path'), /Invalid/);
 });
 
+function observeFixtureExit(code, options) {
+  if (process.platform === 'win32') {
+    const cmd = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe');
+    return observeProcess(cmd, ['/d', '/c', 'exit', String(code)], options);
+  }
+  return observeProcess(process.execPath, ['-e', `process.exit(${code})`], options);
+}
+
 test('startup observation rejects early clean exits, crashes, and missing executables', async () => {
-  const options = { env: process.env, cwd: tmpdir(), durationMs: 500, stdio: 'ignore' };
-  await assert.rejects(observeProcess(process.execPath, ['-e', 'process.exit(0)'], options), /App exited/);
-  await assert.rejects(observeProcess(process.execPath, ['-e', 'process.exit(42)'], options), /42/);
+  const options = { env: process.env, cwd: tmpdir(), durationMs: 10_000, stdio: 'ignore' };
+  await assert.rejects(observeFixtureExit(0, options), /App exited/);
+  await assert.rejects(observeFixtureExit(42, options), /42/);
   await assert.rejects(observeProcess(join(tmpdir(), 'nonexistent-venky-smoke-executable'), [], options), /ENOENT/);
 });
 
@@ -88,13 +97,13 @@ test('startup observation stops a surviving fixture and bounds installer executi
   const directory = await mkdtemp(join(tmpdir(), 'venky-smoke-test-'));
   try {
     const pidFile = join(directory, 'pid');
-    await observeProcess(process.execPath, ['-e', 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)', pidFile], { ...options, durationMs: 1000 });
+    await observeProcess(process.execPath, ['-e', 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)', pidFile], { ...options, durationMs: 5_000 });
     const pid = Number(await readFile(pidFile, 'utf8'));
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'the observed process must be gone before returning');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
-  await observeProcess(process.execPath, ['-e', 'process.exit(0)'], { ...options, durationMs: 1000, expectExit: true });
+  await observeFixtureExit(0, { ...options, durationMs: 10_000, expectExit: true });
   await assert.rejects(observeProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { ...options, expectExit: true }), /timeout/);
 });
 

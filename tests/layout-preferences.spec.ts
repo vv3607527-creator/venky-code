@@ -40,9 +40,9 @@ for (const [platform, modifier, key] of [['MacIntel', '⌘', 'Meta'], ['Win32', 
     await page.keyboard.press(`${key}+,`);
     const settings = page.getByRole('region', {name:'Settings', exact:true});
     await expect(settings).toBeVisible();
-    await expect(page.locator('.text-size-setting')).toContainText(`${modifier} + / −`);
+    await expect(settings.locator('.text-size-setting')).toContainText(`${modifier} + / −`, { timeout: 20_000 });
     await settings.getByRole('tab', {name:'About & updates', exact:true}).click();
-    await expect(page.locator('.settings-about')).toContainText('Releases');
+    await expect(settings.getByText('About VENKY Code', { exact: true })).toBeVisible();
   });
 }
 

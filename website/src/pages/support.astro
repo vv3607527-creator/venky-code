@@ -15,7 +15,7 @@ const sections = [
 <Page title="Support" current="support" eyebrow="HELP WHEN YOU NEED IT."
   heading="VENKY Code on your phone."
   description="Help for the VENKY Code mobile app: what it does, what you need, how to connect it to your computer, and where to report a problem."
-  lede="The VENKY Code app for iPhone and Android follows and answers the coding agents running on your computers. Here is how to set it up and what to do when something goes wrong.">
+  lede="Find installation help and setup steps for the VENKY Code companions.">
   <Fragment slot="hero">
     <div class="legal-summary page-rise">
       <div><b>A remote, not a runner.</b><span>Your computer does the work. The phone never runs code.</span></div>
@@ -29,6 +29,8 @@ const sections = [
     <article class="legal-prose">
       <section id="about" aria-labelledby="about-title">
         <h2 id="about-title">What the app is</h2>
+        <p>The <a href="/companion/">iPhone and iPad web companion</a> saves installation and desktop setup guidance for offline use. Sign-in, pairing and live tasks require a supported native Connect build.</p>
+        <p>See <a href="/downloads/">platform availability</a> for the current status of native builds.</p>
         <p>The mobile app is a viewer and controller for the VENKY Code desktop app. One inbox lists the tasks on all your computers. Open one to read its turns as they stream, approve or deny a tool call, answer an agent’s question, send a follow-up, stop a run, or change its model and permissions. You can also start a new task on any of your computers.</p>
         <p>It never runs or downloads code. Agents run on your computer, with the permissions you set there.</p>
       </section>
@@ -64,7 +66,7 @@ const sections = [
         <h3>Does the phone need my API keys or agent logins?</h3>
         <p>No. Agents, logins and keys stay on your computer.</p>
         <h3>The app says Connect is not configured.</h3>
-        <p>That build was made without the Connect relay settings. The store versions always have them; if you built the app yourself, see <code>mobile/README.md</code> in the repository.</p>
+        <p>The native build is missing its Connect relay URL or GitHub client ID. See the <a href={project.mobileGuide}>native companion build instructions</a>.</p>
       </section>
 
       <section id="delete" aria-labelledby="delete-title">
@@ -77,7 +79,7 @@ const sections = [
         <h2 id="report-title">Report a problem</h2>
         <p>Open an issue in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a>. Say which phone and app version you use (Settings shows it), what you did and what happened. Leave out task content you don’t want to be public.</p>
         <p>To report a security problem privately, follow our <a href={project.security} target="_blank" rel="noopener noreferrer">security policy</a>.</p>
-        <p>See also the <a href="/privacy/">Privacy Policy</a> and the <a href="/license/">VENKY Code License</a>.</p>
+        <p>See also the <a href="/privacy/">Privacy Policy</a> and the <a href="/license/">license scope and notices</a>.</p>
       </section>
     </article>
   </div>

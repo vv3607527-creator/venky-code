@@ -1,1 +1,9 @@
 tests/fixtures/*.pdf binary
+
+# Keep notice bytes, including upstream line endings, identical in packaged resources.
+LICENSE-PANDACODE -text
+LICENSE-VENKY -text
+src/vendor/enriched-markdown/LICENSE -text
+src-tauri/notices/desktop-frontend.txt -text
+src-tauri/notices/desktop-native-runtime.txt -text
+mobile/notices/android/third-party-notices/** -text

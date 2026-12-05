@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rmdir, chmod, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { root, targetConfig } from './common.mjs';
+import { releaseDirectory, root, targetConfig } from './common.mjs';
+import { verifyDesktopResources } from './ci-candidate-resources.mjs';
 
 export function assertHostedRunner(env, target, platform = process.platform) {
   if (env.GITHUB_ACTIONS !== 'true' || env.RUNNER_ENVIRONMENT !== 'github-hosted' || !env.RUNNER_TEMP || !isAbsolute(env.RUNNER_TEMP)) {
@@ -137,12 +138,15 @@ export async function observeProcess(command, args, { env, cwd, durationMs, expe
 }
 
 async function main() {
+  const candidate = process.argv[2] === '--candidate';
   const target = process.env.RELEASE_TARGET;
   assertHostedRunner(process.env, target);
   const config = targetConfig(target);
   const { version } = JSON.parse(await readFile(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
   const bundle = bundleDirectory(target);
-  const installer = join(bundle, selectPackage(await readdir(bundle), version, target));
+  const installer = candidate
+    ? join(releaseDirectory(version), config.asset)
+    : join(bundle, selectPackage(await readdir(bundle), version, target));
   const size = (await stat(installer)).size;
   console.log(`Packaged installer: ${size} bytes (${(size / 1024 / 1024).toFixed(1)} MiB; release limit 200 MiB).`);
   validatePackageSize(size);
@@ -161,7 +165,34 @@ async function main() {
       const names = await readdir(destination);
       const binaries = names.filter(name => name.toLowerCase() === 'venky.exe');
       if (names.length > 100 || binaries.length !== 1) throw new Error('NSIS did not install the expected app executable.');
-      await observeProcess(join(destination, binaries[0]), [], { env, cwd: directory, durationMs: 30_000 });
+      const executable = join(destination, binaries[0]);
+      if (!candidate) {
+        await observeProcess(executable, [], { env, cwd: directory, durationMs: 30_000 });
+      } else {
+        const uninstall = join(destination, 'uninstall.exe');
+        const bundleType = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_UNK');
+        try {
+          const built = await readFile(join(bundle, '../../venky.exe'));
+          const marker = built.indexOf(bundleType);
+          if (marker < 0 || built.indexOf(bundleType, marker + bundleType.length) !== -1) throw new Error('Expected one Tauri installer marker.');
+          built.write('NSI', marker + bundleType.length - 3, 'ascii');
+          if (!built.equals(await readFile(executable))) throw new Error('NSIS installed a different payload.');
+          await verifyDesktopResources(destination);
+          await observeProcess(executable, [], { env, cwd: directory, durationMs: 30_000 });
+        } finally {
+          // NSIS's first uninstaller process exits after it starts the worker.
+          // _?= keeps uninstallation in this process and uses the install path.
+          await observeProcess(uninstall, ['/S', `_?=${destination}`], { env, cwd: directory, durationMs: 120_000, expectExit: true, windowsVerbatimArguments: true });
+        }
+        const remaining = await readdir(destination).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+          return [];
+        });
+        if (remaining.some(name => !['uninstall.exe'].includes(name.toLowerCase()))) {
+          throw new Error('NSIS did not remove the application files and notice directory.');
+        }
+        console.log('NSIS installed the exact payload and notices, launched and uninstalled.');
+      }
     }
     console.log(`${target}: packaged app stayed alive during the startup check (no GUI or agent behavior asserted).`);
   } finally {

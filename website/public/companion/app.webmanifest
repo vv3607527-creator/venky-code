@@ -1,0 +1,17 @@
+{
+  "id": "/companion/",
+  "name": "VENKY Code Web Companion",
+  "short_name": "VENKY Code",
+  "description": "VENKY Code setup and installation for iPhone and iPad",
+  "start_url": "/companion/",
+  "scope": "/companion/",
+  "display": "standalone",
+  "background_color": "#f8f9f2",
+  "theme_color": "#f8f9f2",
+  "lang": "en",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -11,10 +11,13 @@ async function openRemoteSettings(page: Page) {
 }
 
 test('signs in with a device code, toggles remote control and lists devices', async ({ page }) => {
+  await page.clock.install();
   const panel = await openRemoteSettings(page);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 30_000));
   await panel.getByRole('button', { name: 'Sign in with GitHub' }).click();
   await expect(panel.getByLabel('Device code')).toHaveText('WDJB-MJHT');
   await expect(panel.getByRole('button', { name: 'Copy code' })).toBeVisible();
+  await page.clock.resume();
   await expect(panel.getByText('octocat')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
@@ -62,6 +65,7 @@ async function chooseStudio(page: Page) {
 
 test('the computer choice offers setup before sign-in and one row per computer after', async ({ page }) => {
   await page.goto('/');
+  await page.locator('#navigation .task-item').first().waitFor();
   await page.locator('.new-task-button').click();
   // Signed out, Run on still shows so other computers can be set up from it.
   await page.locator('#composer-computer').click();

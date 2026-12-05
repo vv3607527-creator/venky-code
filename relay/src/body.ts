@@ -1,5 +1,5 @@
 /** Reads a request body as JSON, aborting once it passes `max` bytes (chunked bodies carry no content-length). */
-export async function readJsonCapped(request: Request, max: number): Promise<{ value: unknown } | "too-large" | "invalid"> {
+export async function readJsonCapped(request: Pick<Request, "body">, max: number): Promise<{ value: unknown } | "too-large" | "invalid"> {
   const reader = request.body?.getReader();
   if (!reader) return "invalid";
   const chunks: Uint8Array[] = [];

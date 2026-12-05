@@ -6,6 +6,8 @@ export const project = {
   clone: `${repoUrl}.git`,
   issues: `${repoUrl}/issues`,
   security: `${repoUrl}/security/policy`,
+  platformGuide: `${repoUrl}/blob/main/docs/platform-support.md`,
+  mobileGuide: `${repoUrl}/blob/main/mobile/README.md`,
 };
 
 export const distribution = {

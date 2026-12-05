@@ -1,0 +1,15 @@
+Grammar	Package	Version	License file
+bash	tree-sitter-bash	0.23.3	Tree-sitter-grammar-bash-0.23.3-LICENSE.txt
+c	tree-sitter-c	0.23.5	Tree-sitter-grammar-json-0.24.8-LICENSE.txt
+css	tree-sitter-css	0.23.2	Tree-sitter-grammar-css-0.23.2-LICENSE.txt
+go	tree-sitter-go	0.23.4	Tree-sitter-grammar-json-0.24.8-LICENSE.txt
+html	tree-sitter-html	0.23.2	Tree-sitter-grammar-json-0.24.8-LICENSE.txt
+java	tree-sitter-java	0.23.5	Tree-sitter-grammar-java-0.23.5-LICENSE.txt
+javascript	tree-sitter-javascript	0.23.1	Tree-sitter-grammar-json-0.24.8-LICENSE.txt
+json	tree-sitter-json	0.24.8	Tree-sitter-grammar-json-0.24.8-LICENSE.txt
+markdown	@tree-sitter-grammars/tree-sitter-markdown	0.3.2	Tree-sitter-grammar-markdown-0.3.2-LICENSE.txt
+python	tree-sitter-python	0.23.6	Tree-sitter-grammar-python-0.23.6-LICENSE.txt
+rust	tree-sitter-rust	0.23.2	Tree-sitter-grammar-rust-0.23.2-LICENSE.txt
+tsx	tree-sitter-typescript	0.23.2	Tree-sitter-grammar-bash-0.23.3-LICENSE.txt
+typescript	tree-sitter-typescript	0.23.2	Tree-sitter-grammar-bash-0.23.3-LICENSE.txt
+yaml	@tree-sitter-grammars/tree-sitter-yaml	0.7.1	Tree-sitter-grammar-yaml-0.7.1-LICENSE.txt

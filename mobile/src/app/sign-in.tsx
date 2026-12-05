@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from '../connect/client.ts';
 import type { SignInCode } from '../connect/auth.ts';
@@ -23,26 +23,40 @@ export default function SignIn() {
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
   const [copied, setCopied] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; connect.signInCancel(); }, []);
+  const attempt = useRef<symbol | null>(null);
+  useEffect(() => () => { attempt.current = null; connect.signInCancel(); }, []);
 
   const start = async () => {
+    if (attempt.current) return;
+    const pending = Symbol();
+    attempt.current = pending;
     setError('');
+    setCopied(false);
     setStarting(true);
     try {
       const next = await connect.signInStart();
+      if (attempt.current !== pending) return;
       setCode(next);
       setStarting(false);
       await connect.signInFinish(next);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (attempt.current === pending) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      if (!alive.current) return;
+      if (attempt.current !== pending) return;
+      connect.signInCancel();
       setCode(null);
       setStarting(false);
       setError((e as Error).message);
+    } finally {
+      if (attempt.current === pending) attempt.current = null;
     }
   };
-  const cancel = () => { connect.signInCancel(); setCode(null); };
+  const cancel = () => {
+    attempt.current = null;
+    connect.signInCancel();
+    setCode(null);
+    setStarting(false);
+    setError('');
+  };
   const demo = () => connect.enterDemo().catch(e => setError((e as Error).message));
   const explore = <Button label="Explore the demo" onPress={demo} />;
   const copy = async () => {
@@ -54,6 +68,7 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.top}>
         <Image source={icon} style={styles.icon} accessibilityIgnoresInvertColors />
         <Text style={[styles.title, { color: colors.text }]}>VENKY Code</Text>
@@ -84,17 +99,19 @@ export default function SignIn() {
       ) : (
         <View style={styles.bottom}>
           {!!(error || status.error) && <Text style={[styles.small, { color: colors.red, textAlign: 'center' }]}>{error || status.error}</Text>}
-          {starting ? <ActivityIndicator /> : <Button label="Sign in with GitHub" kind="primary" onPress={start} />}
+          {starting ? <><ActivityIndicator accessibilityLabel="Starting GitHub sign-in" /><Button label="Cancel" onPress={cancel} /></> : <Button label="Sign in with GitHub" kind="primary" onPress={start} />}
           {!starting && explore}
           <Text style={[styles.small, styles.hint, { color: colors.secondary }]}>No computer yet? The demo shows sample computers and tasks, with nothing sent anywhere.</Text>
         </View>
       )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 24, justifyContent: 'space-between' },
+  screen: { flex: 1 },
+  content: { flexGrow: 1, padding: 24, gap: 28, justifyContent: 'space-between' },
   top: { alignItems: 'center', gap: 10, marginTop: 48 },
   icon: { width: 96, height: 96, borderRadius: 22 },
   title: { fontSize: 34, fontWeight: '700' },
@@ -103,7 +120,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 17, textAlign: 'center' },
   small: { fontSize: 14, lineHeight: 19 },
   code: { fontFamily: mono, fontSize: 34, fontWeight: '600', letterSpacing: 4 },
-  actions: { flexDirection: 'row', gap: 10 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
   waiting: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   bottom: { gap: 14, marginBottom: 12 },
   hint: { textAlign: 'center' },

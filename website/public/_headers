@@ -10,3 +10,9 @@
 
 /assets/*
   Cache-Control: public, max-age=86400
+
+/companion/sw.js
+  Cache-Control: no-cache
+
+/companion/availability.json
+  Cache-Control: no-store

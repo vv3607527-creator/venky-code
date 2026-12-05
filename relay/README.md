@@ -6,6 +6,8 @@ devices. It stores no task content. The contract is in [docs/remote-access.md](.
 
 ## Deploy
 
+The checked-in configuration omits a custom domain and leaves Worker observability off. Deploy with approval to a Cloudflare account you control. Use its HTTPS endpoint in the clients, or add a custom domain you control in an account-specific configuration. The SQLite-backed Durable Object is available on Workers Free within the published limits. [Cloudflare Workers pricing and limits](https://developers.cloudflare.com/workers/platform/pricing/).
+
 1. Create a GitHub OAuth App (Settings → Developer settings → OAuth Apps) and tick **Enable Device Flow**.
    Generate a client secret too: the relay uses it only to check that a sign-in token was issued to this app (`POST /applications/{client_id}/token`). The desktop app never sees it. The client ID also goes into the desktop build as `VENKYCODE_GITHUB_CLIENT_ID`.
 2. From this folder:
@@ -36,7 +38,41 @@ Hardening notes:
 - Presence is `{ kind: "presence", devices: [{ id, name, platform, publicKey, host, online, lastSeen }] }`, the full registered list, the same shape as `GET /v1/devices`.
 - Clients send `ping` every 30 s (answered by the runtime without waking the object). A socket is online only while its last ping, or its join before the first ping, is under 75 s old; stale sockets are closed (code 4002) when found and presence is broadcast.
 - A reconnect keeps the device's rate bucket (20/s, burst 100), seeded from the old socket before it closes.
-- The schema migrates once, gated on `PRAGMA user_version`.
+- The schema migrates once, gated on `PRAGMA user_version`. Schema 3 adds the short-lived browser ticket ledger.
+
+## Browser pairing preview
+
+The default build leaves browser Connect disabled. A staging site can opt in to the pairing page
+at `/companion/connect/` with `VENKYCODE_BROWSER_CONNECT=1`. The stage covers sign-in, computer
+selection, fingerprint comparison and one pairing-code redemption. Native clients keep using
+their existing routes.
+
+Use a dedicated HTTPS staging origin that serves the static build and routes `/v1/*` to the
+staging Worker, including WebSocket upgrades. Set the staging Worker's `BROWSER_CONNECT_ORIGIN`
+to that exact origin with no path or trailing slash. Every browser endpoint requires this
+origin in both the request URL and the browser's Origin header. The only HTTP exception is
+`127.0.0.1` for loopback tests. With Cloudflare Workers static assets, point the staging
+configuration at the staged website output and set `assets.run_worker_first` to `["/v1/*"]`.
+Set the site's CSP `connect-src` to include the same origin and the exact `wss://` staging
+endpoint. Keep browser API responses out of caching and avoid logging request headers or bodies.
+
+Use a separate test GitHub OAuth app with Device Flow enabled and separate relay secrets. GitHub
+access and refresh tokens stay on the Worker. The browser holds its encrypted sign-in challenge,
+one-hour relay token and 30-second single-use upgrade ticket in memory. It sends the ticket in
+the WebSocket subprotocol header. The relay echoes only the public protocol name, and redeems the
+ticket in the account's Durable Object after checking device registration. Browser credentials
+cannot authorize native routes. The browser persists a wrapped device key and non-exportable AES
+wrapper in origin-scoped IndexedDB so the desktop's grant can survive a reload. Scripts trusted
+by that same origin can use these keys. Keep the staging origin free of third-party scripts.
+
+Compare the key from **Settings → Remote access → This computer’s key** before entering a desktop
+pairing code. Both the request and reply use the native encrypted protocol. The desktop applies the
+access level selected when it created the code. A paired browser can sign out and revoke its
+relay registration. Offline public guide files remain in the companion's existing cache allowlist.
+
+Local browser tests use mock GitHub and a synthetic desktop on loopback. They check the shipped
+browser client, relay handler and wire exchange. Actual GitHub approval, Cloudflare upgrades
+and Durable Object integration, and physical iPhone/iPad Home Screen pairing are staging checks.
 
 ## Develop
 
@@ -50,4 +86,5 @@ npx wrangler dev    # local; put SESSION_SECRET=... in .dev.vars
 |---|---|
 | `src/index.ts` | Routes, auth rate limits, GitHub sign-in, token check |
 | `src/account.ts` | Durable Object: device rows, hibernating WebSockets, forwarding, presence |
+| `src/browser.ts`, `src/browser-ticket.ts` | Staged GitHub sign-in, origin policy, scoped credentials and ticket consumption |
 | `src/token.ts`, `body.ts`, `config.ts`, `policy.ts`, `validate.ts`, `bucket.ts`, `frames.ts`, `github.ts`, `limits.ts` | Pure logic, unit tested |

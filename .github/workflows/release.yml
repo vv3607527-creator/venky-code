@@ -1,8 +1,6 @@
 name: Release
-# Pushing a tag vX.Y.Z builds macOS (Apple silicon and Intel), Windows x64 and arm64, Linux x64 and Linux arm64
-# installers and publishes them on a GitHub Release whose notes come from
-# releases/X.Y.Z.md. A manual run builds the installers as workflow artifacts
-# and publishes only when `publish` is checked. See docs/releasing.md.
+# Use release-candidate.yml to build before redistribution is approved.
+# This workflow uploads installers and requires explicit distribution approval.
 on:
   push:
     tags: ['v*']
@@ -25,6 +23,15 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Require distribution approval
+        env:
+          PUBLIC_REPOSITORY: ${{ github.event.repository.visibility == 'public' }}
+          REDISTRIBUTION_APPROVED: ${{ vars.VENKY_RELEASE_DISTRIBUTION_APPROVED == 'true' }}
+        run: |
+          if [[ "$PUBLIC_REPOSITORY" != true || "$REDISTRIBUTION_APPROVED" != true ]]; then
+            echo '::error::Release builds require an authorized public repository and documented redistribution approval.'
+            exit 1
+          fi
       - name: Read and check the version
         id: version
         run: |
@@ -203,7 +210,7 @@ jobs:
 
   npm:
     needs: [prepare, publish]
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && vars.VENKY_NPM_PUBLICATION_APPROVED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

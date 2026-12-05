@@ -3,21 +3,31 @@ import { readFile } from 'node:fs/promises';
 import Page from '../layouts/Page.astro';
 import { licenseTextToHtml } from '../lib/license-html.mjs';
 
-const licenseText = await readFile(new URL('../../../../LICENSE', import.meta.url), 'utf8');
-const licenseHtml = licenseTextToHtml(licenseText);
+const licenseSections = await Promise.all([
+  { id: 'scope-index', title: 'License scope index', file: '../../../../LICENSE' },
+  { id: 'scope', title: 'File and hunk scope', file: '../../../../LICENSE-SCOPE.md' },
+  { id: 'pandacode', title: 'PandaCode license', file: '../../../../LICENSE-PANDACODE' },
+  { id: 'venky', title: 'Standard MIT for scoped VENKY contributions', file: '../../../../LICENSE-VENKY' },
+].map(async section => ({ ...section, text: await readFile(new URL(section.file, import.meta.url), 'utf8') })));
+const scopeIsEmpty = licenseSections.find(section => section.id === 'scope')?.text.length === 0;
+const licenseHtml = licenseSections.map(section => ({ ...section, html: licenseTextToHtml(section.text) }));
 ---
-<Page title="License" current="license" eyebrow="LICENSE" heading="License" description="License text.">
-  <article class="legal-prose license-content section-width" aria-label="License text">
-    <section id="license" aria-label="License text">
-      <pre class="license-text" set:html={licenseHtml}></pre>
-    </section>
+<Page title="License and attribution" current="license" eyebrow="LICENSE" heading="License and attribution" description="The license scope and notices that apply to VENKY Code.">
+  <article class="legal-prose license-content section-width" aria-label="License scope and notices">
+    <nav aria-label="License documents">
+      {licenseHtml.map(section => <a href={`#${section.id}`}>{section.title}</a>)}
+    </nav>
+    {licenseHtml.map(section => <section id={section.id} aria-label={section.title}>
+      <h2>{section.title}</h2>
+      {section.id === 'scope' && scopeIsEmpty
+        ? <p class="license-scope-empty">No VENKY-authored contribution is currently assigned to the standard MIT scope. LICENSE-SCOPE.md is intentionally empty pending explicit confirmation.</p>
+        : <pre class="license-text" data-license={section.id} set:html={section.html}></pre>}
+    </section>)}
   </article>
 </Page>
 
 <style>
   .license-content { padding-block: 70px 90px; }
   .license-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-  @media (max-width: 860px) {
-    .license-content { padding-block: 40px 60px; }
-  }
+  @media (max-width: 860px) { .license-content { padding-block: 40px 60px; } }
 </style>

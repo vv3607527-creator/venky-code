@@ -21,17 +21,28 @@ async function chooseStudioOnNewTask(page: Page) {
   await page.getByRole('menuitemradio', { name: 'Studio iMac' }).click();
   await expect(computer).toHaveAccessibleName('Computer: Studio iMac');
 }
-async function startMirror(page: Page, text = 'Mirror connection task') {
-  await page.addInitScript(() => { (window as any).__remoteStartStep = 0; });
+async function startMirror(page: Page, text = 'Mirror connection task', pauseTurn = false) {
+  if (pauseTurn) await page.clock.install();
+  await page.addInitScript(manual => {
+    (window as any).__remoteStartStep = 0;
+    if (manual) (window as any).__remoteStartManual = true;
+  }, pauseTurn);
   await chooseStudioOnNewTask(page);
-  await page.getByRole('textbox', { name: 'Message your coding agent' }).fill(text);
-  await page.getByRole('textbox', { name: 'Message your coding agent' }).press('Enter');
+  const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
+  await prompt.fill(text);
+  if (pauseTurn) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 30_000));
+  await prompt.press('Enter');
+  if (pauseTurn) {
+    // Attach the mirror with the preview clock paused so the short turn cannot
+    // finish before the test sends a steer.
+    for (let step = 0; step < 8; step++) await nextStartStep(page);
+  }
   await expect(page.locator('#composer-area .composer-computer-fixed')).toContainText('Studio iMac');
   const started = await page.evaluate(() => (window as any).__remoteStarts.at(-1));
   return started.sessionId as string;
 }
 async function nextStartStep(page: Page) {
-  await page.waitForFunction(() => typeof (window as any).__remoteStartNext === 'function');
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__remoteStartNext)).toBe('function');
   await page.evaluate(() => { const w = window as any, step = w.__remoteStartNext; w.__remoteStartNext = undefined; step(); });
 }
 const userMessages = (page: Page, text: string) => page.locator('#transcript .user-message').filter({ hasText: text });
@@ -132,11 +143,11 @@ test('an offline mirror has a compact last-seen status and Retry resubscribes wi
 });
 
 test('mirror stop feedback is immediate for the button and Escape', async ({ page }) => {
-  await startMirror(page);
+  await startMirror(page, undefined, true);
   await page.evaluate(() => { (window as any).__stopHold = true; });
   await page.getByRole('button', { name: 'Stop task' }).click();
   await expect(page.locator('#stream-region .turn-activity-label')).toContainText('Stopping agent');
-  await page.waitForFunction(() => typeof (window as any).__stopRelease === 'function');
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__stopRelease)).toBe('function');
   await page.evaluate(() => { (window as any).__stopRelease(); });
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
@@ -146,8 +157,9 @@ test('mirror stop feedback is immediate for the button and Escape', async ({ pag
   await page.evaluate(() => { (window as any).__stopHold = true; });
   await page.keyboard.press('Escape');
   await expect(page.locator('#stream-region .turn-activity-label')).toContainText('Stopping agent');
-  await page.waitForFunction(() => typeof (window as any).__stopRelease === 'function');
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__stopRelease)).toBe('function');
   await page.evaluate(() => { (window as any).__stopRelease(); });
+  await page.clock.resume();
 });
 
 test('remote settings distinguish loading, empty, and retryable status/device failures', async ({ page }) => {
@@ -200,7 +212,7 @@ test('an optimistic mirror prompt survives switching away during send preparatio
 });
 
 test('an optimistic mirror steer survives switching away before the host answers', async ({ page }) => {
-  const mirrorId = await startMirror(page);
+  const mirrorId = await startMirror(page, undefined, true);
   await expect(page.getByRole('button', { name: 'Steer the running turn' })).toBeVisible();
   await page.evaluate(() => { (window as any).__remoteSteerHold = true; });
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
@@ -213,6 +225,7 @@ test('an optimistic mirror steer survives switching away before the host answers
   await page.locator(`.task-item[data-id="${mirrorId}"]`).click();
   await expect(userMessages(page, 'Optimistic background steer')).toHaveCount(1);
   await page.evaluate(() => { (window as any).__remoteSteerRelease(); });
+  await page.clock.resume();
 });
 
 test('agent questions can load a mirror workspace image through its host', async ({ page }) => {
@@ -228,13 +241,14 @@ test('agent questions can load a mirror workspace image through its host', async
 });
 
 test('the first mirror prompt stays visible after a steer', async ({ page }) => {
-  await startMirror(page, 'First mirror prompt');
+  await startMirror(page, 'First mirror prompt', true);
   await expect(page.getByRole('button', { name: 'Steer the running turn' })).toBeVisible();
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
   await prompt.fill('Steer the mirror');
   await page.getByRole('button', { name: 'Steer the running turn' }).click();
   await expect(userMessages(page, 'Steer the mirror')).toHaveCount(1);
   await expect(userMessages(page, 'First mirror prompt')).toHaveCount(1);
+  await page.clock.resume();
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0, { timeout: 10_000 });
   await expect(userMessages(page, 'First mirror prompt')).toHaveCount(1);
   await expect(userMessages(page, 'Steer the mirror')).toHaveCount(1);
@@ -311,7 +325,7 @@ test('a start whose reply timed out can still be stopped', async ({ page }) => {
 
 test('pending-approval and permission refusals show inline and keep the text', async ({ page }) => {
   test.slow(); // waits for the mirror's first run to end before sending
-  await startMirror(page);
+  await startMirror(page, undefined, true);
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
   const note = page.locator('#composer-area .composer-inline-note');
   await expect(page.getByRole('button', { name: 'Steer the running turn' })).toBeVisible();
@@ -320,6 +334,7 @@ test('pending-approval and permission refusals show inline and keep the text', a
   await page.getByRole('button', { name: 'Steer the running turn' }).click();
   await expect(note).toContainText('can only view tasks on Studio iMac.');
   await expect(page.locator('#toast')).not.toContainText('can only view');
+  await page.clock.resume();
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0, { timeout: 15_000 });
   await page.evaluate(() => { (window as any).__remoteRefuse = 'Waiting for approval on Studio iMac.'; });
   await prompt.fill('Needs approval');
