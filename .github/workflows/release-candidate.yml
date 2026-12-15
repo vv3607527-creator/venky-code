@@ -4,10 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       run_scope:
-        description: 'Select the approved runner scope; native-required runs only Linux ARM64 and both Mac architectures'
+        description: 'Select the approved runner scope; linux-rpm checks the Fedora ARM64 installation'
         type: choice
         options:
           - native-required
+          - linux-rpm
           - full
         default: native-required
       collect:
@@ -67,8 +68,8 @@ jobs:
             echo '::error::Artifact upload requires documented redistribution clearance and VENKY_RELEASE_DISTRIBUTION_APPROVED.'
             exit 1
           fi
-          if [[ "$RUN_SCOPE" != native-required && "$RUN_SCOPE" != full ]]; then
-            echo '::error::Select either the native-required or full approved runner scope.'
+          if [[ "$RUN_SCOPE" != native-required && "$RUN_SCOPE" != linux-rpm && "$RUN_SCOPE" != full ]]; then
+            echo '::error::Select native-required, linux-rpm or full.'
             exit 1
           fi
           echo "collect=$COLLECT_REQUESTED" >> "$GITHUB_OUTPUT"
@@ -77,10 +78,11 @@ jobs:
           else
             echo 'full=false' >> "$GITHUB_OUTPUT"
           fi
+          linux_arm='{"os":"ubuntu-24.04-arm","target":"linux-aarch64","triple":"aarch64-unknown-linux-gnu"}'
           desktop_targets=(
             '{"os":"macos-15","target":"darwin-aarch64","triple":"aarch64-apple-darwin"}'
             '{"os":"macos-15-intel","target":"darwin-x86_64","triple":"x86_64-apple-darwin"}'
-            '{"os":"ubuntu-24.04-arm","target":"linux-aarch64","triple":"aarch64-unknown-linux-gnu"}'
+            "$linux_arm"
           )
           if [[ "$RUN_SCOPE" == full ]]; then
             desktop_targets+=(
@@ -88,7 +90,9 @@ jobs:
               '{"os":"ubuntu-22.04","target":"linux-x86_64","triple":"x86_64-unknown-linux-gnu"}'
             )
           fi
-          if [[ "$WINDOWS_ARM64_REQUESTED" == true ]]; then
+          if [[ "$RUN_SCOPE" == linux-rpm ]]; then
+            desktop_targets=("$linux_arm")
+          elif [[ "$WINDOWS_ARM64_REQUESTED" == true ]]; then
             desktop_targets+=('{"os":"windows-11-arm","target":"windows-aarch64","triple":"aarch64-pc-windows-msvc"}')
           fi
           (
@@ -222,9 +226,11 @@ jobs:
             dmg=VENKY-macOS-x64.dmg
           fi
           bash scripts/release/ci-candidate-macos.sh "$app" "release/$version/$dmg" "release/$version/$archive" "$arch"
-      - name: Verify Linux packages and check AppImage and DEB startup
+      - name: Verify Linux packages and check startup
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          CHECK_FEDORA_RPM: ${{ inputs.run_scope == 'linux-rpm' && matrix.target == 'linux-aarch64' }}
         run: |
           version="$(node -p "require('./package.json').version")"
           npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles deb,rpm
@@ -314,6 +320,9 @@ jobs:
           )
           node scripts/release/ci-startup-smoke.mjs --candidate
           bash scripts/release/ci-candidate-deb.sh "$output/VENKY-$RELEASE_TARGET.deb" "$deb_arch" "$version" "$scratch/deb/usr/bin/venky"
+          if [[ "$CHECK_FEDORA_RPM" == true ]]; then
+            bash scripts/release/ci-candidate-rpm.sh "$output/VENKY-$RELEASE_TARGET.rpm" "$version" "$scratch/rpm/usr/bin/venky"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: needs.prepare.outputs.collect == 'true'
         with:
@@ -324,7 +333,7 @@ jobs:
 
   macos-universal:
     needs: prepare
-    if: inputs.macos_universal
+    if: inputs.run_scope != 'linux-rpm' && inputs.macos_universal
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -363,7 +372,7 @@ jobs:
 
   apple-simulator:
     needs: prepare
-    if: inputs.apple_simulator
+    if: inputs.run_scope != 'linux-rpm' && inputs.apple_simulator
     runs-on: macos-15
     timeout-minutes: 20
     steps:
