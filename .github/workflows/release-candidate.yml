@@ -233,7 +233,14 @@ jobs:
           CHECK_FEDORA_RPM: ${{ inputs.run_scope == 'linux-rpm' && matrix.target == 'linux-aarch64' }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles deb,rpm
+          rpm_license='LicenseRef-VENKY-Mixed-Licensing'
+          if [[ "$CHECK_FEDORA_RPM" == true ]]; then
+            npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles deb
+            npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles rpm \
+              --config "$(printf '{"bundle":{"license":"%s"}}' "$rpm_license")"
+          else
+            npx --no-install tauri bundle --target "$CARGO_BUILD_TARGET" --bundles deb,rpm
+          fi
           release_binary="$PWD/src-tauri/target/$CARGO_BUILD_TARGET/release/venky"
           bundle="$PWD/src-tauri/target/$CARGO_BUILD_TARGET/release/bundle"
           output="$PWD/release/$version"
@@ -321,7 +328,7 @@ jobs:
           node scripts/release/ci-startup-smoke.mjs --candidate
           bash scripts/release/ci-candidate-deb.sh "$output/VENKY-$RELEASE_TARGET.deb" "$deb_arch" "$version" "$scratch/deb/usr/bin/venky"
           if [[ "$CHECK_FEDORA_RPM" == true ]]; then
-            bash scripts/release/ci-candidate-rpm.sh "$output/VENKY-$RELEASE_TARGET.rpm" "$version" "$scratch/rpm/usr/bin/venky"
+            bash scripts/release/ci-candidate-rpm.sh "$output/VENKY-$RELEASE_TARGET.rpm" "$version" "$scratch/rpm/usr/bin/venky" "$rpm_license"
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: needs.prepare.outputs.collect == 'true'

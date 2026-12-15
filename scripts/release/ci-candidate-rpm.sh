@@ -10,6 +10,7 @@ package_directory=$(realpath -- "$(dirname -- "$1")")
 rpm_name=$(basename -- "$1")
 version=$2
 expected_binary=$(sha256sum "$3" | cut -d ' ' -f 1)
+expected_license=$4
 image="venky-rpm-test:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 
 # Only Fedora's dependency install uses the network. The candidate runs offline.
@@ -23,16 +24,44 @@ DOCKERFILE
 docker run --rm --network none --init --interactive \
   --mount "type=bind,src=$package_directory/$rpm_name,dst=/input/$rpm_name,readonly" \
   --mount "type=bind,src=$package_directory/$rpm_name.sha256,dst=/input/$rpm_name.sha256,readonly" "$image" \
-  bash -s -- "$rpm_name" "$version" "$expected_binary" <<'FEDORA'
+  bash -s -- "$rpm_name" "$version" "$expected_binary" "$expected_license" <<'FEDORA'
 set -euo pipefail
 cd /input
 package=$1
 version=$2
 expected_binary=$3
+expected_license=$4
 test "$(rpm -E %fedora)" = 45
 test "$(uname -m)" = aarch64
 sha256sum --check --strict "$package.sha256"
 test "$(rpm -qp --qf '%{NAME} %{VERSION} %{ARCH}' "$package")" = "venky-code $version aarch64"
+test "$(rpm -qp --qf '%{LICENSE}' "$package")" = "$expected_license"
+printf 'RPM license: %s\n' "$expected_license"
+rpm --checksig --verbose --nosignature "$package"
+read -r compressed expanded <<< "$(rpm -qp --qf '%{PAYLOADSHA256} %{PAYLOADSHA256ALT}' "$package")"
+python3 - "$package" "$compressed" "$expanded" <<'DIGESTS'
+import gzip
+import hashlib
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as package:
+    def end_of_header(offset):
+        package.seek(offset)
+        magic, count, size = struct.unpack(">8sII", package.read(16))
+        if magic != bytes.fromhex("8eade80100000000"):
+            raise SystemExit("Invalid RPM header")
+        return offset + 16 + count * 16 + size
+
+    header_offset = (end_of_header(96) + 7) & ~7
+    package.seek(end_of_header(header_offset))
+    packed = package.read()
+if hashlib.sha256(packed).hexdigest() != sys.argv[2]:
+    raise SystemExit("RPM compressed payload SHA-256 mismatch")
+if hashlib.sha256(gzip.decompress(packed)).hexdigest() != sys.argv[3]:
+    raise SystemExit("RPM uncompressed payload SHA-256 mismatch")
+print("RPM compressed and uncompressed payload digests verified")
+DIGESTS
 if rpm -q venky-code; then
   echo 'A pre-existing RPM would invalidate the installation test.' >&2
   exit 1
