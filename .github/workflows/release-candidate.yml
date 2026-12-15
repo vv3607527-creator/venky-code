@@ -250,6 +250,9 @@ jobs:
           appimages=("$output"/*.AppImage)
           test "${#debs[@]}" -eq 1
           test "${#rpms[@]}" -eq 1
+          if [[ "$CHECK_FEDORA_RPM" == true ]]; then
+            python3 scripts/release/repair-review-rpm-digest.py "${rpms[0]}"
+          fi
           test "${#appimages[@]}" -eq 1
           deb_arch=amd64
           rpm_arch=x86_64
