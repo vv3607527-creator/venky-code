@@ -266,10 +266,7 @@ mod tests {
         assert!(!s.contains("abc123") && !s.contains("hunter2") && !s.contains("abc.def") && !s.contains("zzzz"), "{s}");
         assert!(s.contains("~/proj"), "{s}");
         assert!(s.contains("wss://relay.example.com/ws"), "{s}");
-        let github_token = format!("{}{}", "ghp_", "a".repeat(22));
-        let jwt = ["eyJhbGciOi", "eyJzdWIi", "sig"].join(".");
-        let long_blob = "A".repeat(40);
-        let blob = scrub_with(&format!("key {github_token} and {jwt} plus {long_blob}"), None);
+        let blob = scrub_with("key ghp_abcdefghijklmnopqrstuv and eyJhbGciOi.eyJzdWIi.sig plus AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", None);
         assert!(!blob.contains("ghp_") && !blob.contains("eyJ") && !blob.contains("AAAAAAAA"), "{blob}");
         assert!(scrub_with(&"é".repeat(1000), None).chars().count() <= DETAIL_MAX + 1);
     }
@@ -309,7 +306,7 @@ mod tests {
         assert_eq!(ok(&derive_stages(false, false, None, &[], &json!([]))), [false; 5]);
         let direct = json!([{"device": "a", "route": "direct", "state": "connected"}]);
         assert_eq!(ok(&derive_stages(true, true, None, &[me.clone(), other.clone()], &direct)), [true; 5]);
-        assert_eq!(ok(&derive_stages(true, true, None, std::slice::from_ref(&me), &json!([]))), [true, true, true, false, true]);
+        assert_eq!(ok(&derive_stages(true, true, None, &[me.clone()], &json!([]))), [true, true, true, false, true]);
         let down = derive_stages(true, false, Some("timeout"), &[me], &json!([]));
         assert_eq!(ok(&down), [true, false, true, false, false]);
         assert!(down[1]["detail"].as_str().unwrap().contains("timeout"));

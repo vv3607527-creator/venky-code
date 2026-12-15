@@ -156,7 +156,7 @@ The first release of VENKY Code for iPhone. See and answer the coding agents on 
 - Notes (4000 max; 1,602 before you fill in the contact line):
 
 ```
-VENKY Code for iPhone is a remote control for the VENKY Code desktop app (free and open source, https://github.com/vv3607527-creator/venky-code). It never runs or downloads code. All work runs on the user's own computer.
+VENKY Code for iPhone is a remote control for the VENKY Code desktop app (free and open source, https://github.com/aicodeking/pandacode). It never runs or downloads code. All work runs on the user's own computer.
 
 HOW TO REVIEW WITHOUT AN ACCOUNT
 1. Open the app. On the sign-in screen, tap "Explore the demo".
@@ -176,7 +176,7 @@ ENCRYPTION
 Messages between the phone and the computer are end-to-end encrypted with standard algorithms (X25519, XChaCha20-Poly1305). The relay forwards only ciphertext.
 
 CONTACT
-<name>, <email>, <phone>. Issues: https://github.com/vv3607527-creator/venky-code/issues
+<name>, <email>, <phone>. Issues: https://github.com/aicodeking/pandacode/issues
 ```
 
 ## App Privacy (App Store Connect → your app → App Privacy)

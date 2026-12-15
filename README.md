@@ -17,7 +17,16 @@ Built with Tauri 2, Rust, SQLite and plain TypeScript. It uses the operating
 system's webview: no bundled Chromium, resident Node server, React runtime or
 embedded editor engine.
 
-<p align="center"><strong>Desktop downloads are not available yet.</strong> Verified VENKY Code artifacts will be linked here only after they are built and checked. You can build from source in the meantime.</p>
+<p align="center">
+  <b>Download:</b>
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-arm64.dmg">macOS (Apple silicon)</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-x64.dmg">macOS (Intel)</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-x64-setup.exe">Windows x64</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-arm64-setup.exe">Windows arm64</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-x86_64.AppImage">Linux x64</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-aarch64.AppImage">Linux arm64</a> ·
+  <a href="https://github.com/aicodeking/pandacode/releases">All releases</a>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/conversation.webp" alt="VENKY Code with a finished Claude Code task: the reply explains the change, with the project's tasks in the sidebar and the composer below" width="100%">
@@ -132,16 +141,55 @@ information:
 | Latest versions of installed coding CLIs | `formulae.brew.sh`, `downloads.claude.ai`, `api.github.com`, `cdn.kimi.com`, `registry.npmjs.org` (Cline) | About every 6 hours |
 | Plan usage checks for your signed-in agents | That agent's provider | When you open the menu bar item or the Usage dialog |
 | Public model price list (for cost estimates) | `raw.githubusercontent.com` | Daily |
-| VENKY Code's own updates | No update endpoint is configured until verified VENKY artifacts are available | No automatic release checks in this candidate |
+| VENKY Code's own updates (`latest.json` on this repository's latest release) | `github.com` | At launch and about every 6 hours unless Settings → About → Updates is Off |
 | Jev decision model list (optional) | `openrouter.ai` | Only when you choose OpenRouter for Jev decisions and open the model menu or press Refresh; no key is sent |
 | Jev decisions on OpenRouter (optional) | `openrouter.ai` | Only when you choose OpenRouter in Settings → Agents → Jev and run a decision check; sends the selected evidence with your key |
 | Cloud agents (optional): the task's checkout, prompt and harness login go to the machine you chose; VENKY Code checks on its active runs | The cloud provider you connected | Only for tasks you start on a cloud provider; while a run is active and at launch to re-attach |
 | VENKY Code Connect (optional): GitHub sign-in, then the relay that forwards your devices' end-to-end encrypted messages | `github.com`, the VENKY Code relay | Only after you sign in under Settings → Remote access; nothing before |
 
 ## Install
-No verified VENKY Code desktop release artifacts are available yet. Download links, GitHub Release pages, Homebrew packages and the `npx venky` installer are intentionally unavailable from this candidate. Do not use old PandaCode release assets.
 
-To run the current source, follow [Build from source](#build-from-source). Distribution links can be added only after real VENKY artifacts have been built and verified.
+Download the latest build from
+[GitHub Releases](https://github.com/aicodeking/pandacode/releases/latest):
+
+| Platform | File | Requirements |
+| --- | --- | --- |
+| macOS (Apple silicon) | [`VENKY-macOS-arm64.dmg`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-arm64.dmg) | macOS 12+ |
+| macOS (Intel) | [`VENKY-macOS-x64.dmg`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-x64.dmg) | macOS 12+ |
+| Windows x64 | [`VENKY-Windows-x64-setup.exe`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-x64-setup.exe) | Windows 10 1809+ or Windows 11 |
+| Windows arm64 | [`VENKY-Windows-arm64-setup.exe`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-arm64-setup.exe) | Windows 11 on ARM (Snapdragon X and similar) |
+| Linux x64 | [`VENKY-Linux-x86_64.AppImage`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-x86_64.AppImage) | Ubuntu 22.04+ or compatible, X11 or XWayland |
+| Linux arm64 | [`VENKY-Linux-aarch64.AppImage`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-aarch64.AppImage) | Ubuntu 24.04+ aarch64 or compatible, X11 or XWayland |
+
+Or from a terminal: `npx venky` downloads the latest build, verifies its
+signature and installs it (on macOS it is signed locally for you, so no
+Gatekeeper prompt). `npx venky --dry-run` only downloads and verifies.
+
+With [Homebrew](https://brew.sh): `brew install --cask aicodeking/pandacode/venky`
+on macOS, or `brew install aicodeking/pandacode/venky` on Linux
+([details](docs/homebrew.md)).
+
+Release builds are not code-signed, so your OS will warn the first time:
+
+- **macOS:** the build carries an ad-hoc signature and is not notarized, so macOS
+  refuses to open it, and **Open Anyway** in **System Settings → Privacy &
+  Security** does not always clear it. Run `xattr -dr com.apple.quarantine
+  /Applications/VENKY Code.app` once instead; `npx venky` signs the app locally
+  and needs no such step.
+- **Windows:** if SmartScreen appears, click **More info → Run anyway**.
+- **Linux:** `chmod +x VENKY-Linux-x86_64.AppImage` (or `-aarch64`), then run it. Some
+  distributions need FUSE 2 (`libfuse2`), or set `APPIMAGE_EXTRACT_AND_RUN=1`.
+  The AppImage runs through X11 (XWayland on Wayland) by default; if the window
+  stays blank there, try GTK's native Wayland backend with
+  `GDK_BACKEND=wayland ./VENKY-Linux-x86_64.AppImage`.
+
+Each file has a `.sha256` checksum beside it. Once installed, VENKY Code updates
+itself: it checks the latest release, downloads a newer version in the background,
+verifies its signature, and restarts to install it when no agent is working and
+you've stepped away (or when you click **Restart to update**). In Settings → About,
+**Notify me** checks but asks first (**Install and restart** / **Later**), and **Off**
+stops checking. On Linux only the AppImage updates itself; an unpacked AppImage or a
+package just reports new versions. See [platform support](docs/platform-support.md) for details.
 
 Then install Git and at least one coding CLI and sign in with its normal login.
 VENKY Code does not include provider plans or usage.
@@ -169,8 +217,8 @@ You need Node.js 22, stable Rust, and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 ```sh
-git clone https://github.com/vv3607527-creator/venky-code.git
-cd venky-code
+git clone https://github.com/aicodeking/pandacode.git
+cd venky
 npm ci
 npm run desktop        # same as: npm run tauri dev
 ```
@@ -273,7 +321,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and
 the pull request process, and [AGENTS.md](AGENTS.md) for code conventions. Please
 follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues
 privately as described in [SECURITY.md](SECURITY.md). Bugs and ideas go in
-[GitHub issues](https://github.com/vv3607527-creator/venky-code/issues).
+[GitHub issues](https://github.com/aicodeking/pandacode/issues).
 
 Architecture notes: [design](docs/design.md), [native IPC](docs/ipc.md),
 [research](docs/research.md). Provider protocols live in
@@ -289,15 +337,17 @@ open, and removing a project from the app never deletes its files.
 
 ## License
 
-[PandaCode License](LICENSE) (MIT License with an attribution requirement) ©
-2026 PandaCode contributors. Provider names and logos belong to
+[VENKY Code License](LICENSE) (MIT with an attribution requirement for forks) ©
+2026 VENKY Code contributors. Provider names and logos belong to
 their owners and do not imply endorsement ([brand assets](docs/brand-assets.md)).
 
 ## Fork notice
 
-This is a fork of PandaCode; the upstream project is [PandaCode](https://github.com/aicodeking/pandacode). This is not an official PandaCode release.
+This copy is a **fork** of [PandaCode](https://github.com/aicodeking/pandacode) (the MIT-based [PandaCode License](LICENSE) with its attribution requirement). It was started as a personal, free build of the workspace and is not an official PandaCode release.
 
-The required notice for a public or commercial fork is **“This is a fork of PandaCode”** with a link to the upstream project above, as stated in the unchanged `LICENSE`.
+It says:
+
+> This is a fork of VENKY Code. The VENKY Code authors did not build this copy and do not endorse it; the upstream project is [github.com/aicodeking/pandacode](https://github.com/aicodeking/pandacode).
 
 The upstream authors and their release builds are not responsible for this copy,
 and this copy implies no endorsement by or affiliation with them. The full

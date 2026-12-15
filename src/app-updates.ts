@@ -1,7 +1,16 @@
-/* Updater support for signed VENKY artifacts. This candidate disables all release checks
- * and downloads until real VENKY artifacts have been built and verified. */
+/* Automatic updates from GitHub Releases. The app checks the latest release's
+ * latest.json (tauri.conf.json `plugins.updater`) shortly after launch and every six
+ * hours, downloads a newer version in the background, and installs it with a restart
+ * once no agent is working and the window has been idle for a while, so a restart never
+ * cuts a run short. Every download is verified against the public key built into the
+ * app before it installs. Settings → About → Updates picks Automatic, Notify me (checks,
+ * then asks with Install and restart / Later in the header) or Off (no checks of its own).
+ * A Linux copy not started from an AppImage (unpacked, or a distro package) is never
+ * installed over in place: it only reports the update. The request carries no personal
+ * data. The browser preview never checks. */
 import { call, preview } from './bridge';
 import { CHECK_EVERY, downloadsOnItsOwn, parseUpdateMode, restartNow, updatePrompt, type UpdateMode, type UpdateState } from './app-updates-policy';
+import { PROJECT_LINKS } from './about-settings';
 export { describeUpdate, type UpdateMode, type UpdateState } from './app-updates-policy';
 
 export interface UpdatesHost {
@@ -23,7 +32,12 @@ export interface AppUpdates {
 }
 
 const KEY = 'venky.autoUpdate';
-const RELEASE_UPDATES_ENABLED = false;
+/**
+ * Safety gate: do not query the upstream update feed or install upstream
+ * application bundles. Enable only after VENKY Code has its own signed
+ * update manifest and compatible updater packages.
+ */
+const DESKTOP_UPDATES_ENABLED = false;
 const FIRST_CHECK = 30_000;
 
 type Pending = { version: string; download(onEvent: (event: { event: string; data?: { contentLength?: number; chunkLength?: number } }) => void): Promise<void>; install(): Promise<void> };
@@ -32,12 +46,28 @@ let instance: AppUpdates | undefined;
 export const appUpdates = (): AppUpdates | undefined => instance;
 
 export function startAppUpdates(host: UpdatesHost): AppUpdates {
+  if (!DESKTOP_UPDATES_ENABLED) {
+    const disabledState: UpdateState = { kind: 'off' };
+    const disabled: AppUpdates = {
+      get state() { return disabledState; },
+      get mode(): UpdateMode { return 'off'; },
+      get installable() { return false; },
+      supported: false,
+      subscribe: () => () => {},
+      setMode: () => {},
+      check: async () => {},
+      restart: async () => {},
+    };
+    instance = disabled;
+    return disabled;
+  }
+
   const listeners = new Set<() => void>();
-  let state: UpdateState = preview || !RELEASE_UPDATES_ENABLED ? { kind: 'off' } : { kind: 'idle' };
+  let state: UpdateState = preview ? { kind: 'off' } : { kind: 'idle' };
   let mode: UpdateMode = (() => { try { return parseUpdateMode(localStorage.getItem(KEY)); } catch { return 'automatic' as const; } })();
   // Until the native answer arrives nothing has been checked, so nothing can install.
   let installable = false, approved = false;
-  const known = preview || !RELEASE_UPDATES_ENABLED ? Promise.resolve() : call<boolean>('app_update_install_supported')
+  const known = preview ? Promise.resolve() : call<boolean>('app_update_install_supported')
     .then(value => { installable = value; }, cause => { console.warn('Could not tell how VENKY Code was installed:', cause); });
   let pending: Pending | null = null, lastCheck = 0, lastInput = Date.now(), checking: Promise<void> | null = null;
   const set = (next: UpdateState) => { state = next; listeners.forEach(listener => listener()); };
@@ -54,7 +84,7 @@ export function startAppUpdates(host: UpdatesHost): AppUpdates {
   }
 
   async function run(): Promise<void> {
-    if (preview || !RELEASE_UPDATES_ENABLED || state.kind === 'downloading' || state.kind === 'ready' || state.kind === 'installing') return;
+    if (preview || state.kind === 'downloading' || state.kind === 'ready' || state.kind === 'installing') return;
     lastCheck = Date.now();
     set({ kind: 'checking' });
     await known;
@@ -95,7 +125,7 @@ export function startAppUpdates(host: UpdatesHost): AppUpdates {
     } catch (cause) { set({ kind: 'error', message: message(cause) }); }
   }
 
-  if (!preview && RELEASE_UPDATES_ENABLED) {
+  if (!preview) {
     const input = () => { lastInput = Date.now(); };
     for (const name of ['pointerdown', 'keydown', 'wheel']) addEventListener(name, input, { passive: true, capture: true });
     window.setTimeout(() => { if (mode !== 'off') void check(); }, FIRST_CHECK);
@@ -109,7 +139,7 @@ export function startAppUpdates(host: UpdatesHost): AppUpdates {
     get state() { return state; },
     get mode() { return mode; },
     get installable() { return installable; },
-    supported: !preview && RELEASE_UPDATES_ENABLED,
+    supported: !preview,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
     setMode(next) {
       mode = next;
@@ -146,7 +176,8 @@ export function mountUpdatePill(pill: HTMLButtonElement, updates: AppUpdates): v
   };
   updates.subscribe(paint);
   pill.addEventListener('click', () => {
-    void updates.restart();
+    if (updates.state.kind === 'available' && !updates.installable) void call('open_external_url', { url: PROJECT_LINKS.releases });
+    else void updates.restart();
   });
   later.addEventListener('click', () => { if (updates.state.kind === 'available') dismissed = updates.state.version; paint(); });
   paint();

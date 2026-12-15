@@ -2,14 +2,15 @@
 
 ## Supported versions
 
-No verified VENKY Code release artifacts are available from this candidate yet. Do not download legacy PandaCode builds; report vulnerabilities against the source candidate and wait for a verified VENKY release before installing an update.
+Only the [latest release](https://github.com/aicodeking/pandacode/releases/latest)
+receives security fixes. Please update before reporting.
 
 ## Reporting a vulnerability
 
 Please do **not** open a public issue for security problems.
 
 Report it privately through GitHub Security Advisories: open the repository's
-[Security Advisories](https://github.com/vv3607527-creator/venky-code/security/advisories/new) and click
+[Security tab](https://github.com/aicodeking/pandacode/security) and click
 **Report a vulnerability**. Include:
 
 - the VENKY Code version, OS and architecture (Settings → About can copy these),

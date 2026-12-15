@@ -50,7 +50,7 @@ export function updatePrompt(state: UpdateState, installable: boolean, dismissed
       if (state.version === dismissed) return null;
       return installable
         ? { label: 'Install and restart', title: `VENKY Code ${state.version} is available. Installs when your agents are done.`, later: true }
-        : { label: `${state.version} available`, title: `VENKY Code ${state.version} is available, but a verified installer is not available for this copy yet.`, later: true };
+        : { label: `${state.version} available`, title: `VENKY Code ${state.version} is available. Open GitHub Releases to update this copy.`, later: true };
     case 'ready': return { label: 'Restart to update', title: `VENKY Code ${state.version} is ready. Restart now, or it restarts on its own when your agents are done.`, later: false };
     case 'installing': return { label: 'Restart to update', title: `Installing ${state.version}…`, later: false };
     default: return null;
@@ -60,14 +60,14 @@ export function updatePrompt(state: UpdateState, installable: boolean, dismissed
 /** One line for Settings → About. */
 export function describeUpdate(state: UpdateState, mode: UpdateMode, now = Date.now(), installable = true): string {
   switch (state.kind) {
-    case 'off': return 'Automatic updates are off.';
-    case 'checking': return 'Checking for VENKY Code updates…';
+    case 'off': return 'Updates are installed by the desktop app.';
+    case 'checking': return 'Checking GitHub Releases…';
     case 'current': { const minutes = Math.round((now - state.checkedAt) / 60_000); return `Up to date · checked ${minutes < 1 ? 'just now' : minutes < 60 ? `${minutes}m ago` : `${Math.round(minutes / 60)}h ago`}`; }
     case 'available': return installable ? `VENKY Code ${state.version} is available.` : `VENKY Code ${state.version} is available. Updates for this copy are installed by its package or a new AppImage.`;
     case 'downloading': return `Downloading ${state.version}${state.percent === null ? '…' : ` · ${state.percent}%`}`;
     case 'ready': return `${state.version} is ready. ${mode === 'automatic' ? 'VENKY Code restarts when your agents are done and you step away.' : 'Restart to finish.'}`;
     case 'installing': return `Installing ${state.version}…`;
     case 'error': return `Couldn’t check for updates: ${state.message}`;
-    default: return mode === 'off' ? 'Automatic updates are off.' : 'No verified VENKY release is available yet.';
+    default: return mode === 'off' ? 'Automatic updates are off.' : 'Checks GitHub Releases automatically.';
   }
 }

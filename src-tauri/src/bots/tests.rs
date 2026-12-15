@@ -428,9 +428,7 @@ async fn live_services_reject_fake_credentials_clearly() {
     let telegram = channels::verify(&input("telegram", &[("token", "123456789:AAE_fake_token_for_venky_tests_00")], json!({}))).await.unwrap_err();
     println!("telegram: {telegram}");
     assert!(telegram.contains("Telegram rejected the bot token"), "{telegram}");
-    let slack_bot_token = concat!("xoxb", "-", "000000000000", "-", "000000000000", "-", "TESTONLYNOTREAL123");
-    let slack_app_token = concat!("xapp", "-", "1", "-", "TESTONLYNOTREAL123");
-    let slack = channels::verify(&input("slack", &[("token", slack_bot_token), ("app_token", slack_app_token)], json!({}))).await.unwrap_err();
+    let slack = channels::verify(&input("slack", &[("token", "fake-slack-bot-token"), ("app_token", "fake-slack-app-token")], json!({}))).await.unwrap_err();
     println!("slack: {slack}");
     assert!(slack.contains("Slack didn't accept the bot token"), "{slack}");
     let discord = channels::verify(&input("discord", &[("token", &format!("{}.{}.{}", "MTA".repeat(8), "Gabcde", "x".repeat(38)))], json!({}))).await.unwrap_err();

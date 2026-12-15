@@ -451,8 +451,7 @@ mod tests {
 
     #[test]
     fn scrubs_gcloud_tokens_and_private_keys() {
-        let access_token = format!("ya29.{}", "fixture_token_123");
-        assert_eq!(scrub_gcloud(&format!("Authorization: Bearer {access_token}\nok")), "Authorization: Bearer [redacted]\nok");
+        assert_eq!(scrub_gcloud("Authorization: Bearer ya29.a0AfB_byC-1x.y\nok"), "Authorization: Bearer [redacted]\nok");
         let key = r#"{"type": "service_account", "private_key_id": "abc", "private_key": "-----BEGIN PRIVATE KEY-----\nMIIE\"x\n-----END PRIVATE KEY-----\n", "client_email": "a@p.iam.gserviceaccount.com"}"#;
         assert_eq!(scrub_gcloud(key), r#"{"type": "service_account", "private_key_id": "abc", "private_key": "[redacted]", "client_email": "a@p.iam.gserviceaccount.com"}"#);
         assert_eq!(scrub_gcloud(r#"{"refresh_token":"1//0g-abc","x":1}"#), r#"{"refresh_token":"[redacted]","x":1}"#);
@@ -472,16 +471,10 @@ mod tests {
 
     #[test]
     fn scrubs_aws_keys_and_secret_values() {
-        let test_access_key = format!("ASIA{}", "TEST".repeat(4));
-        let json = format!(
-            r#"{{"AccessKeyId":"{}","SecretAccessKey":"{}","SessionToken":"{}"}}"#,
-            test_access_key,
-            "TEST_SECRET_NOT_A_REAL_CREDENTIAL",
-            "TEST_SESSION_NOT_A_REAL_CREDENTIAL",
-        );
-        assert_eq!(scrub_aws(&json), r#"{"AccessKeyId":"[redacted]","SecretAccessKey":"[redacted]","SessionToken":"[redacted]"}"#);
-        let env = format!("export AWS_ACCESS_KEY_ID={}\nexport AWS_SECRET_ACCESS_KEY=wJalr/XUtn\naws_session_token = tok\nok", test_access_key);
-        assert_eq!(scrub_aws(&env), "export AWS_ACCESS_KEY_ID=[redacted]\nexport AWS_SECRET_ACCESS_KEY=[redacted]\naws_session_token = [redacted]\nok");
+        let json = r#"{"AccessKeyId": "ASIAABCDEFGHIJKLMNOP", "SecretAccessKey": "wJalr/XUtnFEMI+K7MDENG", "SessionToken": "IQoJb3JpZ2lu=="}"#;
+        assert_eq!(scrub_aws(json), r#"{"AccessKeyId": "[redacted]", "SecretAccessKey": "[redacted]", "SessionToken": "[redacted]"}"#);
+        let env = "export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\nexport AWS_SECRET_ACCESS_KEY=wJalr/XUtn\naws_session_token = tok\nok";
+        assert_eq!(scrub_aws(env), "export AWS_ACCESS_KEY_ID=[redacted]\nexport AWS_SECRET_ACCESS_KEY=[redacted]\naws_session_token = [redacted]\nok");
         assert_eq!(scrub_aws("upload: ./a.txt to s3://AKIA-bucket/é"), "upload: ./a.txt to s3://AKIA-bucket/é");
     }
 

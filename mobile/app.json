@@ -59,10 +59,6 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "web": {
-      "bundler": "metro",
-      "output": "static"
-    },
     "plugins": [
       "expo-router",
       [
@@ -106,8 +102,7 @@
     "owner": "aicodeking2",
     "platforms": [
       "ios",
-      "android",
-      "web"
+      "android"
     ]
   }
 }
