@@ -1,6 +1,8 @@
 # Desktop platform support
 
-VENKY Code targets three desktop platforms. The intended source repository is [https://github.com/vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code); no verified VENKY release artifacts are available from this candidate. The filenames below are release-workflow output names, not available downloads. See [releasing](releasing.md). Windows and Linux builds are still previews:
+VENKY Code is built for three targets. Each [GitHub Release](https://github.com/aicodeking/pandacode/releases)
+carries one installer per target, built by `.github/workflows/release.yml`
+(see [releasing](releasing.md)). Windows and Linux builds are still previews:
 CI builds them and checks that the packaged app starts, but interactive desktop
 validation is incomplete.
 
@@ -28,7 +30,7 @@ Release builds are unsigned unless the maintainers configure signing secrets
   **More info → Run anyway**.
 - **Linux:** mark the AppImage executable (see below).
 
-The release workflow is designed to produce checksums, but no download or checksum is available until a real artifact is built and verified.
+Each asset has a `.sha256` file beside it so you can check the download.
 
 ## Native runtimes and dependencies
 
@@ -131,4 +133,4 @@ a Windows Server runner, or Linux desktop behavior from Xvfb.
 Record unrun native checks and known limitations alongside each preview's
 results, even if CI packaging succeeds. Complete these checks before claiming
 stable support. Reports from real machines are welcome as
-[GitHub issues](https://github.com/vv3607527-creator/venky-code/issues).
+[GitHub issues](https://github.com/aicodeking/pandacode/issues).

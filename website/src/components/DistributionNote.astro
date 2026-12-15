@@ -4,7 +4,9 @@ interface Props { id: string }
 const { id } = Astro.props;
 ---
 {distribution.hasNote && (
-  <p id={id} class="distribution-note" role="note">
-    <strong>Downloads unavailable</strong> · {distribution.availability}
+  <p id={id} class="distribution-note">
+    <strong>{distribution.platforms}</strong> · Alpha preview<br>
+    <span>Mac: {distribution.requirements}. {distribution.signingNotice}</span><br>
+    <span>Windows x64 and arm64: unsigned installer. Linux x86_64 and aarch64: AppImage for Ubuntu 22.04+.</span>
   </p>
 )}

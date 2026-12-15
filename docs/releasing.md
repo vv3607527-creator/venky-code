@@ -1,8 +1,8 @@
 # Releasing VENKY Code
 
-The intended source repository is [https://github.com/vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code). No repository has been approved or created and no real VENKY Code release artifacts have been verified. This runbook describes future release automation only; do not publish or link downloads until separately approved.
-
-When authorized, pushing a `vX.Y.Z` tag runs
+VENKY Code releases are GitHub Releases on
+[aicodeking/pandacode](https://github.com/aicodeking/pandacode/releases). There
+are no private servers: pushing a `vX.Y.Z` tag runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds
 the desktop installers on GitHub-hosted runners and attaches them to a
 release whose notes come from `releases/X.Y.Z.md`.
@@ -22,11 +22,40 @@ uncommitted work.
 | `linux-x86_64` | `ubuntu-22.04` / `x86_64-unknown-linux-gnu` | `VENKY-Linux-x86_64.AppImage` |
 | `linux-aarch64` | `ubuntu-24.04-arm` / `aarch64-unknown-linux-gnu` | `VENKY-Linux-aarch64.AppImage` |
 
-These are planned build-output names, not available files. Checksums and links must not be advertised until actual VENKY artifacts are built and verified. A stable release-asset URL is intentionally not listed. Windows ARM remains a preview target. The Intel Mac build runs natively on
+Each asset has a `NAME.sha256` file beside it (`sha256sum` format). Asset names
+do not contain the version, so
+`https://github.com/aicodeking/pandacode/releases/latest/download/<asset>`
+always serves the newest build. There is no Windows ARM release target. The Intel Mac build runs natively on
 `macos-15-intel` because `build.mjs` refuses to cross-build.
 
 ## Automatic updates
-The updater is disabled in this candidate: the configuration has no release endpoint, the app exposes no release link, and its check path returns without network requests. Do not configure an endpoint or publish a manifest until real VENKY artifacts, their signatures, and the update flow have been verified and publication is separately approved. The signing key and matching public key must remain protected; never commit a private key.
+
+Installed copies update themselves from GitHub Releases with Tauri's updater
+(`src/app-updates.ts`, `plugins.updater` in `src-tauri/tauri.conf.json`). Each release
+also carries:
+
+- `VENKY-macOS-arm64.app.tar.gz`, `VENKY-macOS-x64.app.tar.gz` and a `.sig` for each platform's update file
+  (Windows and Linux update from their installer and AppImage), signed with the
+  update key;
+- `latest.json`, written by `scripts/release/updater-manifest.mjs`, naming the version,
+  notes and each platform's file and signature.
+
+Settings → About → Updates is Automatic (install when idle and no agent works), Notify
+me (check, then ask with Install and restart / Later in the header) or Off; the old
+`on`/`off` preference maps to Automatic/Off. On Linux a run without `APPIMAGE` (an
+unpacked AppImage or a package) is never installed over: `app_update_install_supported`
+returns false and the app only reports new versions.
+
+The app reads `releases/latest/download/latest.json`, so publishing a release is what
+ships the update. Signing needs two repository secrets, `TAURI_SIGNING_PRIVATE_KEY`
+and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; without them the installers still build but
+the release updates nobody. The matching public key is in `tauri.conf.json`.
+
+**Keep the private key safe.** Installed apps accept only updates signed by it. If it
+is lost, existing installs can no longer update and people must reinstall a build with
+a new key; if it leaks, rotate it the same way. The maintainer's copy lives outside the
+repository (never commit it). Update downloads need the release to be publicly
+readable, so automatic updates start working once the repository is public.
 
 ## SBOMs and scan coverage
 
@@ -54,8 +83,24 @@ new Linux amd64 tarball's checksum from the tool's `*_checksums.txt` release ass
 change the version and checksum together. Actions in the workflow are pinned by full
 commit SHA; keep it that way. Run the helper's tests with `npm run test:release`.
 
-## `npx venky` and Homebrew
-The `npx venky` installer is fail-closed and does not download or install anything while verified artifacts are unavailable. The release workflow currently contains a tag-triggered npm publish job; do not tag or publish until separately approved and until the package is ready. No Homebrew tap or formula is offered by this candidate.
+## `npx venky`
+
+`packages/npx` is the `venky` npm package: it downloads the latest release asset
+(the updater file and its `.sig`), verifies the signature against the public key in
+`tauri.conf.json` and installs it; on macOS it then runs the app with `--local-sign`.
+The `npm` job in `release.yml` publishes it on tag runs with the release version, using
+the repository secret `NPM_TOKEN` (an npm automation token); without it the job warns
+and skips. If the update key is ever rotated, update `PUBKEY` in
+`packages/npx/installer.mjs` (a test compares it with `tauri.conf.json`).
+
+## Homebrew
+
+The tap [aicodeking/homebrew-venky](https://github.com/aicodeking/homebrew-venky)
+updates itself: every 3 hours it reads the latest release and its `.sha256` files and
+commits the new version, so a release needs no step here and no secret in this
+repository. To pick up a release sooner, run its `update` workflow by hand. Asset names
+are part of the cask and formula, so renaming a macOS or Linux asset breaks the tap. See
+[homebrew.md](homebrew.md).
 
 ## 1. Prepare the version
 

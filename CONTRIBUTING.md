@@ -30,8 +30,8 @@ not in public issues.
 ## Set up and run
 
 ```sh
-git clone https://github.com/vv3607527-creator/venky-code.git
-cd venky-code
+git clone https://github.com/aicodeking/pandacode.git
+cd venky
 npm ci
 npm run tauri dev      # or: npm run desktop
 ```

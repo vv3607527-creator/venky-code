@@ -18,3 +18,8 @@ website/.astro/
 *.p8
 *.key
 *.pem
+.work/
+candidate/
+*.backup*
+desktop.ini
+*.url

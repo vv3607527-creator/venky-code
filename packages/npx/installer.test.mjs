@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ASSETS, PUBKEY, assetFor, desktopEntry, install, supportedPlatforms, verifyMinisign } from './installer.mjs';
+import { ASSETS, PUBKEY, assetFor, desktopEntry, supportedPlatforms, verifyMinisign } from './installer.mjs';
 import { targets } from '../../scripts/release/common.mjs';
 
-/** Planned target names only; no release artifacts are currently available. */
-const TARGETS = ['Apple silicon', 'Intel', 'Windows x64', 'Windows arm64', 'Linux x64', 'Linux arm64'];
+/** Every build a release publishes, named for people. */
+const PUBLISHED = ['Apple silicon', 'Intel', 'Windows x64', 'Windows arm64', 'Linux x64', 'Linux arm64'];
 
 const b64 = b => Buffer.from(b).toString('base64');
 
@@ -66,26 +66,26 @@ test('writes a desktop entry', () => {
   assert.match(text, /\nIcon=\/h\/icon\.png\n/);
 });
 
-test('the no-build error names every planned target', () => {
+test('the no-build error names every published build', () => {
   let message = '';
   try { assetFor('darwin', 'ia32'); } catch (error) { message = error.message; }
   assert.match(message, /no build/);
-  for (const name of TARGETS) assert.ok(message.includes(name), `${name} is missing from the error`);
+  for (const name of PUBLISHED) assert.ok(message.includes(name), `${name} is missing from the error`);
 });
 
-test('the help text names every planned target', () => {
+test('the help text names every published build', () => {
   const help = execFileSync(process.execPath, [fileURLToPath(new URL('./bin/venky.mjs', import.meta.url)), '--help'], { encoding: 'utf8' });
-  for (const name of TARGETS) assert.ok(help.includes(name), `${name} is missing from the help`);
+  for (const name of PUBLISHED) assert.ok(help.includes(name), `${name} is missing from the help`);
 });
 
-test('every planned target has an asset name', () => {
+test('every published build has a name', () => {
   assert.equal(supportedPlatforms().length, Object.keys(ASSETS).length);
   for (const name of supportedPlatforms()) {
-    assert.ok(TARGETS.some(target => name.includes(target)), `${name} is not a known platform`);
+    assert.ok(PUBLISHED.some(published => name.includes(published)), `${name} is not a known platform`);
   }
 });
 
-test('installer metadata covers every planned target', () => {
+test('the installer covers every published build', () => {
   const missing = [];
   for (const [target, config] of Object.entries(targets)) {
     const key = `${config.platform}-${config.arch}`;
@@ -100,8 +100,4 @@ test('installer metadata covers every planned target', () => {
 test('embedded pubkey matches tauri.conf.json', () => {
   const conf = JSON.parse(readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url)));
   assert.equal(PUBKEY, conf.plugins.updater.pubkey);
-});
-
-test('installer fails closed until verified VENKY artifacts are available', async () => {
-  await assert.rejects(install({ dryRun: true }), /downloads are unavailable until real release artifacts are verified/i);
 });

@@ -2,7 +2,8 @@ import { test as base, expect, type Page, type TestInfo } from '@playwright/test
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const screenshots = '/private/tmp/venky-landing-checks';
-const repo = 'https://github.com/vv3607527-creator/venky-code';
+const repo = 'https://github.com/aicodeking/pandacode';
+const releases = `${repo}/releases/latest`;
 const issues = `${repo}/issues`;
 const test = base.extend<{ browserHealth: void }>({
   browserHealth: [async ({ page }, use) => {
@@ -49,9 +50,13 @@ test('hero, supported harnesses, and complete page have valid resources and resp
   await expect(page.locator('.hero-description')).toHaveText('Your favorite coding agents.One thoughtfully quiet workspace.');
   for (const id of ['hero-distribution', 'download-distribution']) {
     const disclosure = page.locator(`#${id}`);
-    await expect(disclosure).toContainText('Downloads unavailable');
-    await expect(disclosure).toContainText('Verified desktop downloads are not available yet');
-    await expect(page.locator(`[data-download][aria-describedby~="${id}"]`)).toHaveCount(0);
+    await expect(disclosure).toContainText('macOS · Windows · Linux');
+    await expect(disclosure).toContainText('Signed and notarized by Apple');
+    await expect(disclosure).not.toContainText('Unsigned build');
+    await expect(disclosure).toContainText('Windows x64 and arm64: unsigned installer');
+    await expect(disclosure).toContainText('Linux x86_64 and aarch64: AppImage');
+    await expect(disclosure).toContainText('Apple silicon or Intel · macOS 12+');
+    await expect(page.locator(`[data-download][aria-describedby~="${id}"]`)).toHaveCount(1);
   }
   await capture(page, info, 'hero');
   for (const name of ['Claude Code', 'Codex', 'Kimi Code', 'OpenCode', 'GLM', 'Antigravity']) {
@@ -63,7 +68,7 @@ test('hero, supported harnesses, and complete page have valid resources and resp
   }
   await expect(page.locator('#preview-notes')).toContainText('free, open-source software');
   await expect(page.locator('#preview-notes')).toContainText('provider subscriptions and model usage are separate');
-  await expect(page.locator('#preview-notes')).toContainText('Verified desktop downloads are not available yet');
+  await expect(page.locator('#preview-notes')).toContainText('Apple silicon and Intel Macs, Windows x64 and arm64, and Linux x86_64 and aarch64 are published on GitHub Releases');
   await expect(page.locator('#preview-notes').getByRole('link', { name: 'VENKY Code License' })).toHaveAttribute('href', '/license/');
   await expect(page.locator('#preview-notes').getByRole('link', { name: /Report an issue/ })).toHaveAttribute('href', issues);
   await expect.poll(() => page.locator('img:visible').evaluateAll(images => images.filter(image => !(image as HTMLImageElement).complete || !(image as HTMLImageElement).naturalWidth).map(image => (image as HTMLImageElement).src))).toEqual([]);
@@ -91,7 +96,11 @@ async function expectPreviewDisclosures(page: Page) {
     await expect(disclosure).toBeVisible();
     await expect(disclosure).toContainText('An Alpha preview.');
     await expect(disclosure).toContainText('Expect bugs and changes');
-    await expect(page.locator(`[data-download][aria-describedby~="${id}"]`)).toHaveCount(0);
+    const download = page.locator(`[data-download][aria-describedby~="${id}"]`);
+    await expect(download).toHaveCount(1);
+    expect(await disclosure.evaluate((notice, id) => Boolean(notice.compareDocumentPosition(document.querySelector(`[data-download][aria-describedby~="${id}"]`)!) & Node.DOCUMENT_POSITION_FOLLOWING), id)).toBe(true);
+    const descriptions = (await download.getAttribute('aria-describedby'))!.split(/\s+/);
+    expect(descriptions).toContain(id.replace('-alpha', '-distribution'));
   }
 }
 
@@ -170,7 +179,7 @@ test('preview disclosures, privacy details, and comparison remain clear before d
   }
 });
 
-test('release and direct-download links stay unavailable while source links use the intended repository', async ({page, context}) => {
+test('download and source links go to GitHub, open safely, and fetch nothing until clicked', async ({page, context}) => {
   const githubRequests: string[] = [];
   await context.route('https://github.com/**', route => {
     githubRequests.push(route.request().url());
@@ -178,19 +187,36 @@ test('release and direct-download links stay unavailable while source links use 
   });
   await page.goto('/');
   const hero = page.locator('.hero-actions');
+  await expect(hero.getByRole('link', {name: /Download VENKY Code/})).toHaveAttribute('href', releases);
   await expect(hero.getByRole('link', {name: /Star on GitHub/})).toHaveAttribute('href', repo);
-  await expect(hero.locator('[data-download]')).toHaveCount(0);
-  await expect(hero.locator('[aria-disabled="true"]')).toContainText('Downloads unavailable');
-  await expect(page.locator('.download-content [aria-disabled="true"]')).toContainText('Downloads unavailable');
+  await expect(page.locator('.download-content').getByRole('link', {name: /Download VENKY Code/})).toHaveAttribute('href', releases);
   await expect(page.locator('.download-content').getByRole('link', {name: /View the source on GitHub/})).toHaveAttribute('href', repo);
-  await expect(page.locator('[data-platform-download]')).toHaveCount(0);
-  await expect(page.locator('a[href*="/releases"], a[href*="/download/"]')).toHaveCount(0);
-  for (const link of await page.locator('a[href^="https://github.com/"]').all()) {
+  const direct = page.locator('[data-platform-download]');
+  await expect(direct).toHaveCount(6);
+  for (const [index, file] of [
+    'VENKY-macOS-arm64.dmg', 'VENKY-macOS-x64.dmg',
+    'VENKY-Windows-x64-setup.exe', 'VENKY-Windows-arm64-setup.exe',
+    'VENKY-Linux-x86_64.AppImage', 'VENKY-Linux-aarch64.AppImage',
+  ].entries()) {
+    await expect(direct.nth(index)).toHaveAttribute('href', `${repo}/releases/latest/download/${file}`);
+  }
+  for (const link of await page.locator('a[href^="https://github.com/"]:not([data-platform-download])').all()) {
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', /noopener/);
   }
+  await expect(page.locator('[data-checkout], .checkout-feedback, .noscript-note')).toHaveCount(0);
+  await expect(page.locator('a[href*="/account"], a[href*="/terms"], a[href*="featurebase"]')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/\$20|Stripe|Opening checkout|Cancel anytime|two devices|VENKY Code Pro/i);
   expect(githubRequests).toEqual([]);
+  const opened = context.waitForEvent('page');
+  await hero.getByRole('link', {name: /Download VENKY Code/}).click();
+  const tab = await opened;
+  await expect(tab).toHaveURL(releases);
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  expect(githubRequests).toEqual([releases]);
+  await tab.close();
 });
+
 test('the open-source section explains the license, privacy and building from source', async ({ page }) => {
   await page.goto('/');
   const pill = page.locator('.hero-pills').getByRole('link', { name: /Free & open source/ });
@@ -202,7 +228,7 @@ test('the open-source section explains the license, privacy and building from so
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('Free to use.Open to everyone.');
   for (const fact of ['MIT-based license.', 'No account.', 'No telemetry.', 'Bring your own agents.', 'Built in the open.']) await expect(section).toContainText(fact);
   const build = section.locator('pre');
-  for (const command of [`git clone ${repo}.git`, 'cd venky-code', 'npm ci', 'npm run desktop']) await expect(build).toContainText(command);
+  for (const command of [`git clone ${repo}.git`, 'cd venky', 'npm ci', 'npm run desktop']) await expect(build).toContainText(command);
   await expect(section.getByRole('link', { name: /Star on GitHub/ })).toHaveAttribute('href', repo);
   await expect(section.getByRole('link', { name: /Contribute/ })).toHaveAttribute('href', issues);
   await expect(section.getByRole('link', { name: /Read the license/ })).toHaveAttribute('href', '/license/');
@@ -382,11 +408,11 @@ test('server-rendered hero and feature copy remain visible without JavaScript', 
     await expect(page.locator(heading)).toBeVisible();
     await expect(page.locator(heading)).toHaveCSS('opacity', '1');
   }
-  await expect(page.locator('.download-content .button')).toContainText('Downloads unavailable');
-  await expect(page.locator('.download-content .button')).not.toHaveAttribute('href', /./);
+  await expect(page.locator('.download-content .button')).toContainText('Download VENKY Code');
+  await expect(page.locator('.download-content .button')).toHaveAttribute('href', releases);
   await expect(page.locator('#open-source pre')).toContainText('npm run desktop');
   await expect(page.locator('#download-distribution')).toBeVisible();
-  await expect(page.locator('#download-distribution')).toContainText('Verified desktop downloads are not available yet');
+  await expect(page.locator('#download-distribution')).toContainText('Signed and notarized by Apple');
   await expectPreviewDisclosures(page);
   await expectPrivacyDetails(page);
   await expectComparison(page);

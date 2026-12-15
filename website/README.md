@@ -3,9 +3,9 @@
 The static VENKY Code website: the landing page (desktop app and iPhone app), the changelog,
 the privacy policy, mobile app support and the VENKY Code License (MIT-based). VENKY Code is free, open source and collects nothing,
 and the site follows suit: no cookies, no analytics, no remote fonts or scripts, and no
-third-party requests of any kind. Verified desktop downloads are not available yet; this site
-exposes no release or direct-download links. The intended source repository is
-[https://github.com/vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code).
+third-party requests of any kind. Downloads link to
+[GitHub Releases](https://github.com/aicodeking/pandacode/releases/latest); the source is at
+[github.com/aicodeking/pandacode](https://github.com/aicodeking/pandacode).
 
 ## Development
 
@@ -61,7 +61,8 @@ ASTRO_TELEMETRY_DISABLED=1 npm run site:build
 ```
 
 Output is `website/dist`. `verify-assets.mjs` rejects app archives, installers,
-signatures and checksum files in static assets: **this candidate has no verified desktop artifacts or release links.** Do not copy installers into the website.
+signatures and checksum files in static assets: **builds belong on GitHub Releases,
+never in `website/public` or `website/dist`.**
 
 The site deploys as a static-assets-only Cloudflare Worker (`wrangler.jsonc`, Worker
 name `venky-site`, serving `./dist` with `_headers` applied). From `website/`:

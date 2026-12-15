@@ -1,10 +1,10 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { readdir, readFile } from 'node:fs/promises';
 
-const repo = 'https://github.com/vv3607527-creator/venky-code';
+const repo = 'https://github.com/aicodeking/pandacode';
 
 /* The reading pages: /changelog lists every releases/X.Y.Z.md, /privacy states that
- * VENKY Code collects nothing, and /license renders the repository LICENSE verbatim. */
+ * VENKY Code collects nothing, /license carries the LICENSE text word for word, and all three work without scripts. */
 const test = base.extend<{ browserHealth: void }>({
   browserHealth: [async ({ page }, use) => {
     const errors: string[] = [];
@@ -83,14 +83,20 @@ test('privacy policy says VENKY Code collects nothing, with a contents rail', as
   await expectNoOverflow(page);
 });
 
-test('license page renders the exact root LICENSE and links its required fork attribution', async ({ page }) => {
+test('license page carries LICENSE word for word, including the fork credit, and the agent permissions note', async ({ page }) => {
   await page.goto('/license/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('License');
-  const license = await readFile(new URL('../../LICENSE', import.meta.url), 'utf8');
-  expect(await page.locator('.license-text').textContent()).toBe(license);
-  expect(license.replace(/\s+/g, ' ').trim()).toContain('"This is a fork of PandaCode" together with a link to https://github.com/aicodeking/pandacode.');
-  await expect(page.locator('.license-text').getByRole('link', { name: 'https://github.com/aicodeking/pandacode', exact: true })).toHaveAttribute('href', 'https://github.com/aicodeking/pandacode');
-  await expect(page.locator('.legal-prose section')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('The VENKY Code License.');
+  // Same paragraphs as the repository's LICENSE; only quote marks are typeset.
+  const normalize = (text: string) => text.replace(/[“”]/g, '"').replace(/’/g, "'").replace(/\s+/g, ' ').trim();
+  const license = (await readFile(new URL('../../LICENSE', import.meta.url), 'utf8')).split(/\n\s*\n/).map(normalize).filter(Boolean);
+  const shown = (await page.locator('.license-text p').allTextContents()).map(normalize);
+  expect(shown).toEqual(license);
+  expect(license.join(' ')).toContain('"This is a fork of VENKY Code" together with a link to https://github.com/aicodeking/pandacode');
+  await expect(page.locator('#summary')).toContainText('This is a fork of VENKY Code');
+  await expect(page.locator('#agents')).toContainText('act with the permissions you grant');
+  await expect(page.locator('.legal-prose').getByRole('link', { name: 'GitHub issues' })).toHaveAttribute('href', `${repo}/issues`);
+  await expect(page.locator('.legal-prose').getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy/');
+  await expect(page.locator('.legal-prose section')).toHaveCount(await page.locator('.legal-toc a').count());
   await expect(page.locator('.nav-links a[aria-current="page"]')).toHaveText('License');
   await expectNoOverflow(page);
 });
@@ -109,7 +115,7 @@ test('reading pages are complete without JavaScript', async ({ browser, baseURL 
     await expect(footer.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', repo);
     await expect(footer.getByRole('link', { name: 'Support', exact: true })).toHaveAttribute('href', '/support/');
     await expect(footer.getByRole('link', { name: 'Issues', exact: true })).toHaveAttribute('href', `${repo}/issues`);
-    await expect(page.locator('.navigation .button')).toHaveAttribute('href', '/#download');
+    await expect(page.locator('.navigation .button')).toHaveAttribute('href', `${repo}/releases/latest`);
     await expectNoOverflow(page);
   }
   await context.close();

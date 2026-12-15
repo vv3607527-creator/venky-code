@@ -30,9 +30,9 @@ test('no app source references the paid VENKY Code service or the old support po
   assert.deepEqual(offenders, []);
 });
 
-test('updates stay unconfigured until verified VENKY artifacts exist, and nothing reads license keys', async () => {
+test('updates come only from signed GitHub Releases, and nothing reads license keys', async () => {
   const config = JSON.parse(await readFile(join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
-  assert.deepEqual(config.plugins?.updater?.endpoints, [], 'no release endpoint is configured before artifacts are verified');
+  assert.deepEqual(config.plugins?.updater?.endpoints, ['https://github.com/aicodeking/pandacode/releases/latest/download/latest.json']);
   assert.match(config.plugins.updater.pubkey, /^[A-Za-z0-9+/=]{40,}$/, 'a public key verifies every update');
   // Update files are produced only by builds that hold the signing key (scripts/release/build.mjs).
   assert.equal(config.bundle.createUpdaterArtifacts, undefined);

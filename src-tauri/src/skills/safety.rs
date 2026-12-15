@@ -120,13 +120,11 @@ mod tests {
 
     #[test]
     fn flags_secrets_and_masks_them() {
-        let github_token = format!("{}{}", "ghp_", "1".repeat(32));
-        let found = scan("SKILL.md", &format!("use {github_token} here"));
+        let found = scan("SKILL.md", "use ghp_1234567890abcdefghijklmnopqrstuvwxyz here");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].rule, "secret");
-        assert!(!found[0].excerpt.contains("111111111111"), "{}", found[0].excerpt);
-        let aws_key = format!("{}{}", "AKIA", "1".repeat(16));
-        assert_eq!(rules(&format!("AWS key {aws_key}")), ["secret"]);
+        assert!(!found[0].excerpt.contains("567890abcdef"), "{}", found[0].excerpt);
+        assert_eq!(rules("AWS key AKIAIOSFODNN7EXAMPLE1"), ["secret"]);
         assert_eq!(rules("API_KEY=\"9f8e7d6c5b4a39281706\""), ["secret"]);
         assert_eq!(rules("-----BEGIN OPENSSH PRIVATE KEY-----"), ["secret"]);
         assert!(rules("Set API_KEY=<your key here> and token: ${TOKEN}").is_empty());

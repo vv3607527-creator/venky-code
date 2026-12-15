@@ -11,8 +11,7 @@ import { APPEARANCES, setAppearance, useAppearance } from '../../../ui/appearanc
 import { useBackdrop } from '../../../ui/Backdrop.tsx';
 import { WallpaperSettings } from '../../../ui/WallpaperSettings.tsx';
 
-const SOURCE = 'https://github.com/vv3607527-creator/venky-code';
-const UPSTREAM = 'https://github.com/aicodeking/pandacode';
+const SOURCE = 'https://github.com/aicodeking/pandacode';
 const SUPPORT = `${SOURCE}/issues`;
 // The website (website/, Worker venky-site) has no domain in the repo; confirm this one before release.
 const SITE = 'https://venky.bambooed.ai';
@@ -93,7 +92,6 @@ export default function Settings() {
         <Text style={[styles.value, { color: colors.text }]}>VENKY Code {Constants.expoConfig?.version ?? ''}</Text>
         {link('Privacy Policy', PRIVACY)}
         {link('Support', SUPPORT)}
-        {link('This is a fork of PandaCode', UPSTREAM)}
         {link('Source code', SOURCE)}
       </Section>
     </ScrollView>

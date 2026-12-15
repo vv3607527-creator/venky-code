@@ -43,7 +43,7 @@ test('the header prompt offers Install and restart / Later until dismissed', () 
   assert.deepEqual(updatePrompt(available, true, null), { label: 'Install and restart', title: 'VENKY Code 0.3.40 is available. Installs when your agents are done.', later: true });
   assert.equal(updatePrompt(available, true, '0.3.40'), null);
   assert.ok(updatePrompt(available, true, '0.3.39'));
-  assert.match(updatePrompt(available, false, null).title, /verified installer is not available/);
+  assert.match(updatePrompt(available, false, null).title, /GitHub Releases/);
   assert.equal(updatePrompt({ kind: 'ready', version: '0.3.40' }, true, '0.3.40').label, 'Restart to update');
   assert.equal(updatePrompt({ kind: 'checking' }, true, null), null);
 });
@@ -55,7 +55,7 @@ test('About explains each state in one line', () => {
   assert.match(describeUpdate({ kind: 'ready', version: '0.3.1' }, 'automatic'), /^0\.3\.1 is ready\. VENKY Code restarts when your agents are done/);
   assert.equal(describeUpdate({ kind: 'ready', version: '0.3.1' }, 'notify'), '0.3.1 is ready. Restart to finish.');
   assert.equal(describeUpdate({ kind: 'idle' }, 'off'), 'Automatic updates are off.');
-  assert.equal(describeUpdate({ kind: 'idle' }, 'notify'), 'No verified VENKY release is available yet.');
+  assert.equal(describeUpdate({ kind: 'idle' }, 'notify'), 'Checks GitHub Releases automatically.');
   assert.match(describeUpdate({ kind: 'available', version: '0.3.1' }, 'automatic', now, false), /installed by its package or a new AppImage/);
   assert.match(describeUpdate({ kind: 'error', message: 'offline' }, 'automatic'), /offline$/);
 });
