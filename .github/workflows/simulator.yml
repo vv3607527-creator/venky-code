@@ -7,7 +7,7 @@ permissions:
 jobs:
   smoke:
     runs-on: macos-latest
-    timeout-minutes: 55
+    timeout-minutes: 105
     defaults:
       run:
         working-directory: mobile
@@ -19,18 +19,28 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: npx --no-install expo prebuild -p ios
+      - name: Build native Expo app for this simulator architecture
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/VENKYCode.xcworkspace -scheme VENKYCode -configuration Release -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/build" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES build | tee "$RUNNER_TEMP/xcode.log" | xcbeautify
       - run: |
           udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for k,v in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in v if d["name"].startswith("iPhone")))')
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
-      - run: npx --no-install expo run:ios --configuration Release --device "$UDID" --no-bundler
+          xcrun simctl install "$udid" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/"*.app
       - run: |
           pid=$(xcrun simctl launch --terminate-running-process "$UDID" com.aicodeking.venky | awk '{print $NF}')
+          echo "Started PID $pid on $UDID"
+          sleep 10
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/first.png"
           sleep 25
           ps -p "$pid" -o pid,comm
           xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/launch.png"
       - uses: actions/upload-artifact@v4
         with:
           name: simulator-launch
-          path: ${{ runner.temp }}/launch.png
+          path: |
+            ${{ runner.temp }}/launch.png
+            ${{ runner.temp }}/first.png
           retention-days: 3
