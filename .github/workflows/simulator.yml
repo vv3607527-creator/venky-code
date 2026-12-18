@@ -1,0 +1,36 @@
+name: Expo iOS simulator
+on:
+  push:
+    branches: [test/venky-expo-simulator]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: macos-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for k,v in reversed(list(json.load(sys.stdin)["devices"].items())) if ".iOS-" in k for d in v if d["name"].startswith("iPhone")))')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+      - run: npx --no-install expo run:ios --configuration Release --device "$UDID" --no-bundler
+      - run: |
+          pid=$(xcrun simctl launch --terminate-running-process "$UDID" com.aicodeking.venky | awk '{print $NF}')
+          sleep 25
+          ps -p "$pid" -o pid,comm
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/launch.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-launch
+          path: ${{ runner.temp }}/launch.png
+          retention-days: 3
