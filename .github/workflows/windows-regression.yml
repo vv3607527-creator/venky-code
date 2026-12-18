@@ -9,7 +9,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 50
     env:
-      CARGO_PROFILE_TEST_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -19,4 +19,5 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run build
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib remote::start::tests:: -- --nocapture
+      - run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib remote::start::tests:: -- --nocapture
