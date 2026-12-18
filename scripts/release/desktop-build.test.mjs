@@ -63,7 +63,7 @@ test('Developer ID signing requires a real identity and notarization credentials
 });
 
 test('the build selects the exact versioned bundle Tauri produced', () => {
-  for (const [target, file] of [['windows-x86_64', 'VENKY_1.2.3_x64-setup.exe'], ['linux-x86_64', 'VENKY_1.2.3_amd64.AppImage'], ['darwin-aarch64', 'VENKY_1.2.3_aarch64.dmg'], ['darwin-x86_64', 'VENKY_1.2.3_x64.dmg']]) {
+  for (const [target, file] of [['windows-x86_64', 'VENKY Code_1.2.3_x64-setup.exe'], ['linux-x86_64', 'VENKY Code_1.2.3_amd64.AppImage'], ['darwin-aarch64', 'VENKY Code_1.2.3_aarch64.dmg'], ['darwin-x86_64', 'VENKY Code_1.2.3_x64.dmg']]) {
     assert.equal(builtArtifact([file, file.replace('1.2.3', '1.2.2')], '1.2.3', target), file);
     assert.throws(() => builtArtifact([file], '1.2.4', target), /did not produce/);
   }
