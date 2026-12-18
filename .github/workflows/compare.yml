@@ -1,0 +1,52 @@
+name: Compare Linux Clippy
+on:
+  push:
+    branches: [test/compare-platform-clippy]
+permissions:
+  contents: read
+jobs:
+  rust:
+    name: Rust check and tests (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22', cache: npm }
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: 1.100.1
+          components: clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: src-tauri
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf xvfb dbus-x11 xdg-utils
+      # Tauri embeds the built frontend, so dist/ must exist before cargo runs.
+      - run: npm ci
+      - run: npm run build
+      - name: Compare exact commits and isolate Windows dependency
+        env:
+          CARGO_TERM_COLOR: never
+          RUSTUP_TOOLCHAIN: 1.100.1
+        run: |
+          rustc -Vv
+          cargo clippy -V
+          check() {
+            git rev-parse HEAD
+            git diff
+            status=0
+            cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings > "$RUNNER_TEMP/$1.log" 2>&1 || status=$?
+            cat "$RUNNER_TEMP/$1.log"
+            echo "$1 exited $status"
+          }
+          git fetch --depth=1 origin 97ffcc55954573194d56cdc0c56edc45791e4ad8 5e9d8e4fd511b702fec796154a404e186a58c0ea
+          git checkout --detach 97ffcc55954573194d56cdc0c56edc45791e4ad8
+          check parent
+          git checkout --detach 5e9d8e4fd511b702fec796154a404e186a58c0ea
+          check branch
+          git checkout --detach 97ffcc55954573194d56cdc0c56edc45791e4ad8
+          printf '\n[dev-dependencies]\ndunce = "1"\n' >> src-tauri/Cargo.toml
+          check parent-with-test-dependency
