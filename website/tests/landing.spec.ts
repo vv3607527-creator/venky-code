@@ -246,7 +246,8 @@ test('the site makes only same-origin requests and hosts no checkout, account or
     await page.evaluate(async () => {
       for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
         window.scrollTo({ top: y, behavior: 'instant' });
-        await new Promise(resolve => setTimeout(resolve, 40));
+        // Observe every viewport at a paint boundary before advancing.
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       }
     });
     await page.waitForLoadState('networkidle');
@@ -405,6 +406,11 @@ test('server-rendered hero and feature copy remain visible without JavaScript', 
   await expect(page.locator('.hero-description')).toBeVisible();
   await expect(page.locator('.hero-landscape img')).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/motion-ready/);
+  const newHeading = page.locator('#new-title');
+  await newHeading.scrollIntoViewIfNeeded();
+  await expect(newHeading).toHaveCSS('opacity', '1');
+  await expect(page.locator('[data-nf="bots"] .nf-chip')).toBeVisible();
+  await expect(page.locator('[data-nf="deploy"] .nf-live')).toContainText('meadow.vercel.app');
   for (const heading of ['#experience-title', '#overlay-title', '#space-title', '#light-title', '#download-title']) {
     await page.locator(heading).scrollIntoViewIfNeeded();
     await expect(page.locator(heading)).toBeVisible();
@@ -423,7 +429,7 @@ test('server-rendered hero and feature copy remain visible without JavaScript', 
   await context.close();
 });
 
-test('what’s new scenes play on screen, rest under reduced motion, and read without JavaScript', async ({ page, browser, baseURL }, info) => {
+test('what’s new scenes play on screen and rest under reduced motion', async ({ page }, info) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: /Bots, agent teams, VMs & deploys/ })).toHaveAttribute('href', '#whats-new');
   const section = page.locator('#whats-new');
@@ -450,13 +456,4 @@ test('what’s new scenes play on screen, rest under reduced motion, and read wi
   }
   await expectNoOverflow(page);
   await capture(page, info, 'whats-new');
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.use.viewport, isMobile: info.project.use.isMobile });
-  const still = await context.newPage();
-  await still.goto(baseURL!);
-  const heading = still.locator('#new-title');
-  await heading.scrollIntoViewIfNeeded();
-  await expect(heading).toHaveCSS('opacity', '1');
-  await expect(still.locator('[data-nf="bots"] .nf-chip')).toBeVisible();
-  await expect(still.locator('[data-nf="deploy"] .nf-live')).toContainText('meadow.vercel.app');
-  await context.close();
 });
