@@ -40,15 +40,18 @@ async function open(page: Page): Promise<void> {
 }
 /** The phone tab in the right sidebar opens the simulator. */
 async function showSimulator(page: Page): Promise<void> {
-  await expect(page.locator('.task-item.selected')).toBeVisible(); // the panel opens once the task loads
+  await expect(page.locator('.task-item.selected')).toBeVisible();
+  // The selected row can precede the task load that restores its inspector tabs.
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   if (!(await page.locator('#inspector').isVisible())) await page.locator('#inspector-toggle').click();
   await openInspectorTab(page, 'tab-simulator');
   await page.locator('.inspector-tabs [data-action="tab-simulator"]').click();
   // Discovery waits for the device model. The individual interaction deadlines below still apply.
-  await expect.poll(() => page.locator('#simulator-panel').evaluate(panel =>
-    panel.querySelector('.sim-device-name')?.textContent !== 'Simulator' ||
-    Boolean(panel.querySelector('.sim-status')?.textContent?.trim())
-  ), { timeout: 20000 }).toBe(true);
+  await expect.poll(() => page.locator('#simulator-panel').evaluate(panel => {
+    const name = panel.querySelector('.sim-device-name')?.textContent?.trim();
+    const status = panel.querySelector('.sim-status')?.textContent?.trim();
+    return Boolean((name && name !== 'Simulator') || status);
+  }), { timeout: 20000 }).toBe(true);
 }
 /** The display after facing forward: the screen is centered in the stage. */
 async function stage(page: Page) {

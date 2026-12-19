@@ -258,7 +258,14 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
   await expect.poll(() => page.locator('#transcript').evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(2);
 }
 const olderRequests = (page: Page) => page.evaluate(() => (window as any).__historyFixture.calls.filter((call: any) => call.beforeId));
-const historyOffset = (element: Locator) => element.evaluate(node => node.getBoundingClientRect().top - node.closest('#transcript')!.getBoundingClientRect().top);
+// Board completion can replace a message between resolving an element handle and measuring it.
+// Resolve and measure in one browser evaluation. A missing or ambiguous anchor cannot pass the offset check.
+const historyOffset = (element: Locator) => element.evaluateAll(nodes => {
+  if (nodes.length !== 1) return Number.NaN;
+  const transcript = nodes[0].closest('#transcript');
+  if (!transcript) return Number.NaN;
+  return nodes[0].getBoundingClientRect().top - transcript.getBoundingClientRect().top;
+});
 const scrollHistoryTop = (page: Page) => page.locator('#transcript').evaluate(element => {
   element.scrollTop = 0;
   element.dispatchEvent(new Event('scroll'));
