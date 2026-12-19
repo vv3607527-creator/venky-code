@@ -183,7 +183,9 @@ jobs:
               export PW_WORKERS=1
             fi
           fi
-          npx playwright test -c "$config" --shard="$shard" --reporter=dot,json
+          # Full jobs keep the failure screenshot, text and JSON summary. Recording the
+          # whole browser competes with latency checks and traces cannot leave this host.
+          npx playwright test -c "$config" --shard="$shard" --trace=off --reporter=dot,json
       - if: always()
         name: Summarize checks without uploading traces or user data
         run: |
