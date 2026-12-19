@@ -233,7 +233,12 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
         if (args.beforeId && window.__historyFixture.hold) await new Promise(resolve => { window.__historyFixture.release = resolve; });
       }
     `);
-    await route.fulfill({ response, body: previewBody(body) });
+    const controlled = body.replace(/const tick = \(\) => \{/, `$&
+      if (cursor > 0 && window.__historyFixture.pauseStream) {
+        window.__historyFixture.continueStream = () => { window.__historyFixture.pauseStream = false; tick(); };
+        return;
+      }`);
+    await route.fulfill({ response, body: previewBody(controlled) });
   });
   await page.reload();
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
@@ -3504,14 +3509,18 @@ test('streaming keeps the transcript at the bottom after sending and leaves a re
   expect(Math.max(...await page.evaluate(() => (window as any).__bottomGaps.slice(1) as number[]))).toBeLessThanOrEqual(2);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(2);
 
+  // Do not let a slow browser finish the entire reply between the wheel event and the anchor measurement.
+  await page.evaluate(() => { (window as any).__historyFixture.pauseStream = true; });
   await prompt(page).fill('Second message');
   await prompt(page).press('Enter');
   await expect(page.locator('#stream-region .live-text')).not.toBeEmpty();
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__historyFixture.continueStream)).toBe('function');
   await transcript.hover();
   await page.mouse.wheel(0, -300);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeGreaterThan(100);
   const anchor = page.locator('#transcript [data-message-id="566"]');
   const anchorY = await historyOffset(anchor);
+  await page.evaluate(() => (window as any).__historyFixture.continueStream());
   await expect(reply).toHaveCount(2);
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
   expect(Math.abs(await historyOffset(anchor) - anchorY)).toBeLessThan(2);
