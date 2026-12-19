@@ -81,7 +81,15 @@ browser preview with the sample data in `scripts/screenshots/showcase.js` and
 writes framed WebP images to `docs/screenshots/`.
 
 CI (`.github/workflows/ci.yml`) runs the typecheck, unit tests, website build,
-and `cargo test --lib`/Clippy on Linux for every pull request.
+and `cargo test --lib`/Clippy on Linux on pull requests that affect code.
+Documentation-only and project skill updates are filtered out.
+
+For cloud-only verification, see the [QA lab guide](docs/qa-lab.md). It covers
+manual platform builds, browser and device checks, screenshot comparisons,
+audit findings, and the Actions dashboard. Check the [platform matrix](docs/qa-results.md)
+for the exact revisions and coverage, and [free usage limits](docs/qa-cost.md)
+before starting a job. The [Codex skill](.agents/skills/venky-cross-platform-qa/SKILL.md)
+provides a preflight and dispatch helper.
 
 ## Pull requests
 
