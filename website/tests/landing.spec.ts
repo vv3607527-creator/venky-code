@@ -1,7 +1,9 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const screenshots = '/private/tmp/venky-landing-checks';
+const screenshots = join(tmpdir(), 'venky-landing-checks');
 const repo = 'https://github.com/aicodeking/pandacode';
 const releases = `${repo}/releases/latest`;
 const issues = `${repo}/issues`;
