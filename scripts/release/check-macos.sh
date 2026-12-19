@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Gatekeeper is a distribution check. Never change quarantine or launch a rejected app.
+set -euo pipefail
+[[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == macOS ]]
+[[ $(uname -m) == "$EXPECTED_ARCH" ]]
+case "$EXPECTED_ARCH" in arm64) arch=arm64 ;; x86_64) arch=x64 ;; *) exit 1 ;; esac
+cd assets
+image="VENKY-macOS-$arch.dmg"
+shasum -a 256 -c "$image.sha256"
+mount=$(mktemp -d "$RUNNER_TEMP/gatekeeper.XXXXXX")
+hdiutil attach "$image" -readonly -nobrowse -noautoopen -mountpoint "$mount" -quiet
+trap 'hdiutil detach "$mount" -quiet' EXIT
+app="$mount/VENKY Code.app"
+codesign --verify --strict --deep "$app"
+details=$(codesign -dv --verbose=4 "$app" 2>&1)
+developer=no
+ticket=no
+accepted=no
+if grep -q '^Authority=Developer ID Application:' <<< "$details"; then developer=yes; fi
+if xcrun stapler validate "$app"; then ticket=yes; fi
+if spctl --assess --type execute -vv "$app"; then accepted=yes; fi
+echo "$EXPECTED_ARCH Developer ID=$developer stapled ticket=$ticket Gatekeeper=$accepted" | tee -a "$GITHUB_STEP_SUMMARY"
+if [[ $developer != yes || $ticket != yes || $accepted != yes ]]; then
+  echo "::warning::macOS $EXPECTED_ARCH is TEST-ONLY. Distribution checks did not pass."
+  echo "**TEST ONLY** — macOS distribution is blocked." >> "$GITHUB_STEP_SUMMARY"
+  [[ $PUBLISHING == false ]] || exit 1
+fi

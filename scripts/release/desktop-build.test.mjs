@@ -73,3 +73,10 @@ test('checksum sidecars use the sha256sum format', () => {
   assert.equal(checksumLine('a'.repeat(64), 'VENKY-Linux-x86_64.AppImage'), `${'a'.repeat(64)}  VENKY-Linux-x86_64.AppImage\n`);
   assert.throws(() => checksumLine('nothex', 'x'), /SHA-256/);
 });
+
+test('Tauri passes the inventory runner through as one argument', () => {
+  const runner = '/some path/build-with-inventory';
+  const plan = buildPlan('linux-x86_64', { VENKY_AUDITABLE_RUNNER: runner }, 'linux', 'x64');
+  assert.deepEqual(plan.args.slice(0, 3), ['build', '--runner', runner]);
+  assert.ok(!buildPlan('linux-x86_64', {}, 'linux', 'x64').args.includes('--runner'));
+});

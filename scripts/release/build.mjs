@@ -70,7 +70,7 @@ export function buildPlan(releaseTarget, inherited, platform = process.platform,
 }
 
 function plan(config, env, mode, bundle) {
-  return { env, signing: { mode }, updater: bundle.createUpdaterArtifacts, args: ['build', '--target', config.triple, '--bundles', config.bundles, '--config', JSON.stringify({ bundle })] };
+  return { env, signing: { mode }, updater: bundle.createUpdaterArtifacts, args: ['build', ...(env.VENKY_AUDITABLE_RUNNER ? ['--runner', env.VENKY_AUDITABLE_RUNNER] : []), '--target', config.triple, '--bundles', config.bundles, '--config', JSON.stringify({ bundle })] };
 }
 
 export function builtArtifact(names, releaseVersion, releaseTarget) {
