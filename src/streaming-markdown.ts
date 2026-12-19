@@ -89,6 +89,19 @@ export function streamMarkdown(target: HTMLElement, value: string, scroll?: HTML
   if (state.context !== context) {
     state.context = context; state.rendered = ''; state.formatted = false;
   }
+  // Once formatted, keep the open label current even if the next paint is delayed.
+  // Only extend the same plain label. The renderer owns any markup and the final href.
+  if (state.formatted && value.startsWith(state.rendered) && value.length > state.rendered.length) {
+    const prior = OPEN_LINK.exec(state.rendered);
+    if (prior && !prior[1]) {
+      const next = OPEN_LINK.exec(value);
+      const label = target.querySelector('.md-open-link');
+      if (label && next && next.index === prior.index && !next[1] && next[2].startsWith(prior[2])
+        && label.textContent === prior[2] && /^[\p{L}\p{N} .-]+$/u.test(next[2])) {
+        label.textContent = next[2];
+      }
+    }
+  }
   state.value = value; state.scroll = scroll;
   if (!value) {
     clearTimeout(state.timer); state.timer = 0; state.rendered = ''; state.formatted = false;
