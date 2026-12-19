@@ -44,6 +44,7 @@ try {
         }
         Write-Output "PID $($app.Id) main window $($app.MainWindowHandle) responding"
     }
+    if ($env:QA_CAPTURE -eq 'true') { & "$PSScriptRoot/../qa/window.ps1" -Application $app }
 } finally {
     if (!$app.HasExited) { Stop-Process -InputObject $app -Force; $app.WaitForExit(10000) | Out-Null }
     Invoke-Setup $remove '/S'
