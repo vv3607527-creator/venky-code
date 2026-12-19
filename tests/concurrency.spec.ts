@@ -409,7 +409,10 @@ test('concurrency rejects a duplicate composer send while Board Start is waiting
   // Stop appears optimistically, before the preview receives the start request.
   await expect.poll(() => page.evaluate(() => (window as any).__concurrent.calls.filter(
     (call: any) => call.command === 'send_message' || call.command === 'start_task',
-  ))).toEqual([expect.objectContaining({ command: 'send_message', sessionId: 'session-2', text: 'Prompt for task 2' })]);
+  ))).toEqual([
+    expect.objectContaining({ command: 'start_task', sessionId: 'session-2' }),
+    expect.objectContaining({ command: 'send_message', sessionId: 'session-2', text: 'Prompt for task 2' }),
+  ]);
 });
 
 test('concurrency keeps a completed response visible when an older task-selection snapshot arrives during the final history handoff', async ({ page }) => {
