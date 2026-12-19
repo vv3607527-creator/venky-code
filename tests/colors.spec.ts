@@ -6,12 +6,18 @@ const token = (page: Page, name: string) => page.evaluate(name => getComputedSty
 async function pin(page: Page, scene: string) {
   const pref = JSON.stringify({ enabled: true, visibility: 20, blur: 0, set: 'automatic', pinned: scene });
   if (page.url() === 'about:blank') {
-    // Seed the first visit only. Subsequent reloads must honor the saved scene.
-    await page.addInitScript(value => {
-      if (!localStorage.getItem('venky.wallpaperPreferences')) localStorage.setItem('venky.wallpaperPreferences', value);
+    // Apply the requested scene at startup, after the old window saves its settings.
+    // Only one init script owns this preference across all subsequent reloads.
+    await page.addInitScript(initial => {
+      const next = sessionStorage.getItem('next-wallpaper');
+      if (next || !sessionStorage.getItem('pinned')) {
+        localStorage.setItem('venky.wallpaperPreferences', next ?? initial);
+        sessionStorage.setItem('pinned', 'true');
+        sessionStorage.removeItem('next-wallpaper');
+      }
     }, pref);
   } else {
-    await page.evaluate(value => localStorage.setItem('venky.wallpaperPreferences', value), pref);
+    await page.evaluate(value => sessionStorage.setItem('next-wallpaper', value), pref);
   }
 }
 async function openColors(page: Page): Promise<void> {
