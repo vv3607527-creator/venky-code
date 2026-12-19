@@ -11,8 +11,10 @@ Use `bash .agents/skills/venky-cross-platform-qa/scripts/run.sh LANE --check` fo
 
 - For UI regressions run visual plus chromium or webkit. Review pixel counts, layout assertions and ready times. Compare the same device and engine. Keep failures visible and never regenerate expected images from the candidate.
 - For native behavior distinguish fresh builds from pinned candidate checks. Check architecture, packaging, installer lifecycle and crash diagnostics. Respect Gatekeeper and signing. Never publish, tag or merge for verification.
-- For mobile use mobile then android or android-tablet. For Safari use simulator and visual. Require a real PWA entry before claiming home-screen coverage. Keep native iOS distribution unchanged.
+- For mobile use mobile then android or android-tablet. For Safari use simulator and visual. Require a real PWA entry before claiming home-screen coverage. Preserve web distribution and never add a native iOS build without authorization.
 - For maintenance use audit, patch-preview and the existing release SBOM evidence. Get approval for major upgrades. Use fixtures only. Never use real credentials, private screenshots or live billable agents.
+
+Use QA_PREVIOUS with recheck to rerun failed locations from an earlier full regression. Use QA_CASES with diagnose to reproduce a short list of Chrome tests. Run evidence after captures to inspect only synthetic images on a disposable runner. A successful OCR job verifies basic image quality only.
 
 Inspect failed steps and the first actionable error. Reproduce on the same runner class. Make the smallest supported change, run the failed check and adjacent tests, then rebuild affected targets. Stop on a reproducible external blocker, unresolved authorization or a paid requirement. Record unresolved failures. Run dashboard last.
 
