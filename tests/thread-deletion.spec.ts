@@ -61,6 +61,7 @@ async function openMain(page: Page, seed = ''): Promise<void> {
 test.describe('task deletion', () => {
   test('names the task in its confirmation and cancel leaves saved history untouched', async ({ page, browserName }) => {
     await openMain(page);
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     const before = await stored(page);
     await openDelete(page);
     await expect(confirmation(page)).toContainText(title);
@@ -91,6 +92,7 @@ test.describe('task deletion', () => {
 
   test('permanently removes only the confirmed task and preserves its project and sibling tasks', async ({ page }) => {
     await openMain(page);
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     const before = await stored(page);
     await openDelete(page);
     await confirmation(page).getByRole('button', { name: 'Delete task', exact: true }).click();
