@@ -69,13 +69,14 @@ function geometryOf(shape: DeviceShape) {
 export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   // Software WebGL can spend seconds per frame on multisample shadow passes.
-  // Keep geometry, hit testing, materials and the display at their usual resolution.
+  // Keep geometry, materials, display textures and hit testing independent of the render buffer.
   const gl = renderer.getContext();
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const software = /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
     gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
   );
-  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 1 : 2));
+  const restingRatio = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(restingRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Khronos PBR Neutral keeps product colors true (Cosmic Orange stays orange).
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -246,6 +247,12 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
       moving = true;
     }
     if (touchFade && touchMaterial.opacity > 0) { touchMaterial.opacity = Math.max(0, touchMaterial.opacity - 0.06); moving = true; }
+    // Rasterizing a moving device at full resolution can starve DOM input on CPU WebGL.
+    // The final idle tick redraws the same view at full resolution, even when otherwise clean.
+    if (software) {
+      const ratio = moving || loading ? Math.min(restingRatio, 0.5) : restingRatio;
+      if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); dirty = true; }
+    }
     if (moving || dirty) { renderer.render(scene, camera); dirty = false; }
     // OrbitControls.update can emit 'change' and already queue the next frame via wake.
     if (!frame && (moving || loading)) frame = requestAnimationFrame(tick);
