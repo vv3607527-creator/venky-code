@@ -1,0 +1,150 @@
+name: Verify packaged VENKY Code
+on:
+  push:
+    branches: [test/verify-venky-packages]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration presence only
+        env:
+          STAGING_RELAY: ${{ (vars.STAGING_VENKYCODE_RELAY_URL || vars.VENKYCODE_STAGING_RELAY_URL || vars.VENKYCODE_RELAY_URL_STAGING || vars.STAGING_RELAY_URL || vars.EXPO_PUBLIC_STAGING_VENKYCODE_RELAY_URL || secrets.STAGING_VENKYCODE_RELAY_URL || secrets.VENKYCODE_STAGING_RELAY_URL || secrets.VENKYCODE_RELAY_URL_STAGING || secrets.STAGING_RELAY_URL || secrets.EXPO_PUBLIC_STAGING_VENKYCODE_RELAY_URL) != '' }}
+          STAGING_CLIENT: ${{ (vars.STAGING_VENKYCODE_GITHUB_CLIENT_ID || vars.VENKYCODE_STAGING_GITHUB_CLIENT_ID || vars.STAGING_GITHUB_CLIENT_ID || secrets.STAGING_VENKYCODE_GITHUB_CLIENT_ID || secrets.VENKYCODE_STAGING_GITHUB_CLIENT_ID || secrets.STAGING_GITHUB_CLIENT_ID) != '' }}
+          RELAY: ${{ (vars.VENKYCODE_RELAY_URL || vars.EXPO_PUBLIC_VENKYCODE_RELAY_URL || secrets.VENKYCODE_RELAY_URL || secrets.EXPO_PUBLIC_VENKYCODE_RELAY_URL) != '' }}
+          CLIENT: ${{ (vars.VENKYCODE_GITHUB_CLIENT_ID || vars.EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID || secrets.VENKYCODE_GITHUB_CLIENT_ID || secrets.EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID) != '' }}
+        run: echo "Staging relay present=$STAGING_RELAY client present=$STAGING_CLIENT. General relay present=$RELAY client present=$CLIENT."
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x64
+            target: x86_64
+            sha: 2ae93dbf29485a041765b7c1587bbc7d5d0eb4154a9adbbeb710121680d2c00c
+            tool: amd64
+            digest: e2e5831cbabaec9a36fe65c34755c1113982c842a685edce3ce0b54a0ded8003
+          - os: macos-15
+            arch: arm64
+            target: aarch64
+            sha: bafc2185d4258973311b22e4ffa025ab26da18f7819af27892bbed7bf5ec4224
+            tool: arm64
+            digest: 1217c258bd5eb91ef3189cf22a82e02f9cac07e4ce934350f428e93aff674625
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 50348606328
+          github-token: ${{ github.token }}
+          name: venky-0.3.52-darwin-${{ matrix.target }}
+      - name: Verify DMG and install in Applications
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          dmg="VENKY-macOS-${{ matrix.arch }}.dmg"
+          echo "${{ matrix.sha }}  $dmg" | shasum -a 256 -c -
+          app="/Applications/VENKY Code.app"
+          test ! -e "$app"
+          hdiutil verify "$dmg" -quiet
+          mkdir "$RUNNER_TEMP/mnt"
+          hdiutil attach "$dmg" -readonly -nobrowse -noautoopen -mountpoint "$RUNNER_TEMP/mnt" -quiet
+          ditto "$RUNNER_TEMP/mnt/VENKY Code.app" "$app"
+          hdiutil detach "$RUNNER_TEMP/mnt"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier|Authority)='
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist"
+          file "$app/Contents/MacOS/venky"
+          if xattr -p com.apple.quarantine "$app" >/dev/null 2>&1; then echo "Quarantined"; else echo "No quarantine attribute"; fi
+          spctl --status || true
+          spctl --assess --type execute -vv "$app" && echo "Assessment accepted" || echo "Assessment rejected or unavailable"
+      - name: Open installed app and check on-screen windows
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/check.swift" <<'SWIFT'
+          import AppKit
+          import CoreGraphics
+          let path = "/Applications/VENKY Code.app/Contents/MacOS/venky"
+          guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.executableURL?.path == path }) else {
+              print("No matching running app")
+              exit(1)
+          }
+          let pid = app.processIdentifier
+          print("PID \(pid), executable \(path), launched \(app.isFinishedLaunching), active \(app.isActive)")
+          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
+          for win in windows where win[kCGWindowOwnerPID as String] as? Int32 == pid && win[kCGWindowLayer as String] as? Int == 0 {
+              guard let bounds = win[kCGWindowBounds as String] as? [String:Any], let w = bounds["Width"] as? Double, let h = bounds["Height"] as? Double, w > 300, h > 200, let wid = win[kCGWindowNumber as String] as? Int else { continue }
+              print("On-screen window \(wid), \(w) by \(h)")
+              try! "\(wid)".write(toFile: "window-id", atomically: true, encoding: .utf8)
+              exit(0)
+          }
+          print("No visible app window")
+          exit(2)
+          SWIFT
+          swiftc "$RUNNER_TEMP/check.swift" -o "$RUNNER_TEMP/check"
+          open "/Applications/VENKY Code.app"
+          sleep 10
+          "$RUNNER_TEMP/check" || true
+          sleep 25
+          "$RUNNER_TEMP/check"
+          screencapture -x -l "$(cat window-id)" app.png || echo "App window capture unavailable"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: hashFiles('app.png') != ''
+        with:
+          name: mac-window-${{ matrix.arch }}
+          path: app.png
+          retention-days: 3
+      - name: Inventory installed app
+        if: always()
+        run: |
+          set -eu
+          test -d "/Applications/VENKY Code.app"
+          curl -fsSL https://github.com/anchore/syft/releases/download/v1.55.0/syft_1.55.0_darwin_${{ matrix.tool }}.tar.gz -o syft.tar.gz
+          echo "${{ matrix.digest }}  syft.tar.gz" | shasum -a 256 -c -
+          tar -xzf syft.tar.gz syft
+          ./syft scan "dir:/Applications/VENKY Code.app" -o cyclonedx-json=installed.json -q
+          python3 -c 'import json,collections; c=json.load(open("installed.json")).get("components",[]); print("Unpacked components",len(c),collections.Counter(x.get("type") for x in c))'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && hashFiles('installed.json') != ''
+        with:
+          name: mac-inventory-${{ matrix.arch }}
+          path: installed.json
+          retention-days: 7
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64
+            sha: 31f4b23b546e9c5276126fe3e08f590ba948833555e64319f3468980a5f19429
+          - target: aarch64
+            sha: ab69db8492c28a36ebc6297c1a2ebbbd2e6c22fa3f58961edbdc15b6cbb4febf
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 50348606328
+          github-token: ${{ github.token }}
+          name: venky-0.3.52-linux-${{ matrix.target }}
+      - name: Inventory extracted AppImage
+        run: |
+          set -eu
+          file="VENKY-Linux-${{ matrix.target }}.AppImage"
+          echo "${{ matrix.sha }}  $file" | sha256sum -c -
+          command -v unsquashfs || (sudo apt-get update && sudo apt-get install -y squashfs-tools)
+          offset=$(python3 -c 'import sys,re; d=open(sys.argv[1],"rb").read(); print(next(m.start() for m in re.finditer(b"hsqs",d) if d[m.start()+28:m.start()+32]==bytes([4,0,0,0])))' "$file")
+          unsquashfs -no-progress -offset "$offset" -d extracted "$file"
+          curl -fsSL https://github.com/anchore/syft/releases/download/v1.55.0/syft_1.55.0_linux_amd64.tar.gz -o syft.tar.gz
+          echo "bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d  syft.tar.gz" | sha256sum -c -
+          tar -xzf syft.tar.gz syft
+          ./syft scan dir:extracted -o cyclonedx-json=installed.json -q
+          python3 -c 'import json,collections; c=json.load(open("installed.json")).get("components",[]); print("Unpacked components",len(c),collections.Counter(x.get("type") for x in c))'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-inventory-${{ matrix.target }}
+          path: installed.json
+          retention-days: 7
