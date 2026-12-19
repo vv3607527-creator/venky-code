@@ -1,23 +1,24 @@
 ---
-/* The VENKY Code License (MIT plus an attribution requirement for forks), with a plain-language summary. Keep the
- * full text identical to LICENSE in the repository root. */
+// Render the repository notice verbatim, including its original attribution.
+import licenseText from '../../../LICENSE?raw';
 import Page from '../layouts/Page.astro';
 import { project } from '../lib/distribution';
+const paragraphs = licenseText.trim().split(/\r?\n\s*\r?\n/);
 const sections = [
   ['summary', 'In plain words'],
-  ['text', 'The VENKY Code License'],
+  ['text', 'The PandaCode License'],
   ['agents', 'Your agents, your permissions'],
   ['contribute', 'Contributing'],
 ] as const;
 ---
 <Page title="License" current="license" eyebrow="FREE TO USE. OPEN TO ALL."
-  heading="The VENKY Code License."
-  description="VENKY Code is free, open-source software under the VENKY Code License, an MIT license that asks forks to credit VENKY Code. Use, copy, modify and share it; it comes with no warranty."
-  lede="VENKY Code is free and open source under the MIT License with one addition: if you release or sell a fork, say where it came from.">
+  heading="License for VENKY Code."
+  description="Read the PandaCode License that accompanies VENKY Code, including the original copyright and fork attribution."
+  lede="VENKY Code is free and open source. Its license includes an attribution requirement for forks.">
   <Fragment slot="hero">
     <div class="legal-summary page-rise">
       <div><b>Use it for anything.</b><span>Personal, commercial, at work or for fun. No fee, no account.</span></div>
-      <div><b>Fork it, with credit.</b><span>Public or commercial forks say “This is a fork of VENKY Code” and link back.</span></div>
+      <div><b>Fork it, with credit.</b><span>This is a fork of PandaCode. <a href="https://github.com/aicodeking/pandacode" target="_blank" rel="noopener noreferrer">See the upstream project</a>.</span></div>
       <div><b>Provided as is.</b><span>No warranty. You’re responsible for how you use it.</span></div>
     </div>
   </Fragment>
@@ -30,7 +31,7 @@ const sections = [
         <ul>
           <li>You may <strong>use, copy, modify, merge, publish, distribute, sublicense and sell</strong> copies of VENKY Code.</li>
           <li>Include the copyright notice and the license text in all copies or substantial portions of the software.</li>
-          <li>If you <strong>release a fork publicly or use one commercially</strong>, state “This is a fork of VENKY Code” with a link to <a href={project.repo} target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>, in its README or main docs and somewhere its users can see, like an About screen, website or store listing.</li>
+          <li>If you <strong>release a fork publicly or use one commercially</strong>, state “This is a fork of PandaCode” with a link to <a href="https://github.com/aicodeking/pandacode" target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>, in its README or main docs and somewhere its users can see, like an About screen, website or store listing.</li>
           <li>Simply using VENKY Code, at home or at work, needs no credit.</li>
           <li>VENKY Code is provided <strong>“as is”, without warranty of any kind</strong>. The authors aren’t liable for any claim, damages or other liability arising from it.</li>
         </ul>
@@ -38,14 +39,9 @@ const sections = [
       </section>
 
       <section id="text" aria-labelledby="text-title">
-        <h2 id="text-title">The VENKY Code License</h2>
+        <h2 id="text-title">The PandaCode License</h2>
         <div class="license-text">
-          <p>VENKY Code License (MIT License with an attribution requirement)</p>
-          <p>Copyright (c) 2026 VENKY Code contributors</p>
-          <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
-          <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
-          <p>If a modified version of the Software, or any work based on it (a “fork”), is used commercially or released publicly in any form (including as source code, a binary, an app, a hosted service or a website), the fork must state “This is a fork of VENKY Code” together with a link to https://github.com/aicodeking/pandacode. The statement must appear in the fork’s README or main documentation, and in a place its users can readily see, such as its About screen, website or store listing.</p>
-          <p class="caps">THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+          {paragraphs.map(text => <p class:list={{ caps: text === text.toUpperCase() }}>{text}</p>)}
         </div>
       </section>
 
@@ -57,7 +53,7 @@ const sections = [
 
       <section id="contribute" aria-labelledby="contribute-title">
         <h2 id="contribute-title">Contributing</h2>
-        <p>The source lives at <a href={project.repo} target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>. Bugs, ideas and pull requests are welcome in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a>. Unless you say otherwise, contributions you submit are licensed under the same VENKY Code License.</p>
+        <p>The source lives at <a href={project.repo} target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>. Bugs, ideas and pull requests are welcome in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a>. Unless you say otherwise, contributions you submit are licensed under the license shown above.</p>
         <p>See also the <a href="/privacy/">Privacy Policy</a>.</p>
       </section>
     </article>
