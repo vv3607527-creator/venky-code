@@ -4,7 +4,7 @@ export GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
 repo=vv3607527-creator/venky-code
 ref=${QA_REF:-${GITHUB_REF_NAME:-codex/venky-cross-platform-qa}}
 case "${1:-}" in
-  android-both|avd|regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|candidate) ;;
+  evidence|recheck|diagnose|retry-chrome|retry-webkit|android-both|avd|regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|candidate) ;;
   *) echo "Specify a documented lane" >&2; exit 2;;
 esac
 [[ $ref =~ ^[A-Za-z0-9._/-]+$ && $ref != *..* ]] || exit 2
@@ -16,6 +16,15 @@ gh api "repos/$repo/actions/artifacts?per_page=100" --jq '"Active bytes in last 
 case "${2:---check}" in
   --check) exit 0;;
   --dispatch)
-    gh api "repos/$repo/actions/workflows/ci.yml/dispatches" -f "ref=$ref" -f "inputs[lab]=$1" -F return_run_details=true;;
+    params=()
+    case "$1" in
+      recheck|retry-chrome|retry-webkit)
+        [[ ${QA_PREVIOUS:-} =~ ^[0-9]+$ ]] || { echo 'Set QA_PREVIOUS to the full regression run ID' >&2; exit 2; }
+        params+=(-f "inputs[previous]=$QA_PREVIOUS");;
+      diagnose)
+        [[ -n ${QA_CASES:-} ]] || { echo 'Set QA_CASES to test locations' >&2; exit 2; }
+        params+=(-f "inputs[locations]=$QA_CASES");;
+    esac
+    gh api "repos/$repo/actions/workflows/ci.yml/dispatches" -f "ref=$ref" -f "inputs[lab]=$1" "${params[@]}" -F return_run_details=true;;
   *) exit 2;;
 esac
