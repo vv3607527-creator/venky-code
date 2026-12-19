@@ -151,7 +151,7 @@ jobs:
     timeout-minutes: 26
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
         engine: ${{ fromJSON((inputs.lab == 'chromium' && '["chromium"]') || (inputs.lab == 'webkit' && '["webkit"]') || '["chromium","webkit"]') }}
         shard: [1, 2, 3, 4]
@@ -346,10 +346,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chrome, webkit]
+        profile: [chrome, webkit-desktop, webkit-mobile, webkit-mobile-reduced-motion]
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
-      ENGINE: ${{ matrix.engine }}
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -360,12 +360,17 @@ jobs:
           npm ci --no-audit
           npm ci --prefix website --no-audit
           npm run site:build
-      - if: matrix.engine == 'webkit'
+      - if: startsWith(matrix.profile, 'webkit-')
         run: npx playwright install --with-deps webkit
       - name: Verify desktop, mobile and reduced motion against the loopback preview
         run: |
-          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
-          npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
+          if [[ "$PROFILE" == chrome ]]; then
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+            npx playwright test -c website/playwright.config.ts --project="chrome-*" --reporter=dot
+          else
+            # Isolate each software-rendered WebKit viewport on its own host.
+            npx playwright test -c website/playwright.config.ts --project="$PROFILE" --workers=1 --trace=off --reporter=dot
+          fi
 
   sanitizer:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
