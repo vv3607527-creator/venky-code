@@ -551,8 +551,10 @@ test.describe('architect teams', () => {
       await expect(builder).toContainText(/completed/i); await expect(reviewer).toContainText(/needs attention/i);
       expect(await page.evaluate(() => { const nodes = (window as any).__progressNodes; return nodes.host === document.querySelector('.team-progress') && nodes.build === document.querySelector('.team-progress-worker[data-worker-id="build"]') && nodes.review === document.querySelector('.team-progress-worker[data-worker-id="review"]'); })).toBe(true);
       // A text line does not shrink while pressed (that read as a flicker).
-      const reviewerBox = (await reviewer.boundingBox())!;
-      await page.mouse.move(reviewerBox.x + 20, reviewerBox.y + reviewerBox.height / 2); await page.mouse.down();
+      // Wait for layout and hit testing after the latest status change before pressing.
+      await reviewer.hover();
+      await page.mouse.down();
+      expect(await reviewer.evaluate(el => el.matches(':active'))).toBe(true);
       expect(await reviewer.evaluate(el => getComputedStyle(el).scale)).toMatch(/^(1|none)$/);
       await page.mouse.up();
       await expect(panel(page)).toBeVisible();

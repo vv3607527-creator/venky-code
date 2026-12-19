@@ -153,8 +153,9 @@ test.describe('project board', () => {
     await details(page).getByRole('button', { name: 'Start task', exact: true }).click();
     await expect(column(page, 'In progress').getByRole('button', { name: `Open task: ${title}`, exact: true })).toBeVisible();
     await expect(details(page).getByRole('button', { name: 'Stop task', exact: true })).toBeVisible();
+    // The optimistic Stop button can render before the preview persists the first prompt.
+    await expect.poll(async () => (await savedTask(page, title))?.lastPromptAt ?? 0).toBeGreaterThan(Date.now() - 10_000);
     const started = await savedTask(page, title);
-    expect(started.lastPromptAt).toBeGreaterThan(Date.now() - 10_000);
     await expect(page.locator(`.task-item[data-activity="active"][data-id="${started.id}"]`)).toHaveCount(1);
     await expect(column(page, 'Review').getByRole('button', { name: `Open task: ${title}`, exact: true })).toBeVisible();
     const task = await savedTask(page, title);

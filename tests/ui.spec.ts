@@ -177,6 +177,7 @@ test.beforeEach(async ({ page }, info) => {
   // Custom fixtures install their own preview routes before the first navigation.
   // Avoid swapping a running WebKit page while imports are still in flight.
   if (info.tags.includes('@history-fixture') || info.tags.includes('@preview-fixture')) return;
+  if (info.tags.includes('@preview-clock')) await page.clock.install();
   // Preference migrations use the real preview, without intercepting the module on reload.
   if (!info.tags.includes('@plain-preview')) {
     await page.route('**/src/preview.ts*', async route => {
@@ -1675,10 +1676,7 @@ test('expands saved tool commands and file contents after reloading the conversa
   await expect(page.getByText('Browser preview · sample data', { exact: true })).toBeVisible();
 });
 
-test('coalesces live tool updates while preserving expansion and saves their details', async ({ page }) => {
-  await page.clock.install();
-  await page.reload();
-  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+test('coalesces live tool updates while preserving expansion and saves their details', { tag: '@preview-clock' }, async ({ page }) => {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
