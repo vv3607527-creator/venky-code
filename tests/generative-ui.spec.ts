@@ -104,8 +104,7 @@ test('invalid specs fall back to their source, unknown types to their data, open
 });
 
 test('stats, tree, diff, code and checklist render as labelled, copyable views', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } } }));
-  await page.reload();
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } } }); });
   await expect(page.locator('#prompt')).toBeVisible();
   await render(page, fence({ type: 'grid', columns: 2, children: [
     { type: 'stats', items: [{ label: 'Tests', value: 412, delta: '+12', spark: [1, 3, 2, 5] }, { label: 'Bundle', value: '78 KB', delta: '-2 KB' }] },
@@ -126,8 +125,7 @@ test('stats, tree, diff, code and checklist render as labelled, copyable views',
 });
 
 test('details collapse, follow-up directives become chips, code blocks copy and mermaid shows its source', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } } }));
-  await page.reload();
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } } }); });
   await expect(page.locator('#prompt')).toBeVisible();
   await render(page, '<details><summary>Why</summary>\n\nBecause **reasons**.\n\n</details>\n\nNext steps :codex-followup[Run tests]{prompt="Run the full test suite."}\n\n```ts\nconst a = 1;\n```\n\n```mermaid\ngraph TD; A-->B\n```\n\n> [!TIP]\n> Alerts still work.');
   const probe = page.locator('#ui-probe');
