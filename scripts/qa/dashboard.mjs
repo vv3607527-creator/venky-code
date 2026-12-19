@@ -35,7 +35,8 @@ const metric = log => {
   const win = log.match(/Process CPU seconds ([\d.]+) RSS KiB (\d+)/);
   const ready = [...log.matchAll(/preview ready ms (\d+)/g)].slice(-2).map(m=>m[1]);
   const android = log.match(/TOTAL PSS:\s+(\d+)/);
-  return processStats ? processStats[2]+'% CPU, '+processStats[3]+' KiB RSS' : win ? win[1]+' CPU s, '+win[2]+' KiB RSS' : ready.length ? 'Ready '+ready.join('/')+' ms' : android ? android[1]+' KiB PSS' : '—';
+  const capture = log.match(/Android API (\d+) (phone|tablet) requested (\d+x\d+) and captured (\d+x\d+)/);
+  return processStats ? processStats[2]+'% CPU, '+processStats[3]+' KiB RSS' : win ? win[1]+' CPU s, '+win[2]+' KiB RSS' : ready.length ? 'Ready '+ready.join('/')+' ms' : android ? android[1]+' KiB PSS'+(capture ? ', API '+capture[1]+', '+capture[4]+(capture[3]!==capture[4] ? ' (expected '+capture[3]+')' : '') : '') : '—';
 };
 const totals = (log, type) => {
   let total=0;
@@ -101,7 +102,7 @@ for (const lane of lanes) {
 }
 write('\nCompleted jobs shown total '+Math.ceil(jobSeconds/60)+' elapsed job-minutes. Parallel jobs are counted separately. This excludes older runs, skipped jobs and billing multipliers.');
 write('\nPass is scoped to the named job. Rechecks cover prior failures only. Desktop browsers use fixtures. Macs require separate distribution clearance. Simulator is website only. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Counts cover test summaries printed by tools.');
-write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- Mobile Safari checks the product website only. Companion PWA installation is BLOCKED without an installable web entry. Physical devices and authenticated end-to-end actions remain unverified.\n- The audit must remain red while high findings are present. See the linked evidence report for the Zod upgrade hold.\n- Android phone and tablet results must be read per profile. The first combined run failed during second-device boot. Requested tablet height exceeded the captured height.');
+write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- Mobile Safari checks the product website only. Companion PWA installation is BLOCKED without an installable web entry. Physical devices and authenticated end-to-end actions remain unverified.\n- The audit must remain red while high findings are present. See the linked evidence report for the Zod upgrade hold.\n- Android phone and tablet run on separate hosts. The current checks compare each screenshot with the requested resolution. See each job for the measured size.');
 write('\n## Cloud evidence\n'+(links.join(' · ') || 'No active screenshots in this window.'));
 for (const a of active.filter(a=>a.workflow_run?.id===50429187099 && a.name.startsWith('venky-'))) write('- ['+clean(a.name)+']('+base+'/actions/runs/50429187099/artifacts/'+a.id+') expires '+a.expires_at.slice(0,10));
 if (history.length) write('\n## Performance samples\n- '+history.join('\n- '));
