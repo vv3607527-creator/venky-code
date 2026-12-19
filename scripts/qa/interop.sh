@@ -39,4 +39,3 @@ console.log(seal(key,a,b,'{"type":"req"}',new Uint8Array(24).fill(7)))
 EOF
 )
 cargo run --quiet --manifest-path "$dir/Cargo.toml" -- "$frame"
-echo "Verified synthetic fixture: $frame"
