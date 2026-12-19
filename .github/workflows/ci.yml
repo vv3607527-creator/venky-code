@@ -371,10 +371,11 @@ jobs:
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
           if [[ "$ENGINE" == webkit && "$RUNNER_OS" == Linux ]]; then
-            # This host has no GPU. Use WebKit's software path for the Linux check.
-            export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+            # Use the Linux desktop port on a virtual X display on this GPU-less host.
+            xvfb-run -a npx playwright test -c website/playwright.config.ts --project="webkit-*" --headed --trace=off --reporter=dot
+          else
+            npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
           fi
-          npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
 
   sanitizer:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
