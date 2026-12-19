@@ -1672,9 +1672,8 @@ test('expands saved tool commands and file contents after reloading the conversa
 
 test('coalesces live tool updates while preserving expansion and saves their details', async ({ page }) => {
   await page.clock.install();
-  await page.goto('/');
+  await page.reload();
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
-  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -2055,8 +2054,9 @@ test('keeps live approvals and errors actionable while tool activity is collapse
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.clock.install();
-  await page.reload();
+  await page.goto('/');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
