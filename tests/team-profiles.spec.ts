@@ -67,6 +67,8 @@ test.describe('team inheritance', () => {
     expect(saved.enabled).toBe(true);
     expect(saved.lastSetup.config.auto).toBe(true);
     expect(await calls(page, 'configure_session')).toHaveLength(0);
+    // Avoid aborting a pending lazy module import during navigation in WebKit.
+    await page.waitForLoadState('networkidle');
     await page.reload();
     const id = await newConversation(page);
     expect(id).not.toBe('session-2');
@@ -112,6 +114,8 @@ test.describe('team inheritance', () => {
     await trigger(page).click();
     await expect(trigger(page)).toHaveAttribute('aria-pressed', 'false');
     expect((await library(page)).enabled).toBe(false);
+    // Avoid aborting a pending lazy module import during navigation in WebKit.
+    await page.waitForLoadState('networkidle');
     await page.reload(); await newConversation(page);
     await expect(trigger(page)).toHaveAttribute('aria-pressed', 'false');
     expect(await read(page, 'architect_get', { sessionId: await currentId(page) })).toBeNull();
