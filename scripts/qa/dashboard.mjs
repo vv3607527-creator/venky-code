@@ -65,18 +65,19 @@ for (const lane of lanes) {
     const elapsed = done && job.started_at ? Math.round((Date.parse(job.completed_at)-Date.parse(job.started_at))/1000)+'s' : '—';
     const rawLog = done && !['patch-preview','audit'].includes(lane) ? await api('actions/jobs/'+job.id+'/logs',true).catch(()=>'') : '';
     const log = strip(rawLog);
-    const mac = job.labels.some(s=>s.toLowerCase().startsWith('macos')) && job.name.includes('verify');
-    const partial = job.steps.some(s=>s.name==='Check DMG and distribution policy') || (job.name.startsWith('recheck') && !job.steps.some(step=>step.name.startsWith('Run npm ci --no-audit') && step.conclusion==='success')) || mac || job.name==='simulator' || job.name.includes('windows-2022') || job.name.includes('fedora:') || job.name.includes('debian:') || lane==='avd' || (job.name.startsWith('android') && lane!=='avd' && !log.includes('Success'));
+    const mac = job.name.includes('verify (mac-');
+    const partial = (job.name.startsWith('recheck') && !/Running \d+ tests? using/.test(log)) || mac || job.name==='simulator' || job.name.includes('windows-2022') || job.name.includes('fedora:') || job.name.includes('debian:') || lane==='avd' || (job.name.startsWith('android') && lane!=='avd' && (!log.includes('Success') || log.includes('Emulator capture differs')));
     const state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
     const counts = lane==='visual' ? log.split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
     const good=totals(counts,'pass'), bad=totals(counts,'fail');
     const checks = good+bad ? good+' / '+bad : '—';
-    const install = job.steps.find(s=>/Install, check responsiveness|Boot emulator/.test(s.name));
+    const install = job.steps.find(s=>s.conclusion!=='skipped' && /Install, check responsiveness|Boot emulator/.test(s.name));
     const installed = lane==='avd' ? '—' : install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
     const perf = metric(log);
-    const build = job.steps.find(s => /Build development installer|Build offline-capable|^Run npm run build$/.test(s.name));
+    const build = job.steps.find(s => s.conclusion!=='skipped' && /Build development installer|Build offline-capable|^Run npm run build$/.test(s.name));
     const buildStatus = build?.conclusion==='success' ? 'PASS' : build?.conclusion==='failure' ? 'FAIL' : ['candidate','fedora','debian'].includes(lane) ? 'Reused' : '—';
     const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
+    console.log(lane, label, state, buildStatus, installed, checks, perf);
     write('|'+[lane+' · '+label+' · '+clean(job.labels.join(' ')),link,run.created_at.slice(0,10),buildStatus,state,checks,installed,elapsed,perf,latest].join('|')+'|');
     if (perf!=='—') history.push(lane+' '+label+' '+link+' '+perf);
   }
