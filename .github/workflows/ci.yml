@@ -372,7 +372,7 @@ jobs:
           fi
           if [[ "$ENGINE" == webkit && "$RUNNER_OS" == Linux ]]; then
             # Use the Linux desktop port on a virtual X display on this GPU-less host.
-            xvfb-run -a npx playwright test -c website/playwright.config.ts --project="webkit-*" --headed --workers=1 --trace=off --reporter=dot
+            xvfb-run -a -s "-screen 0 1920x1200x24" npx playwright test -c website/playwright.config.ts --project="webkit-*" --headed --trace=off --reporter=dot
           else
             npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
           fi
