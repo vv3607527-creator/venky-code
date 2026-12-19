@@ -11,9 +11,9 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, evidence, diagnose, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
       locations:
-        description: 'For diagnose only, space-separated tests/example.spec.ts:123 locations'
+        description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
         required: false
       previous:
@@ -384,7 +384,7 @@ jobs:
           npx playwright test -c "$config" --reporter=dot "${locations[@]}"
 
   diagnose:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'diagnose'
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && (inputs.lab == 'diagnose' || inputs.lab == 'diagnose-webkit')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -392,8 +392,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
-      - name: Validate source locations and run only requested Chrome specs
+      - name: Validate source locations and run only requested browser specs
         env:
+          LANE: ${{ inputs.lab }}
           CASES: ${{ inputs.locations }}
           PW_WORKERS: '2'
         run: |
@@ -403,8 +404,16 @@ jobs:
             [[ $item =~ ^tests/[a-z0-9-]+\.spec\.ts:[0-9]+$ ]] || exit 2
           done
           npm ci --no-audit
-          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
-          npx playwright test --reporter=dot "${cases[@]}"
+          config=playwright.config.ts
+          if [[ "$LANE" == diagnose-webkit ]]; then
+            npx playwright install --with-deps webkit
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          repeats=1
+          if (( ${#cases[@]} == 1 )); then repeats=3; export PW_WORKERS=1; fi
+          npx playwright test --reporter=dot -c "$config" --repeat-each="$repeats" "${cases[@]}"
       - if: failure()
         name: Summarize synthetic page landmarks without traces
         run: |
