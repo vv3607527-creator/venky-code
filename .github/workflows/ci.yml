@@ -368,7 +368,7 @@ jobs:
           npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
 
   sanitizer:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
