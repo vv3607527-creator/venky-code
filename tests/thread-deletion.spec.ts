@@ -77,6 +77,8 @@ test.describe('task deletion', () => {
     await page.setViewportSize({ width: 460, height: 740 });
     await page.addInitScript(() => localStorage.setItem('venky.uiScale', '1.4'));
     await page.reload();
+    await expect(taskRow(page, 'session-1')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     await openDelete(page);
     const bounds = (await confirmation(page).boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
