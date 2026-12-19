@@ -3505,14 +3505,24 @@ test('streaming keeps the transcript at the bottom after sending and leaves a re
   await prompt(page).fill('Line one\nLine two\nLine three\nLine four');
   await transcript.evaluate(element => {
     const gaps: number[] = (window as any).__bottomGaps = [];
-    // Sample after each paint: the transcript re-pins between layout and paint, never visibly later.
-    const sample = () => { gaps.push(element.scrollHeight - element.scrollTop - element.clientHeight); requestAnimationFrame(() => setTimeout(sample)); };
-    sample();
+    // Observe every layout immediately before paint, after the app's own resize observer.
+    // A timer can run after the next stream write but before that write has been laid out.
+    const probe = new ResizeObserver(() => {
+      gaps.push(element.scrollHeight - element.scrollTop - element.clientHeight);
+      probe.disconnect();
+      if (!(window as any).__stopBottomProbe) requestAnimationFrame(() => probe.observe(element));
+    });
+    probe.observe(element);
   });
   await prompt(page).press('Enter');
   await expect(reply).toHaveCount(1);
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
-  expect(Math.max(...await page.evaluate(() => (window as any).__bottomGaps.slice(1) as number[]))).toBeLessThanOrEqual(2);
+  const gaps = await page.evaluate(() => {
+    (window as any).__stopBottomProbe = true;
+    return (window as any).__bottomGaps.slice(1) as number[];
+  });
+  expect(gaps.length).toBeGreaterThan(1);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(2);
 
   // Do not let a slow browser finish the entire reply between the wheel event and the anchor measurement.
@@ -3524,6 +3534,16 @@ test('streaming keeps the transcript at the bottom after sending and leaves a re
   await transcript.hover();
   await page.mouse.wheel(0, -300);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeGreaterThan(100);
+  // WebKit can apply a wheel gesture across several frames. Measure only once the reader stops.
+  await transcript.evaluate(element => new Promise<void>(resolve => {
+    let previous = element.scrollTop, changed = performance.now();
+    const frame = () => {
+      if (previous !== element.scrollTop) { previous = element.scrollTop; changed = performance.now(); }
+      if (performance.now() - changed >= 150) resolve();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   const anchor = page.locator('#transcript [data-message-id="566"]');
   const anchorY = await historyOffset(anchor);
   await page.evaluate(() => (window as any).__historyFixture.continueStream());
