@@ -13,6 +13,6 @@ RUN useradd -m qa
 USER qa
 WORKDIR /home/qa
 EOF
-docker run --rm --network none --shm-size=1g -e EXPECTED_ARCH -e RUNNER_ENVIRONMENT -e RUNNER_OS \
+docker run --init --rm --network none --shm-size=1g -e EXPECTED_ARCH -e RUNNER_ENVIRONMENT -e RUNNER_OS \
   -v "$PWD/assets:/input:ro" -v "$PWD/scripts:/home/qa/scripts:ro" qa-distro \
-  bash -ec 'cp -r /input assets; chmod u+w assets; xvfb-run -a -s "-screen 0 1440x940x24" dbus-run-session -- bash scripts/qa/linux.sh'
+  timeout --kill-after=10 150 bash -exc 'cp -r /input assets; chmod u+w assets; xvfb-run -e /dev/stderr -a -s "-screen 0 1440x940x24" dbus-run-session -- bash scripts/qa/linux.sh'
