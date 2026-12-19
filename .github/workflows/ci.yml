@@ -1,16 +1,26 @@
 name: CI
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.agents/**']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.agents/**']
   workflow_dispatch:
+    inputs:
+      lab:
+        description: 'Select a QA lane. Android builds are disposable.'
+        type: choice
+        default: ci
+        options: [ci, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, debian, fedora, candidate, all]
+run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.lab || 'ci' }}
   cancel-in-progress: true
 jobs:
   web:
+    if: ${{ !inputs.lab || contains(fromJSON('["ci","web","all"]'), inputs.lab) }}
     name: Typecheck, unit tests, website
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -33,6 +43,7 @@ jobs:
       - run: npm run site:build
 
   rust:
+    if: ${{ !inputs.lab || inputs.lab == 'ci' || inputs.lab == 'all' }}
     name: Rust check and tests (Linux)
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -56,3 +67,72 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+  android:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["android","android-tablet","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      PROFILE: ${{ inputs.lab == 'android-tablet' && 'tablet' || 'phone' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build offline-capable test APK with the generated debug key
+        working-directory: mobile
+        run: |
+          npm ci --no-audit
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain
+      - name: Boot emulator, install, exercise and uninstall
+        timeout-minutes: 15
+        run: bash scripts/qa/android.sh
+  mobile:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["mobile","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [mobile, relay]
+    defaults:
+      run:
+        working-directory: ${{ matrix.area }}
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+        id: install
+      - run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
+        run: npm run lint
+  browser:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PW_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+      - run: npm run build
+      - if: inputs.lab != 'webkit'
+        run: |
+          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          npx playwright test --reporter=dot
+      - if: "!cancelled() && inputs.lab != 'chromium'"
+        run: |
+          npx playwright install --with-deps webkit
+          npx playwright test -c playwright.webkit.config.ts --reporter=dot
