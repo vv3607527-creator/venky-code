@@ -11,7 +11,11 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+      previous:
+        description: 'For recheck only, give a completed regression run ID on this branch'
+        type: string
+        required: false
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -329,3 +333,41 @@ jobs:
       - run: npm ci --no-audit
       - run: npx playwright install --with-deps webkit
       - run: npx playwright test -c scripts/qa/sanitizer.config.ts
+
+  recheck:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'recheck'
+    permissions: { actions: read, contents: read }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        shard: [1, 2, 3, 4]
+    env:
+      PW_WORKERS: '2'
+      ENGINE: ${{ matrix.engine }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Select prior failures
+        id: selection
+        run: node scripts/qa/recheck.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+      - if: steps.selection.outputs.needed == 'true'
+        run: |
+          npm ci --no-audit
+          config=playwright.config.ts
+          if [[ "$ENGINE" == webkit ]]; then
+            npx playwright install --with-deps webkit
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          mapfile -t locations < qa-locations.txt
+          npx playwright test -c "$config" --reporter=dot "${locations[@]}"
