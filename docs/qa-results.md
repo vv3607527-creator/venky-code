@@ -4,6 +4,8 @@
 
 The QA branch starts from [d6bc940 on draft PR #2](https://github.com/vv3607527-creator/venky-code/pull/2) because that revision included the complete candidate source, its checksums and cross-platform release tooling. The separate local `sync-remaining-source` checkout at ea1ca83 was left unchanged. This report covers only the commits linked below. No merge, production deployment, version bump, signing change or release occurred.
 
+The [latest browser run](https://github.com/vv3607527-creator/venky-code/actions/runs/50462600091) recorded **1,553 passed, 11 failed and one skipped**. All 11 failed cases passed targeted reruns. Six desktop development builds completed and 20 synthetic screenshots passed the automated image review. The work remains on the QA branch.
+
 **Release readiness is BLOCKED.** The dependency audit is red, Apple distribution has no approved signing identity or notarization ticket, and authenticated device coverage is incomplete. See [setup and maintenance](qa-lab.md), [cost controls](qa-cost.md), [the project skill](../.agents/skills/venky-cross-platform-qa/SKILL.md) and the [dashboard history](https://github.com/vv3607527-creator/venky-code/actions/workflows/ci.yml?query=branch%3Acodex%2Fvenky-cross-platform-qa+dashboard). The dashboard is a manual snapshot in the run summary.
 
 ## Platform matrix
@@ -62,7 +64,19 @@ The scroll test now controls the preview reply, checks position at paint, and wa
 
 The [combined failure recheck](https://github.com/vv3607527-creator/venky-code/actions/runs/50462076999) at 14df6f7 recorded 128 passed and one failed in Chrome. All 96 WebKit cases in this recheck passed. The Chrome replay advanced while the test was inspecting the first tool. The fixture now pauses its clock before sending the prompt and advances explicitly between phases. At f6fc86f, [three Chrome replay repetitions](https://github.com/vv3607527-creator/venky-code/actions/runs/50462264145), [three WebKit transcript repetitions](https://github.com/vv3607527-creator/venky-code/actions/runs/50462260549) and [all nine Chrome history cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50462400188) passed.
 
-**Overall browser status — PARTIAL.** The full run and combined recheck retain their original failure status. There has been no complete post-fix run of the entire suite. Use the `regression` lane on the proposed integration commit before treating this as release evidence.
+### Latest full run and follow-up
+
+The [full rerun at d3ac2b1](https://github.com/vv3607527-creator/venky-code/actions/runs/50462600091) **FAILED**. Chrome had 905 passed and six failed. WebKit had 648 passed, five failed and one skipped. The configured reduced-transparency emulation requires Chromium CDP. Across both engines, 1,553 passed, 11 failed and one was skipped. The original run had 203 failures across these engines. Compare the same suite scope, keeping failed runs separate from focused reruns.
+
+| Observed problem | Change and verification |
+| --- | --- |
+| GitHub menu disappeared while the first simulated review was finishing. A project filter and the PDF viewer could open before task selection. | Confirm the preceding user-visible state before continuing. [Five Chrome cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50464169043) and [two WebKit cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50464172506) passed. |
+| Two terminal tests expected printable escape symbols following an earlier QA edit. | Use explicit JavaScript escape bytes in the expected bracketed-paste data. Both terminal checks passed. No terminal implementation change. |
+| The simulator split “hello” into two valid input batches and rapid pose lag reached 220.6 ms under parallel CPU load. | Control the typing interval in the test, preserving exact ordering and raw text checks. Use one worker for software-rendered simulator checks. The [automatic Chrome retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464335254) passed all six failed locations, including both simulator cases. Under parallel load the lag limit was exceeded. Full-suite execution of the new worker selection remains unverified. |
+
+On WebKit the thread-order test could finish after reload while the workspace was still empty. It now requires the unpinned task to reappear in its project before checking persistence. The [automatic WebKit retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464886489) passed all five failed locations, including both terminal checks and persisted task order. Together both engine retries passed all 11 locations from the latest full run.
+
+**Overall browser status — PARTIAL.** The individual retries have a narrower scope than the full suite. There is no all-green full run on the latest ref. Keep the original failure evidence and rerun the full suite on the proposed integration commit before release.
 
 ## Dependency audit
 
