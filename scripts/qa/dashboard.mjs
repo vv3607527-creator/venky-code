@@ -1,0 +1,74 @@
+// Emit only known fields. Never embed raw log text, event titles or annotations.
+import { appendFileSync, readFileSync } from 'node:fs';
+const env = process.env;
+const repo = env.GITHUB_REPOSITORY;
+const base = 'https://github.com/' + repo;
+const api = async (path, raw=false) => {
+  const res = await fetch('https://api.github.com/repos/' + repo + '/' + path, {
+    headers: { Authorization: 'Bearer ' + env.GH_TOKEN, Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(25000)
+  });
+  if (!res.ok) throw Error(path + ' HTTP ' + res.status);
+  return raw ? res.text() : res.json();
+};
+const write = line => appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n');
+const clean = s => String(s).replace(/[^\w.() ,:/-]/g,'').slice(0,100);
+const version = JSON.parse(readFileSync('package.json')).version;
+const branch = encodeURIComponent(env.GITHUB_REF_NAME);
+const { workflow_runs: runs } = await api('actions/workflows/ci.yml/runs?branch='+branch+'&event=workflow_dispatch&per_page=80');
+const cache = await api('actions/cache/usage');
+const artifacts = await api('actions/artifacts?per_page=100');
+const mib = n => (n / 1048576).toFixed(1);
+const active = artifacts.artifacts.filter(a => !a.expired);
+write('# VENKY Code · '+clean(version)+' · QA history');
+write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'. Results apply only to each linked commit. [Coverage and known issues]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-lab.md).');
+write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times are elapsed seconds, not a bill.');
+write('\n|Lane and environment|Source / log|UTC|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green run in window|');
+write('|---|---|---|---|---|---|---|---|---|');
+const lanes = ['ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
+const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
+const metric = log => {
+  const linux = log.match(/\d+ +venky +(\d+:\d+) +([\d.]+) +(\d+)/);
+  const ready = [...log.matchAll(/preview ready ms (\d+)/g)].map(m=>m[1]);
+  const android = log.match(/TOTAL PSS:\s+(\d+)/);
+  return linux ? linux[2]+'% CPU, '+linux[3]+' KiB RSS' : ready.length ? 'Ready '+ready.join('/')+' ms' : android ? android[1]+' KiB PSS' : '—';
+};
+const totals = (log, type) => [...log.matchAll(new RegExp('(?:[#ℹ] '+type+' (\\d+)|(\\d+) '+type+'ed\\b)','g'))].map(m=>Number(m[1]??m[2])).reduce((a,b)=>a+b,0);
+const links = [];
+const history = [];
+for (const lane of lanes) {
+  const matches = byLane(lane);
+  const run = matches[0];
+  if (!run) { write('|'+lane+'|—|—|NOT TESTED|—|—|—|—|—|'); continue; }
+  const green = matches.find(r=>r.conclusion==='success');
+  const latest = green ? '['+green.head_sha.slice(0,7)+']('+green.html_url+')' : '—';
+  for (const job of await jobs(run)) {
+    const label = clean(job.name.replace('platforms / verify (','').replace(/, (true|false)\)$/,''));
+    const done = job.status === 'completed';
+    const elapsed = done && job.started_at ? Math.round((Date.parse(job.completed_at)-Date.parse(job.started_at))/1000)+'s' : '—';
+    const log = done ? await api('actions/jobs/'+job.id+'/logs',true).catch(()=>'') : '';
+    const mac = job.labels.some(s=>s.startsWith('macos')) && job.name.includes('verify');
+    const partial = mac || job.name==='simulator' || (job.name==='android' && !log.includes('passed install'));
+    const state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
+    const good=totals(log,'pass'), bad=totals(log,'fail');
+    const checks = good+bad ? good+' / '+bad : '—';
+    const install = job.steps.find(s=>/Install, check responsiveness|Boot emulator/.test(s.name));
+    const installed = install?.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
+    const perf = metric(log);
+    const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
+    write('|'+[lane+' · '+label+' · '+clean(job.labels.join(' ')),link,run.created_at.slice(0,10),state,checks,installed,elapsed,perf,latest].join('|')+'|');
+    if (perf!=='—') history.push(lane+' '+label+' '+link+' '+perf);
+  }
+  for (const a of active.filter(a=>a.workflow_run?.id===run.id)) links.push('['+clean(a.name)+']('+run.html_url+'/artifacts/'+a.id+')');
+  if (['candidate','visual','android','android-tablet'].includes(lane) && matches[1]) {
+    for (const j of await jobs(matches[1])) {
+      const previous = metric(await api('actions/jobs/'+j.id+'/logs',true).catch(()=>''));
+      if (previous!=='—') history.push('Prior '+lane+' '+clean(j.name)+' ['+matches[1].head_sha.slice(0,7)+']('+j.html_url+') '+previous);
+    }
+  }
+}
+write('\nPass is scoped to the named job. Desktop browsers use fixtures. Macs require separate distribution clearance. Simulator is website only. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Counts cover test summaries printed by tools.');
+write('\n## Cloud evidence\n'+(links.join(' · ') || 'No active screenshots in this window.'));
+for (const a of active.filter(a=>a.workflow_run?.id===50429187099 && a.name.startsWith('venky-'))) write('- ['+clean(a.name)+']('+base+'/actions/runs/50429187099/artifacts/'+a.id+') expires '+a.expires_at.slice(0,10));
+if (history.length) write('\n## Performance samples\n- '+history.join('\n- '));

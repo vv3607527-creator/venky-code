@@ -1,0 +1,19 @@
+---
+name: venky-cross-platform-qa
+description: Test, debug and maintain VENKY Code on GitHub-hosted runners. Use for Windows, macOS, Linux, Android, iPhone or iPad compatibility, visual regressions, performance, dependency maintenance and release-candidate verification.
+---
+
+# VENKY Code cloud QA
+
+Read [the lab guide](../../../docs/qa-lab.md) and review the target ref, changed paths, CI history and open fixes. Use read-only metadata commands with Git optional locks disabled. Keep user work intact. Work on a dedicated cloud branch using the GitHub API. Never clone, build, install dependencies, fetch artifacts, save logs or clean storage on the user's PC.
+
+Use `bash .agents/skills/venky-cross-platform-qa/scripts/run.sh LANE --check` for a zero-write preflight, then replace the flag with `--dispatch` for an authorized run. Set QA_REF to the branch. Inspect the branch workflow first. Require a public repository, standard hosted labels, available free storage and no paid service. Never change visibility or spending controls. Check running jobs before requesting another run. Use individual lanes first.
+
+- For UI regressions run visual plus chromium or webkit. Review pixel counts, layout assertions and ready times. Compare the same device and engine. Keep failures visible and never regenerate expected images from the candidate.
+- For native behavior distinguish fresh builds from pinned candidate checks. Check architecture, packaging, installer lifecycle and crash diagnostics. Respect Gatekeeper and signing. Never publish, tag or merge for verification.
+- For mobile use mobile then android or android-tablet. For Safari use simulator and visual. Require a real PWA entry before claiming home-screen coverage. Keep native iOS distribution unchanged.
+- For maintenance use audit, patch-preview and the existing release SBOM evidence. Get approval for major upgrades. Use fixtures only. Never use real credentials, private screenshots or live billable agents.
+
+Inspect failed steps and the first actionable error. Reproduce on the same runner class. Make the smallest supported change, run the failed check and adjacent tests, then rebuild affected targets. Stop on a reproducible external blocker, unresolved authorization or a paid requirement. Record unresolved failures. Run dashboard last.
+
+Report each platform with version and commit, UTC time, environment and architecture, build, launch, install, tests passed/failed/skipped, evidence link and expiry, performance, known issue, fix and rerun. Use PASS, FAIL, PARTIAL, BLOCKED and NOT TESTED. Report storage and billing limits separately.
