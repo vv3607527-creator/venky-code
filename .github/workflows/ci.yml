@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, sanitizer, dashboard, patch-preview, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   web:
-    if: ${{ !inputs.lab || contains(fromJSON('["ci","web","all"]'), inputs.lab) }}
+    if: ${{ !inputs.lab || (github.event.repository.visibility == 'public' && (contains(fromJSON('["ci","web","all"]'), inputs.lab))) }}
     name: Typecheck, unit tests, website
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -43,7 +43,7 @@ jobs:
       - run: npm run site:build
 
   rust:
-    if: ${{ !inputs.lab || inputs.lab == 'ci' || inputs.lab == 'all' }}
+    if: ${{ !inputs.lab || (github.event.repository.visibility == 'public' && (inputs.lab == 'ci' || inputs.lab == 'all')) }}
     name: Rust check and tests (Linux)
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -121,27 +121,48 @@ jobs:
       - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
         run: npm run lint
   browser:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 26
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        engine: ${{ fromJSON((inputs.lab == 'chromium' && '["chromium"]') || (inputs.lab == 'webkit' && '["webkit"]') || '["chromium","webkit"]') }}
+        shard: [1, 2, 3, 4]
     env:
       PW_WORKERS: '2'
+      PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
       - run: npm ci --no-audit
-      - run: npm run build
-      - if: inputs.lab != 'webkit'
+      - if: matrix.engine == 'webkit'
+        run: npx playwright install --with-deps webkit
+      - name: Run isolated browser suite
         run: |
-          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
-          npx playwright test --reporter=dot
-      - if: "!cancelled() && inputs.lab != 'chromium'"
+          config=playwright.config.ts
+          if [[ ${{ matrix.engine }} == webkit ]]; then
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          npx playwright test -c "$config" --shard=${{ matrix.shard }}/4 --reporter=dot,json
+      - if: always()
+        name: Summarize checks without uploading traces or user data
         run: |
-          npx playwright install --with-deps webkit
-          npx playwright test -c playwright.webkit.config.ts --reporter=dot
-
+          node <<'NODE'
+          const { stats, suites } = require('./results.json')
+          const lines = [stats.expected+' passed · '+stats.unexpected+' failed · '+stats.skipped+' skipped · '+stats.flaky+' flaky']
+          function visit(suite) {
+            for (const test of suite.specs || []) if (!test.ok) lines.push('- '+test.file.replace(/[^a-zA-Z0-9./_-]/g,'')+' line '+test.line)
+            for (const sub of suite.suites || []) visit(sub)
+          }
+          suites.forEach(visit)
+          require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n')
+          NODE
   platforms:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["candidate","desktop","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
     permissions:
@@ -218,7 +239,8 @@ jobs:
           for area in . mobile relay website; do
             echo "::group::$area"
             (cd "$area" && npm audit --audit-level=high) || failed=1
-            (cd "$area" && npm outdated --package-lock-only) || { [[ $? == 1 ]] || failed=1; }
+            (cd "$area" && npm ci --ignore-scripts --no-audit --no-fund) || { failed=1; continue; }
+            (cd "$area" && npm outdated) || { [[ $? == 1 ]] || failed=1; }
             echo "::endgroup::"
           done
           exit "$failed"
