@@ -2377,6 +2377,7 @@ test('a rejected first prompt leaves the new task unlisted and restores its text
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   const sessionId = (await prompt(page).getAttribute('data-session-id'))!;
@@ -2487,6 +2488,7 @@ test('renaming and changing a model do not make an old response active', async (
 test('keeps an observed streaming response active when metadata reloads before persistence', async ({ page }) => {
   await page.clock.install();
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   await prompt(page).fill('Stream while the response timestamp awaits persistence');
@@ -2661,6 +2663,7 @@ test('changes the empty task project while keeping its draft, harness, model, an
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   const sessionId = await draftTaskId(page);
@@ -2773,6 +2776,7 @@ test('applies a delayed project switch after leaving and reselecting the same em
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in orbit?');
   const sessionId = await draftTaskId(page);
@@ -2821,6 +2825,7 @@ for (const delayedCommand of ['add_project', 'list_projects']) {
       await route.fulfill({ response, body: previewBody(body) });
     });
     await page.reload();
+    await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
     await page.locator('.new-task-button').click();
     await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in orbit?');
     const sessionId = await draftTaskId(page);
