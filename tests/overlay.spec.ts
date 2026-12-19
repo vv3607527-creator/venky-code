@@ -607,7 +607,11 @@ for (const task of ['preview-active', 'preview-worker']) {
     await page.locator(`.launcher-task[data-task="${task}"]`).click();
     const history = page.locator('.launcher-thread-history');
     await expect(history).toContainText('The first streaming response.');
-    await page.clock.runFor(100);
+    // Plain text arrives before the async renderer formats the three messages.
+    // Start observing idle polls only after that initial render has completed.
+    await expect(history.locator('.launcher-thread-message > .markdown')).toHaveText([
+      'Keep the saved requirements.', 'The original response is preserved.', 'The first streaming response.',
+    ]);
     await history.evaluate(host => {
       const win = window as any;
       win.__threadMutations = 0;
