@@ -55,12 +55,12 @@ test('startup smoke refuses local, self-hosted, and mismatched systems', () => {
 });
 
 test('only the exact target/version package is launched', () => {
-  assert.equal(selectPackage(['VENKY_1.2.3_arm64-setup.exe'], '1.2.3', 'windows-aarch64'), 'VENKY_1.2.3_arm64-setup.exe');
-  assert.equal(selectPackage(['VENKY_1.2.3_x64-setup.exe', 'VENKY_1.2.3_x64-setup.exe.sig'], '1.2.3', 'windows-x86_64'), 'VENKY_1.2.3_x64-setup.exe');
-  assert.equal(selectPackage(['VENKY_1.2.3_amd64.AppImage'], '1.2.3', 'linux-x86_64'), 'VENKY_1.2.3_amd64.AppImage');
-  assert.equal(selectPackage(['VENKY_1.2.3_aarch64.AppImage'], '1.2.3', 'linux-aarch64'), 'VENKY_1.2.3_aarch64.AppImage');
-  assert.throws(() => selectPackage(['VENKY_1.2.2_amd64.AppImage'], '1.2.3', 'linux-x86_64'), /exactly one/);
-  assert.throws(() => selectPackage(Array(101).fill('VENKY_1.2.3_amd64.AppImage'), '1.2.3', 'linux-x86_64'), /exactly one/);
+  assert.equal(selectPackage(['VENKY Code_1.2.3_arm64-setup.exe'], '1.2.3', 'windows-aarch64'), 'VENKY Code_1.2.3_arm64-setup.exe');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_x64-setup.exe', 'VENKY Code_1.2.3_x64-setup.exe.sig'], '1.2.3', 'windows-x86_64'), 'VENKY Code_1.2.3_x64-setup.exe');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_amd64.AppImage'], '1.2.3', 'linux-x86_64'), 'VENKY Code_1.2.3_amd64.AppImage');
+  assert.equal(selectPackage(['VENKY Code_1.2.3_aarch64.AppImage'], '1.2.3', 'linux-aarch64'), 'VENKY Code_1.2.3_aarch64.AppImage');
+  assert.throws(() => selectPackage(['VENKY Code_1.2.2_amd64.AppImage'], '1.2.3', 'linux-x86_64'), /exactly one/);
+  assert.throws(() => selectPackage(Array(101).fill('VENKY Code_1.2.3_amd64.AppImage'), '1.2.3', 'linux-x86_64'), /exactly one/);
 });
 
 test('isolated app data and literal NSIS arguments do not inherit credentials', () => {

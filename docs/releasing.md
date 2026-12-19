@@ -59,29 +59,34 @@ readable, so automatic updates start working once the repository is public.
 
 ## SBOMs and scan coverage
 
-The `sbom` job in `release.yml` runs after the builds and attaches these to the
-release (it never blocks publishing; a failed job just means they are missing):
+The Release workflow checks the final installer assets on fresh GitHub-hosted runners.
+Windows jobs verify the native executable and a responsive window, run the NSIS
+uninstaller and check removal of the executables and user registration. Linux jobs
+run the AppImage under Xvfb using its extract-and-run mode and verify a visible
+window belonging to the packaged executable.
 
-- `<asset>.cdx.json`: a CycloneDX SBOM that syft generates from each installer
-  (`.dmg`, `-setup.exe`, `.AppImage`) and macOS updater archive;
-- `venky-npm.cdx.json` and `venky-rust.cdx.json`: inventories of
-  `package-lock.json` and `Cargo.lock` at the release commit. The website, relay and
-  npx package are not shipped in the app and are excluded;
-- `SBOM-COVERAGE.json` and `SBOM-COVERAGE.md`: scanner names and versions, the
-  vulnerability database build time, the commit, the version, each artifact's SHA-256
-  and platform, the component count, grype's finding counts by severity, and the limits.
+Linux and macOS CI builds use cargo-auditable to embed Rust dependency metadata.
+Each native job checks the final asset checksum and runs Syft on the mounted
+application inside the read-only DMG or on the extracted AppImage filesystem.
+The central `sbom` job checks the asset digest again before passing the resulting
+CycloneDX inventory to Grype. Windows NSIS and updater archives are scanned as
+files. Scanners can miss statically linked or bundled code. A successful inventory
+does not guarantee every dependency was identified.
 
-An inventory that errors or finds no components is listed as **incomplete** and its scan
-as `not-scanned`; it is never reported as clean. Compressed installers often end up
-incomplete, which is why the lockfile SBOMs are published beside them. The WebView and
-other operating-system libraries are supplied by the host, not bundled, and not scanned.
-The same summary appears on the workflow run page. Findings are reported, not gating;
-record any reviewed exception (scope, reason, owner, expiry) in the release notes.
+- `<asset>.cdx.json` contains the detected components.
+- `*.findings.json` records package versions, advisory IDs, severities and fixes.
+- `venky-npm.cdx.json` and `venky-rust.cdx.json` describe the desktop lockfiles.
+  They include build dependencies and do not prove that a package ships.
+- `SBOM-COVERAGE.json` and `SBOM-COVERAGE.md` include digests and scanner results.
+  An empty or missing inventory is incomplete. An unpacked inventory without
+  Rust metadata remains partial even if Grype can scan other components.
 
-syft and grype are pinned by version and SHA-256 in the job's `env`. To upgrade, take the
-new Linux amd64 tarball's checksum from the tool's `*_checksums.txt` release asset and
-change the version and checksum together. Actions in the workflow are pinned by full
-commit SHA; keep it that way. Run the helper's tests with `npm run test:release`.
+Review the coverage and findings before distribution. Vulnerability counts are
+advisory. The native verification jobs must succeed for publication.
+
+Keep Actions pinned by commit and Syft, Grype and cargo-auditable pinned by
+version and SHA-256. Update each platform checksum with the version. Run
+`npm run test:release` when changing the helpers.
 
 ## `npx venky`
 
@@ -118,7 +123,7 @@ records today's date in `website/src/data/release-dates.json` (the website's
 are rejected.
 
 Write `releases/X.Y.Z.md` with the user-facing changes and known limitations.
-The release workflow appends an "Installing" section with the unsigned-build
+The release workflow appends an "Installing" section with the platform-specific
 instructions, so do not repeat those.
 
 ## 2. Check
@@ -196,19 +201,13 @@ The image keeps its runtime and is signed again after the rebuild when update
 signing is configured, so publish the asset `build.mjs` produces rather than the
 raw `tauri build` output.
 
-## Optional signing
+## Distribution signing
 
-Builds are unsigned by default: macOS gets an ad-hoc signature, Windows and
-Linux are not signed. Users see first-launch warnings, which the release notes
-explain.
-
-An ad-hoc macOS build is not notarized, and Gatekeeper refuses to open it.
-**Open Anyway** in System Settings → Privacy & Security does not always clear
-that warning, so the release notes name the step that does:
-`xattr -dr com.apple.quarantine /Applications/VENKY Code.app`. `npx venky`
-signs the app locally and needs no such step. The notes come from
-`scripts/release/install-notes.mjs`, which takes `--signed` when a Developer ID
-signature was used and then asks for no workaround.
+Manual builds with `publish: false` may use ad hoc signatures for macOS testing.
+The separate macOS distribution check requires Developer ID, a valid notarization
+ticket and Gatekeeper acceptance of the app inside each final DMG. A failed check
+marks a dry run test-only and blocks a publishing run. Keep Gatekeeper enabled.
+Windows and Linux installers are unsigned by default.
 
 To ship Developer ID signed and notarized macOS builds, add these repository
 secrets (Settings → Secrets and variables → Actions):
