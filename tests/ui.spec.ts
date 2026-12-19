@@ -242,6 +242,7 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
     await route.fulfill({ response, body: previewBody(controlled) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
   await expect(page.locator('#transcript .message-content')).toHaveCount(Math.min(total, 100));
