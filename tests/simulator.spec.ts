@@ -124,8 +124,12 @@ test('typing, keys and hardware buttons reach the device', async ({ page }) => {
   await faceForward(page);
   const { center } = await stage(page);
   await page.mouse.click(center.x, center.y);
+  // Keep typing within the 140 ms debounce even when software rendering delays input.
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.keyboard.type('hello');
   await page.keyboard.press('Enter');
+  await page.clock.resume();
   await expect.poll(async () => (await inputs(page)).slice(1)).toEqual([{ kind: 'type', text: 'hello' }, { kind: 'key', key: 'return' }]);
   await page.locator('#simulator-panel').getByRole('button', { name: 'Home', exact: true }).click();
   await page.locator('#simulator-panel').getByRole('button', { name: 'Lock', exact: true }).click();
