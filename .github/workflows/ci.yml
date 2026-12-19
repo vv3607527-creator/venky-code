@@ -502,7 +502,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -z $EVIDENCE_SHA || $EVIDENCE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | sort_by(.created_at, .id) | reverse | .[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
           declare -A seen
           while IFS=$'\t' read -r run name branch revision; do
             [[ -z $EVIDENCE_SHA || $revision == "$EVIDENCE_SHA" ]] || continue
