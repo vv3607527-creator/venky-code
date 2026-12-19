@@ -332,7 +332,9 @@ test('concurrency approval expiration removes only its owning task and a late ex
     fixture.tasks['session-1'].push('Task one finished.'); fixture.tasks['session-1'].done();
   });
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeHidden();
-  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText('Task one finished.');
+  // A saved response may briefly coexist with the retiring stream slot.
+  // Array matching retries until the transcript contains exactly one reply.
+  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText(['Task one finished.']);
   await page.evaluate(() => (window as any).__concurrent.tasks['session-1'].cancelApproval());
   await settlePaint(page);
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeHidden();
@@ -372,7 +374,7 @@ for (const edited of [false, true]) {
     await page.evaluate(() => { const task = (window as any).__concurrent.tasks['session-1']; task.push('The prepared task responded.'); task.done(); });
     await expect(prompt(page)).toBeEnabled();
     await expect(prompt(page)).toHaveValue(edited ? 'A newer unsent follow-up.' : '');
-    await expect(transcript(page).locator('.agent-message .message-content')).toHaveText('The prepared task responded.');
+    await expect(transcript(page).locator('.agent-message .message-content')).toHaveText(['The prepared task responded.']);
     await expect(page.locator('#attachments')).toBeEmpty();
   });
 }
@@ -456,11 +458,11 @@ test('concurrency ignores a rejected old selection request after the completed r
     fixture.tasks['session-1'].done();
   });
   await expect(prompt(page)).toBeEnabled();
-  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText('A completed answer must remain readable.');
+  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText(['A completed answer must remain readable.']);
   await page.evaluate(() => (window as any).__concurrent.rejectSnapshot['session-1']());
   await settlePaint(page);
   await expect(prompt(page)).toBeEnabled();
-  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText('A completed answer must remain readable.');
+  await expect(transcript(page).locator('.agent-message .message-content')).toHaveText(['A completed answer must remain readable.']);
   await expect(transcript(page)).not.toContainText('Unable to load this task');
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeHidden();
 });
