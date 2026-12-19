@@ -110,7 +110,12 @@ jobs:
         with: { node-version: '24' }
       - run: npm ci --no-audit
         id: install
-      - run: npm run typecheck
+      - if: matrix.area == 'mobile'
+        name: Cross-check synthetic mobile message against desktop Rust
+        working-directory: .
+        run: bash scripts/qa/interop.sh
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
       - if: always() && steps.install.outcome == 'success'
         run: npm test
       - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
