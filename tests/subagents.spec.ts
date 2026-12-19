@@ -489,6 +489,8 @@ test.describe('subagents', () => {
   test('avoids rendering hidden child responses and keeps background events out of the parent transcript', async ({ page }) => {
     await installSubagents(page, { 'session-1': [child('hidden', 'Background reader')] });
     await expect(trigger(page)).toBeVisible();
+    // Wait for the parent's async Markdown replacement before counting child events.
+    await expect(transcript(page).locator('[data-markdown] p')).toHaveText('Parent response for Delegated task 1');
     await nextPaint(page);
     await page.evaluate(() => {
       const metric = (window as any).__subagentMetric = { mutations: 0, observer: null as MutationObserver | null };
