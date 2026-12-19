@@ -15,13 +15,14 @@ if (run.head_branch!==GITHUB_REF_NAME || run.path!=='.github/workflows/ci.yml' |
 const { jobs } = await api('runs/'+PREVIOUS+'/jobs?per_page=100');
 const job = jobs.find(j=>j.name==='browser ('+ENGINE+', '+SHARD+')');
 if (!job || job.status!=='completed') throw Error('Missing or unfinished browser shard');
-if (job.conclusion==='success') {
+const log = (await api('jobs/'+job.id+'/logs',true)).replace(/\x1b\[[0-9;]*m/g,'');
+const flaky = Number(log.match(/\b(\d+) flaky\s*\r?\n/)?.[1] ?? 0);
+if (job.conclusion==='success' && !flaky) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Prior shard passed. No rerun necessary.\n');
 } else {
-  const log = (await api('jobs/'+job.id+'/logs',true)).replace(/\x1b\[[0-9;]*m/g,'');
   const locations = [...log.matchAll(/\s\d+\) (tests\/[\w-]+\.spec\.ts):(\d+):\d+ ›/g)];
-  const failed = Number(log.match(/\b(\d+) failed\s*\r?\n/)?.[1]);
-  if (!failed || failed!==locations.length) throw Error('Incomplete evidence, rerun the entire shard');
+  const failed = Number(log.match(/\b(\d+) failed\s*\r?\n/)?.[1] ?? 0);
+  if ((!failed && job.conclusion!=='success') || failed+flaky!==locations.length) throw Error('Incomplete evidence, rerun the entire shard');
   const files = new Set();
   const originals = new Map();
   for (const [,file,line] of locations) {
@@ -45,7 +46,7 @@ if (job.conclusion==='success') {
     }
   }
   const selected = [...files].filter(item => !item.includes(':') || !files.has(item.split(':')[0]));
-  console.log('Rechecking '+failed+' failures at',selected);
+  console.log('Rechecking '+failed+' failures and '+flaky+' intermittent checks at',selected);
   fs.writeFileSync('qa-locations.txt', selected.join('\n')+'\n');
   fs.appendFileSync(process.env.GITHUB_OUTPUT,'needed=true\n');
 }
