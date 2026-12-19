@@ -171,7 +171,10 @@ async function expectEffortPresentationUnchanged(page: Page): Promise<void> {
   expect.soft(presentation).toEqual({ replacedNodes: [], replacedRows: false, shiftedBounds: [false, false], scrolled: false, changedOpacity: [], sameParticles: true, reentering: false });
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
+  // installHistoryFixture supplies its own preview route and the same workspace checks.
+  // Install it before first navigation so WebKit never swaps the running app mid-load.
+  if (info.tags.includes('@history-fixture')) return;
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: previewBody(await response.text()) });
@@ -241,7 +244,7 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
     expect(controlled).not.toBe(body);
     await route.fulfill({ response, body: previewBody(controlled) });
   });
-  await page.goto('/?history-fixture');
+  await page.goto('/');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
@@ -256,7 +259,7 @@ const scrollHistoryTop = (page: Page) => page.locator('#transcript').evaluate(el
 });
 
 for (const total of [100, 101, 251]) {
-  test(`automatically prepends a ${total}-message conversation without history buttons`, async ({ page }) => {
+  test(`automatically prepends a ${total}-message conversation without history buttons`, { tag: '@history-fixture' }, async ({ page }) => {
     await installHistoryFixture(page, total);
     const content = page.locator('#transcript .message-content');
     let loaded = Math.min(total, 100);
@@ -292,7 +295,7 @@ for (const total of [100, 101, 251]) {
   });
 }
 
-test('retains existing formatted response nodes when earlier history is prepended', async ({ page }) => {
+test('retains existing formatted response nodes when earlier history is prepended', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 251, true);
   const response = page.locator('#transcript [data-message-id="953"] .message-content');
   await expect(response.locator('pre code')).toContainText('const retained = true;');
@@ -309,7 +312,7 @@ test('retains existing formatted response nodes when earlier history is prepende
   await expect(response.locator('pre code')).toContainText('const retained = true;');
 });
 
-test('deduplicates pending history loads and ignores pages from a previously selected thread', async ({ page }) => {
+test('deduplicates pending history loads and ignores pages from a previously selected thread', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 251);
   await page.evaluate(() => { (window as any).__historyFixture.hold = true; });
   await scrollHistoryTop(page);
@@ -333,7 +336,7 @@ test('deduplicates pending history loads and ignores pages from a previously sel
 });
 
 for (const view of ['conversation', 'board'] as const) {
-  test(`keeps ${view} streaming and the reading position while earlier history is loaded`, async ({ page }) => {
+  test(`keeps ${view} streaming and the reading position while earlier history is loaded`, { tag: '@history-fixture' }, async ({ page }) => {
     await installHistoryFixture(page, 151);
     if (view === 'board') {
       await page.getByRole('button', { name: 'Board view', exact: true }).click();
@@ -372,7 +375,7 @@ for (const view of ['conversation', 'board'] as const) {
   });
 }
 
-test('retains loaded history when a completed tool-heavy turn spans multiple pages', async ({ page }) => {
+test('retains loaded history when a completed tool-heavy turn spans multiple pages', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 151);
   await scrollHistoryTop(page);
   await expect(page.locator('#transcript .user-message')).toHaveCount(151);
@@ -3498,7 +3501,7 @@ test('the prompt sits in the same place in every thread', async ({ page }) => {
   expect(new Set(bottoms).size, `prompt bottoms: ${bottoms.join(', ')}`).toBe(1);
 });
 
-test('streaming keeps the transcript at the bottom after sending and leaves a reader who scrolled up', async ({ page }) => {
+test('streaming keeps the transcript at the bottom after sending and leaves a reader who scrolled up', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 30);
   const transcript = page.locator('#transcript');
   const reply = page.locator('#transcript .agent-message .message-content', { hasText: 'connects to the CLI tools' });
