@@ -31,7 +31,7 @@ async function showTasksView(page: Page): Promise<void> {
   await expect(page.locator('#navigation')).toBeVisible();
 }
 async function openBots(page: Page): Promise<void> {
-  await page.goto('/');
+  if (page.url() === 'about:blank') await page.goto('/');
   await showBotsView(page);
   await sidebar(page).getByRole('button', { name: 'Add bot', exact: true }).click();
   await expect(bots(page)).toBeVisible();
