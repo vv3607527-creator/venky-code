@@ -79,10 +79,14 @@ jobs:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["avd","android-both","android","android-tablet","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON((inputs.lab == 'android-both' && '["phone","tablet"]') || (inputs.lab == 'android-tablet' && '["tablet"]') || '["phone"]') }}
     env:
       EXPO_NO_TELEMETRY: '1'
       CI: '1'
-      PROFILE: ${{ inputs.lab == 'android-tablet' && 'tablet' || 'phone' }}
+      PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -101,17 +105,11 @@ jobs:
         env:
           PREFLIGHT: ${{ inputs.lab == 'avd' }}
         run: bash scripts/qa/android.sh
-      - name: Verify tablet with the same APK
-        if: inputs.lab == 'android-both' && !cancelled() && hashFiles('mobile/android/app/build/outputs/apk/release/app-release.apk') != ''
-        timeout-minutes: 15
-        env:
-          PROFILE: tablet
-        run: bash scripts/qa/android.sh
       - name: Save only synthetic QA screenshots for one day
         if: always() && inputs.lab != 'avd'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: synthetic-${{ github.job }}-${{ github.run_attempt }}
+          name: synthetic-${{ github.job }}-${{ matrix.profile }}-${{ github.run_attempt }}
           path: qa-images/*.png
           retention-days: 1
           if-no-files-found: warn

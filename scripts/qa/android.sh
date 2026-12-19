@@ -10,7 +10,7 @@ fi
 image="system-images;android-$api;google_apis;x86_64"
 [[ -c /dev/kvm ]] || { echo "::error::KVM unavailable"; exit 1; }
 sudo apt-get install -y acl
-sudo setfacl -m "u:$USER:rw" /dev/kvm
+
 export ANDROID_USER_HOME="$RUNNER_TEMP/emu-$PROFILE"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
@@ -24,6 +24,9 @@ if [[ ! -f "$ANDROID_AVD_HOME/$name.ini" ]]; then
   printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/$name.avd" "$api" > "$ANDROID_AVD_HOME/$name.ini"
 fi
 emulator -list-avds | grep -Fx "$name"
+# Grant access only to the hosted runner user, after SDK setup.
+sudo setfacl -m "u:$USER:rw" /dev/kvm
+emulator -accel-check
 emulator -avd "$name" -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -no-metrics >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
