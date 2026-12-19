@@ -356,6 +356,11 @@ test('task peeks, worker updates, and both diff layouts respond to controls', as
 test('quick look opens both active threads and returns to the list', async ({ page }) => {
   await page.goto('/');
   const quick = page.locator('#quick-preview');
+  // The first task click otherwise starts the reveal while the small Back target is moving.
+  await quick.scrollIntoViewIfNeeded();
+  await expect(quick).toHaveClass(/\bis-visible\b/);
+  await expect(quick).toHaveCSS('transform', 'none');
+  await expect(quick).toHaveCSS('opacity', '1');
   for (const [name, provider, copy] of [
     ['A home for your ideas', 'Claude Code', 'The layout is taking shape.'],
     ['Make it feel effortless', 'Codex', 'The interactions are working smoothly.'],
