@@ -174,7 +174,16 @@ jobs:
           else
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
-          npx playwright test -c "$config" --shard=${{ matrix.shard }}/4 --reporter=dot,json
+          shard="${{ matrix.shard }}/4"
+          # Keep the CPU-rendered hardware mock from competing with a second browser.
+          # Match by file, since adding a test can move it to a different shard.
+          if [[ "$config" == playwright.config.ts ]]; then
+            npx playwright test -c "$config" --shard="$shard" --list --reporter=list > "$RUNNER_TEMP/browser-list"
+            if grep -Fq 'simulator.spec.ts:' "$RUNNER_TEMP/browser-list"; then
+              export PW_WORKERS=1
+            fi
+          fi
+          npx playwright test -c "$config" --shard="$shard" --reporter=dot,json
       - if: always()
         name: Summarize checks without uploading traces or user data
         run: |
@@ -412,6 +421,7 @@ jobs:
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
           repeats=1
+          if [[ "$CASES" == *tests/simulator.spec.ts:* ]]; then export PW_WORKERS=1; fi
           if (( ${#cases[@]} == 1 )); then repeats=3; export PW_WORKERS=1; fi
           npx playwright test --reporter=dot -c "$config" --repeat-each="$repeats" "${cases[@]}"
       - if: failure()
