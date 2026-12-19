@@ -11,7 +11,10 @@ async function open(page: Page): Promise<void> {
     const source = await response.text();
     await route.fulfill({ response, body: source.replace(/switch\s*\(command\)\s*\{/, `
       if (command === 'send_message') (window.__saverSent ??= []).push(structuredClone(args));
-      if (command === 'token_saver_install') window.__saverInstalls = (window.__saverInstalls ?? 0) + 1;
+      if (command === 'token_saver_install') {
+        window.__saverInstalls = (window.__saverInstalls ?? 0) + 1;
+        if (window.__holdInstall) await new Promise(resolve => { window.__finishInstall = resolve; });
+      }
       switch (command) {
     `) });
   });
@@ -73,9 +76,12 @@ test('turning on a missing tool installs it, and a thread can become the default
   const rtk = panel.getByRole('switch', { name: /RTK compression/ });
   await expect(rtk).toHaveAttribute('aria-checked', 'false');
   await expect(panel.locator('#saver-rtk')).toHaveAttribute('data-tip', /turning it on installs it \(brew install rtk\)/);
+  await page.evaluate(() => { (window as any).__holdInstall = true; });
   await rtk.click();
   await expect(panel.getByRole('status')).toHaveText('Installing…');
   await expect(rtk).toHaveAttribute('aria-busy', 'true');
+  await page.waitForFunction(() => typeof (window as any).__finishInstall === 'function');
+  await page.evaluate(() => { (window as any).__finishInstall(); });
   await expect(rtk).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#toast')).toContainText('RTK 1.0.1 installed and on');
   await expect(panel.locator('#saver-rtk')).toHaveAttribute('data-tip', /rtk 1\.0\.1 installed/);
