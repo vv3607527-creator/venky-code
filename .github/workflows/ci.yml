@@ -373,6 +373,8 @@ jobs:
           else
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
+          # Do not compete with software WebGL for the same virtual CPUs.
+          if grep -q '^tests/simulator\.spec\.ts' qa-locations.txt; then export PW_WORKERS=1; fi
           mapfile -t locations < qa-locations.txt
           npx playwright test -c "$config" --reporter=dot "${locations[@]}"
 
