@@ -1248,12 +1248,13 @@ export async function invoke<T>(command: string, args: Record<string, any>): Pro
       const output = 'This is the browser preview. Your task and conversation are saved in this preview session, but no agent or shell is running here.\n\nOpen the native VENKY Code app to work with your files using Claude Code, Codex, or Kimi Code. The desktop app connects to the CLI tools installed on your machine.';
       let cursor = 0;
       const tick = () => {
+        const next = output.slice(cursor, cursor + 13);
         // Keep the simulated host mid-reply while a browser test exercises Stop or Steer.
         // Reuse the cancellable timer so stopping a held reply also stops its ticks.
         if (s.remoteDevice && w.__remoteReplyHold && cursor >= 130) {
           timers.set(s.id, window.setTimeout(tick, 50)); return;
         }
-        const next = output.slice(cursor, cursor + 13); cursor += 13;
+        cursor += 13;
         if (next.trim()) s.lastResponseAt = Date.now();
         agent({ sessionId: s.id, kind: 'text', text: next });
         if (tool.status === 'running' && cursor >= 130) {
