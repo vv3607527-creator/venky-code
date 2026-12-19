@@ -177,10 +177,13 @@ test.beforeEach(async ({ page }, info) => {
   // Custom fixtures install their own preview routes before the first navigation.
   // Avoid swapping a running WebKit page while imports are still in flight.
   if (info.tags.includes('@history-fixture') || info.tags.includes('@preview-fixture')) return;
-  await page.route('**/src/preview.ts*', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: previewBody(await response.text()) });
-  });
+  // Preference migrations use the real preview, without intercepting the module on reload.
+  if (!info.tags.includes('@plain-preview')) {
+    await page.route('**/src/preview.ts*', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: previewBody(await response.text()) });
+    });
+  }
   await page.goto('/');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
@@ -449,7 +452,7 @@ test('uses dark mode for missing or invalid preferences without writing a prefer
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`migrates legacy preferences before initializing the ${theme} theme`, async ({ page }) => {
+  test(`migrates legacy preferences before initializing the ${theme} theme`, { tag: '@plain-preview' }, async ({ page }) => {
     const preferences = {
       theme, compact: 'true', view: 'board', project: 'project-2', projectFilter: 'project-2',
       inactiveCollapsed: 'true', provider: 'codex', 'model.codex': 'gpt-6-astra',
@@ -468,11 +471,11 @@ for (const theme of ['light', 'dark']) {
     expect(await page.evaluate(() => localStorage.getItem('another-app.theme'))).toBe('unrelated');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    // Theme is set before the preview module loads. Keep the route alive through startup.
+    // Check the restored Board too, as the theme is set before the preview finishes loading.
     await expect(page.getByRole('region', { name: 'Project board', exact: true })).toBeVisible();
   });
 
-  test(`keeps existing VENKY Code preferences and the ${theme} theme during migration`, async ({ page }) => {
+  test(`keeps existing VENKY Code preferences and the ${theme} theme during migration`, { tag: '@plain-preview' }, async ({ page }) => {
     await page.evaluate(theme => {
       localStorage.clear();
       localStorage.setItem('kingcode.theme', theme === 'light' ? 'dark' : 'light');
@@ -492,7 +495,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('does not restore removed VENKY Code preferences from legacy storage on later launches', async ({ page }) => {
+test('does not restore removed VENKY Code preferences from legacy storage on later launches', { tag: '@plain-preview' }, async ({ page }) => {
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('kingcode.theme', 'light');
