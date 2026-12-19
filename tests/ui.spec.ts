@@ -233,11 +233,12 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
         if (args.beforeId && window.__historyFixture.hold) await new Promise(resolve => { window.__historyFixture.release = resolve; });
       }
     `);
-    const controlled = body.replace(/const tick = \(\) => \{/, `$&
+    const controlled = body.replace(/const tick = \(\) => \{(?=\s*const next = output\.slice)/, `$&
       if (cursor > 0 && window.__historyFixture.pauseStream) {
         window.__historyFixture.continueStream = () => { window.__historyFixture.pauseStream = false; tick(); };
         return;
       }`);
+    expect(controlled).not.toBe(body);
     await route.fulfill({ response, body: previewBody(controlled) });
   });
   await page.reload();
