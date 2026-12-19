@@ -111,6 +111,11 @@ test('clicks and drags on the display become taps and swipes in points; elsewher
   await page.mouse.click(center.x, center.y);
   await expect.poll(async () => (await inputs(page)).length).toBe(3);
   expect(Math.abs((await inputs(page))[2].x - 201)).toBeLessThan(12);
+  // Motion may reduce the render buffer on a CPU. A stationary display must recover both axes.
+  await expect.poll(() => page.locator('canvas.sim-canvas').evaluate((node: HTMLCanvasElement) => {
+    const rect = node.getBoundingClientRect(), ratio = Math.min(devicePixelRatio, 2);
+    return Math.max(Math.abs(node.width - rect.width * ratio), Math.abs(node.height - rect.height * ratio));
+  })).toBeLessThanOrEqual(1);
 });
 
 test('typing, keys and hardware buttons reach the device', async ({ page }) => {
