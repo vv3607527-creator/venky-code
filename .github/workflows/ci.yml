@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, browser-complete, browser-extras, site-browser, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -146,7 +146,7 @@ jobs:
       - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
         run: npm run lint
   browser:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","browser-complete","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 26
     strategy:
@@ -207,7 +207,7 @@ jobs:
       lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
 
   visual:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all","browser-extras","browser-complete"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -231,7 +231,7 @@ jobs:
       - name: Compare workspace and settings, exercise mobile website
         run: npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none
       - name: Save only synthetic QA screenshots for one day
-        if: always()
+        if: always() && (inputs.lab == 'visual' || inputs.lab == 'all')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: synthetic-${{ github.job }}-${{ github.run_attempt }}
@@ -338,6 +338,34 @@ jobs:
           python3 -c "import pathlib,re; text=pathlib.Path('SKILL.md').read_text(); assert re.match(r'^---\nname: venky-cross-platform-qa\ndescription: .+\n---\n', text)"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  site-browser:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","browser-extras","browser-complete"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chrome, webkit]
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build the product website in isolation
+        run: |
+          npm ci --no-audit
+          npm ci --prefix website --no-audit
+          npm run site:build
+      - if: matrix.engine == 'webkit'
+        run: npx playwright install --with-deps webkit
+      - name: Verify desktop, mobile and reduced motion against the loopback preview
+        run: |
+          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
 
   sanitizer:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","all"]'), inputs.lab)
