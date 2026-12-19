@@ -406,9 +406,10 @@ test('concurrency rejects a duplicate composer send while Board Start is waiting
   expect(await page.evaluate(() => (window as any).__concurrent.calls.filter((call: any) => call.command === 'send_message' || call.command === 'start_task'))).toEqual([]);
   await page.evaluate(() => (window as any).__concurrent.releaseInspector['session-2']());
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeVisible();
-  const calls = await page.evaluate(() => (window as any).__concurrent.calls.filter((call: any) => call.command === 'send_message'));
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatchObject({ sessionId: 'session-2', text: 'Prompt for task 2' });
+  // Stop appears optimistically, before the preview receives the start request.
+  await expect.poll(() => page.evaluate(() => (window as any).__concurrent.calls.filter(
+    (call: any) => call.command === 'send_message' || call.command === 'start_task',
+  ))).toEqual([expect.objectContaining({ command: 'send_message', sessionId: 'session-2', text: 'Prompt for task 2' })]);
 });
 
 test('concurrency keeps a completed response visible when an older task-selection snapshot arrives during the final history handoff', async ({ page }) => {
