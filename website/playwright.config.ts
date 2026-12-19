@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const siteUrl = process.env.VENKYCODE_SITE_URL;
@@ -12,7 +14,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 6_000 },
   reporter: 'list',
-  outputDir: '/private/tmp/venky-landing-checks/results',
+  outputDir: join(tmpdir(), 'venky-landing-checks', 'results'),
   use: {
     baseURL: siteUrl ?? 'http://127.0.0.1:4173',
     headless: true,
@@ -29,7 +31,7 @@ export default defineConfig({
   ],
   // With VENKYCODE_SITE_URL set, test that server instead of starting one on 4173.
   webServer: siteUrl ? undefined : {
-    command: 'npm run dev',
+    command: process.env.GITHUB_ACTIONS ? 'npm run preview' : 'npm run dev',
     cwd: fileURLToPath(new URL('./', import.meta.url)),
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: true,
