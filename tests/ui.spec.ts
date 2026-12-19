@@ -236,6 +236,7 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
   await expect(page.locator('#transcript .message-content')).toHaveCount(Math.min(total, 100));
   await expect.poll(() => page.locator('#transcript').evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(2);
@@ -1908,6 +1909,7 @@ async function showTurnFixture(page: Page, entries: Array<{ role: string; conten
     await route.fulfill({ response, body: previewBody(source.replace(marker, `messages['session-4'] = ${JSON.stringify(fixture)}; const providers =`)) });
   });
   await page.reload();
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
 }
 
