@@ -21,12 +21,16 @@ for (const theme of ['dark', 'light']) {
     await expect(composer).toBeVisible({ timeout: 20000 });
     console.log(theme, 'preview ready ms', Date.now() - start);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
+    await expect(page.locator('.workspace')).toHaveAttribute('data-wallpaper', 'wed-night');
     await expect(composer).toBeInViewport({ ratio: 0.98 });
     for (const view of ['workspace', 'settings']) {
       if (view === 'settings') {
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
         await expect(page.getByRole('region', { name: 'Settings', exact: true })).toBeVisible();
       }
+      await page.waitForLoadState('networkidle');
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const name = theme + '-' + view;
       await page.screenshot({ path: output + '/' + name + '.jpg', quality: 78, animations: 'disabled' });
