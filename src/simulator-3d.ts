@@ -80,7 +80,7 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   // Khronos PBR Neutral keeps product colors true (Cosmic Orange stays orange).
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.12;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !software;
   renderer.shadowMap.type = THREE.VSMShadowMap;
   const canvas = renderer.domElement;
   canvas.className = 'sim-canvas';
@@ -91,11 +91,7 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const environment = studioEnvironment(renderer);
   scene.environment = environment;
   const floor = studioFloor(scene);
-  if (software) {
-    floor.key.shadow.mapSize.set(256, 256);
-    floor.key.shadow.blurSamples = 4;
-    floor.key.shadow.radius = 2.25;
-  }
+  if (software) floor.key.castShadow = false;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.09, enablePan: false, rotateSpeed: 0.75, zoomSpeed: 0.8 });
@@ -107,7 +103,7 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
     pixels.width = 2; pixels.height = 2;
     const texture = new THREE.CanvasTexture(pixels);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    texture.anisotropy = software ? 1 : renderer.capabilities.getMaxAnisotropy();
     texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
     return { pixels, paint: pixels.getContext('2d')!, texture, material: new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }) };
@@ -251,8 +247,8 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
     }
     if (touchFade && touchMaterial.opacity > 0) { touchMaterial.opacity = Math.max(0, touchMaterial.opacity - 0.06); moving = true; }
     if (moving || dirty) { renderer.render(scene, camera); dirty = false; }
-    // Idle, nothing is drawn or scheduled; `wake` starts the loop again.
-    if (moving || loading) frame = requestAnimationFrame(tick);
+    // OrbitControls.update can emit 'change' and already queue the next frame via wake.
+    if (!frame && (moving || loading)) frame = requestAnimationFrame(tick);
   };
   const wake = () => { dirty = true; if (active && !frame) frame = requestAnimationFrame(tick); };
   controls.addEventListener('change', wake);
