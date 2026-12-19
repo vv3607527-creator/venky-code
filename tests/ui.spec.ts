@@ -3179,8 +3179,10 @@ async function observeWorktreeCommands(page: Page, hook = ''): Promise<void> {
     `);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
   await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-1');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
 }
 
 async function submitWorktree(page: Page, branch: string): Promise<void> {
@@ -3235,7 +3237,7 @@ test('creates a worktree task under its original project with an icon and fresh 
   expect(await previewProjectNames(page)).toEqual(projects);
 });
 
-test('routes worktree files, Git, and terminals by task and retains each checkout terminal', async ({ page }) => {
+test('routes worktree files, Git, and terminals by task and retains each checkout terminal', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'git_status') return { ...git, branch: session(args.sessionId).worktreePath ? 'codex/worktree-routing' : 'main' };
     if (command === 'read_file') return JSON.stringify({ checkout: session(args.sessionId).worktreePath ? 'worktree' : 'root' });
@@ -3276,7 +3278,7 @@ test('routes worktree files, Git, and terminals by task and retains each checkou
   expect(terminalCalls).toEqual(['session-1', taskId]);
 });
 
-test('clears worktree inspector actions immediately and ignores stale same-project responses', async ({ page }) => {
+test('clears worktree inspector actions immediately and ignores stale same-project responses', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'git_status') return git;
     if (command === 'get_messages' && args.sessionId === 'session-1' && window.__venkyDelayWorktreeHistory) {
@@ -3321,7 +3323,7 @@ test('clears worktree inspector actions immediately and ignores stale same-proje
   await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', taskId!);
 });
 
-test('keeps delayed worktree creation with its original task without stealing navigation', async ({ page }) => {
+test('keeps delayed worktree creation with its original task without stealing navigation', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') await new Promise(resolve => { window.__venkyReleaseWorktree = resolve; });
   `);
@@ -3343,7 +3345,7 @@ test('keeps delayed worktree creation with its original task without stealing na
   expect(request.args).toMatchObject({ sessionId: 'session-1', branch: 'codex/worktree-delayed' });
 });
 
-test('does not dismiss Settings when canceled worktree creation finishes', async ({ page }) => {
+test('does not dismiss Settings when canceled worktree creation finishes', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') await new Promise(resolve => { window.__venkyReleaseWorktree = resolve; });
   `);
@@ -3360,7 +3362,7 @@ test('does not dismiss Settings when canceled worktree creation finishes', async
   await expect(prompt(page)).toHaveValue('Keep the original task draft');
 });
 
-test('keeps the original task and projects when worktree creation fails', async ({ page }) => {
+test('keeps the original task and projects when worktree creation fails', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') throw new Error('A branch with this name already exists.');
   `);
@@ -3379,7 +3381,7 @@ test('keeps the original task and projects when worktree creation fails', async 
   await expect(prompt(page)).toHaveValue('Do not discard this draft after a Git error');
 });
 
-test('keeps the worktree terminal open when the previous checkout terminal fails to start late', async ({ page }) => {
+test('keeps the worktree terminal open when the previous checkout terminal fails to start late', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'start_terminal' && args.sessionId === 'session-1') {
       await new Promise((resolve, reject) => {
