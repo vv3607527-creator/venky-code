@@ -185,7 +185,11 @@ jobs:
           fi
           # Full jobs keep the failure screenshot, text and JSON summary. Recording the
           # whole browser competes with latency checks and traces cannot leave this host.
-          npx playwright test -c "$config" --shard="$shard" --trace=off --reporter=dot,json
+          # One fresh worker can distinguish an intermittent failure from a repeatable one.
+          # Keep regression and focused diagnostic lanes strict, with no automatic retry.
+          retries=0
+          if [[ "${{ inputs.lab }}" == browser-complete ]]; then retries=1; fi
+          npx playwright test -c "$config" --shard="$shard" --retries="$retries" --trace=off --reporter=dot,json
       - if: always()
         name: Summarize checks without uploading traces or user data
         run: |
@@ -193,7 +197,10 @@ jobs:
           const { stats, suites } = require('./results.json')
           const lines = [stats.expected+' passed · '+stats.unexpected+' failed · '+stats.skipped+' skipped · '+stats.flaky+' flaky']
           function visit(suite) {
-            for (const test of suite.specs || []) if (!test.ok) lines.push('- '+test.file.replace(/[^a-zA-Z0-9./_-]/g,'')+' line '+test.line)
+            for (const spec of suite.specs || []) {
+              const flaky = spec.tests.some(t => t.status === 'flaky')
+              if (!spec.ok || flaky) lines.push('- '+(!spec.ok ? 'Failed' : 'Flaky')+' · '+spec.file.replace(/[^a-zA-Z0-9./_-]/g,'')+' line '+spec.line)
+            }
             for (const sub of suite.suites || []) visit(sub)
           }
           suites.forEach(visit)
