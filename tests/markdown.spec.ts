@@ -86,6 +86,7 @@ test.describe('enriched markdown', () => {
       const frames: string[] = [];
       for (const value of ['Kickoff [no', 'Kickoff [notes](https://gran', 'Kickoff [notes](https://granola.ai/n)']) {
         streamMarkdown(host, value);
+        if (host.textContent?.includes('#venky-open-link')) throw Error('Internal href exposed before paint');
         await new Promise(resolve => setTimeout(resolve, 120));
         frames.push((host.textContent ?? '').trim());
       }
@@ -117,8 +118,9 @@ test.describe('enriched markdown', () => {
         import create from '/src/vendor/enriched-markdown/md4c.js';
         create().then(w => { document.title = JSON.parse(w.cwrap('parseMarkdown', 'string', ['string','number','number','number','number','number','number','number','number'])('**ok**',0,1,0,0,0,0,0,1)).children[0].children[0].type; })
           .catch(() => { document.title = 'blocked'; });` }));
-      await page.goto('/csp-probe.html');
-      await expect(page).not.toHaveTitle('');
+      // The module reports the result itself. A blocked subresource can delay WebKit's load event.
+      await page.goto('/csp-probe.html', { waitUntil: 'commit' });
+      await expect(page).toHaveTitle(/^(blocked|Strong)$/);
       return page.title();
     };
     expect(await probeCsp("script-src 'self'")).toBe('blocked');

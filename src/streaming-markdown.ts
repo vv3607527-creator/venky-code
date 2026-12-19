@@ -13,14 +13,14 @@ const OPEN_HREF = '#venky-open-link';
 
 /** What to show of a still-streaming value without ever holding text back: an open link shows as its
  * (underlined) label, an open code span as code. Inside an open fence the value is already code. */
-export function settledMarkdown(value: string): string {
+export function settledMarkdown(value: string, plain = false): string {
   if ((value.match(FENCE)?.length ?? 0) % 2) return value;
   const paragraph = value.slice(value.lastIndexOf('\n\n') + 1);
   const ticks = paragraph.match(/`+/g) ?? [];
   // ponytail: pairs backtick runs by count, not length; a ``span with ` inside`` may close a frame late.
   if (ticks.length % 2) return value + ticks[ticks.length - 1];
   return value.replace(OPEN_LINK, (match, image: string, label: string) =>
-    image ? '' : !match.includes('](') && /^\s*x?\s*$/i.test(label) ? match : `[${label}](${OPEN_HREF})`);
+    image ? '' : !match.includes('](') && /^\s*x?\s*$/i.test(label) ? match : plain ? label : `[${label}](${OPEN_HREF})`);
 }
 
 /** Keep finished blocks and text nodes in place as the open Markdown block grows. */
@@ -95,7 +95,8 @@ export function streamMarkdown(target: HTMLElement, value: string, scroll?: HTML
     target.replaceChildren(); target.classList.remove('markdown'); return;
   }
   if (!state.formatted) {
-    const shown = settledMarkdown(value);
+    // While the asynchronous renderer loads, never expose its temporary href.
+    const shown = settledMarkdown(value, true);
     const text = target.firstChild;
     if (text instanceof Text && shown.startsWith(text.data)) text.appendData(shown.slice(text.length));
     else target.textContent = shown;
