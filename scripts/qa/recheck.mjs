@@ -23,11 +23,26 @@ if (job.conclusion==='success') {
   const failed = Number(log.match(/\b(\d+) failed\s*\r?\n/)?.[1]);
   if (!failed || failed!==locations.length) throw Error('Incomplete evidence, rerun the entire shard');
   const files = new Set();
+  const originals = new Map();
   for (const [,file,line] of locations) {
     if (!fs.existsSync(file)) throw Error('Missing test '+file);
-    // When definitions moved or the location is not a test, run that entire file.
-    const source = fs.readFileSync(file,'utf8').split('\n')[Number(line)-1];
-    files.add(source && /\btest\s*\(/.test(source) && !/\/(simulator|vm)\./.test(file) ? file+':'+line : file);
+    // Match the original definition, even if fixes shifted it down by a few lines.
+    if (!originals.has(file)) {
+      const response = await fetch('https://api.github.com/repos/'+GITHUB_REPOSITORY+'/contents/'+file+'?ref='+run.head_sha, {
+        headers: { Authorization: 'Bearer '+GH_TOKEN, Accept: 'application/vnd.github.raw+json' },
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!response.ok) throw Error('Original definition unavailable for '+file);
+      originals.set(file,(await response.text()).split(/\r?\n/));
+    }
+    const original = originals.get(file)[Number(line)-1]?.trim();
+    const lines = fs.readFileSync(file,'utf8').split(/\r?\n/);
+    const matches = lines.flatMap((text,index) => text.trim()===original ? [index+1] : []);
+    if (!original || matches.length!==1 || !/\btest\s*\(/.test(original)) {
+      files.add(file);
+    } else {
+      files.add(file+':'+matches[0]);
+    }
   }
   const selected = [...files].filter(item => !item.includes(':') || !files.has(item.split(':')[0]));
   console.log('Rechecking '+failed+' failures at',selected);
