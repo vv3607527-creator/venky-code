@@ -397,7 +397,8 @@ test.describe('bots', () => {
     // The failed save replaces the panel. Confirm the replacement field is ready and populated.
     await expect.poll(() => guide.evaluate(el => el.closest('[aria-busy="true"]') === null)).toBe(true);
     const address = guide.getByPlaceholder('https://….trycloudflare.com');
-    await address.scrollIntoViewIfNeeded();
+    // A background refresh may detach the input. Use a locator click to focus the current field.
+    await address.click();
     await address.fill('https://quiet-river.trycloudflare.com/');
     await expect(address).toHaveValue('https://quiet-river.trycloudflare.com/');
     await guide.getByRole('button', { name: 'Save' }).click();
