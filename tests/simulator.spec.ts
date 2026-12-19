@@ -4,6 +4,7 @@ import { openInspectorTab } from './inspector-tab-helper';
 // The preview's pretend simulator draws a home screen at 402×874 points; nothing here
 // touches Xcode. Calls are recorded so gestures can be checked in points.
 test.beforeEach(async ({ page }, info) => {
+  test.slow(Boolean(process.env.GITHUB_ACTIONS), 'The virtual runner renders the 3D device in software.');
   // Keep the Windows fixture below independent of this simulated Mac host.
   if (!info.titlePath.includes('on Windows')) {
     await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
@@ -37,6 +38,11 @@ async function showSimulator(page: Page): Promise<void> {
   if (!(await page.locator('#inspector').isVisible())) await page.locator('#inspector-toggle').click();
   await openInspectorTab(page, 'tab-simulator');
   await page.locator('.inspector-tabs [data-action="tab-simulator"]').click();
+  // Discovery waits for the device model. The individual interaction deadlines below still apply.
+  await expect.poll(() => page.locator('#simulator-panel').evaluate(panel =>
+    panel.querySelector('.sim-device-name')?.textContent !== 'Simulator' ||
+    Boolean(panel.querySelector('.sim-status')?.textContent?.trim())
+  ), { timeout: 20000 }).toBe(true);
 }
 /** The display after facing forward: the screen is centered in the stage. */
 async function stage(page: Page) {
