@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, browser-complete, browser-extras, site-browser, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -342,14 +342,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   site-browser:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","browser-extras","browser-complete"]'), inputs.lab)
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-linux","browser-extras","browser-complete"]'), inputs.lab)
     # Exercise the animated website on the native WebKit platform.
-    runs-on: ${{ matrix.engine == 'webkit' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.engine == 'webkit' && inputs.lab != 'site-linux' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        engine: [chrome, webkit]
+        engine: ${{ fromJSON(inputs.lab == 'site-linux' && '["webkit"]' || '["chrome","webkit"]') }}
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
       ENGINE: ${{ matrix.engine }}
@@ -369,6 +369,10 @@ jobs:
         run: |
           if [[ "$ENGINE" == chrome ]]; then
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          if [[ "$ENGINE" == webkit && "$RUNNER_OS" == Linux ]]; then
+            # This host has no GPU. Use WebKit's software path for the Linux check.
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
           fi
           npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
 
