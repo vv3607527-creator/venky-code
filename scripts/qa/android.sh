@@ -11,27 +11,46 @@ image="system-images;android-$api;google_apis;x86_64"
 [[ -c /dev/kvm ]] || { echo "::error::KVM unavailable"; exit 1; }
 sudo apt-get install -y acl
 sudo setfacl -m "u:$USER:rw" /dev/kvm
+export ANDROID_USER_HOME="$RUNNER_TEMP/emu-$PROFILE"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+df -h "$RUNNER_TEMP"
 sdkmanager "$image" 'emulator' >/dev/null
-echo no | avdmanager create avd -n venky -k "$image"
-emulator @venky -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/emulator.log" 2>&1 &
+name=venky$api
+echo no | avdmanager create avd -n "$name" -k "$image" --path "$ANDROID_AVD_HOME/$name.avd"
+if [[ ! -f "$ANDROID_AVD_HOME/$name.ini" ]]; then
+  test -f "$ANDROID_AVD_HOME/$name.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/$name.avd" "$api" > "$ANDROID_AVD_HOME/$name.ini"
+fi
+emulator -list-avds | grep -Fx "$name"
+emulator -avd "$name" -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -no-metrics >"$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-timeout 240 adb wait-for-device || { tail -25 "$RUNNER_TEMP/emulator.log"; exit 1; }
+adb start-server
+for n in {1..120}; do
+  kill -0 "$pid" || { tail -25 "$RUNNER_TEMP/emulator.log"; exit 1; }
+  if adb get-state 2>/dev/null | grep -q device; then break; fi
+  sleep 2
+done
 timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
 adb shell wm size "$size"
 adb shell wm density "$dpi"
 adb shell input keyevent 82
+adb shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
+if [[ ${PREFLIGHT:-} == true ]]; then exit 0; fi
 pkg=com.aicodeking.venky
 adb install mobile/android/app/build/outputs/apk/release/app-release.apk
 adb shell am start -W -n "$pkg/.MainActivity"
 sleep 12
-adb shell pidof "$pkg"
+adb shell pidof "$pkg" || { adb logcat -d -b crash -t 35; exit 1; }
 adb shell input swipe 480 980 480 480 400
 adb shell input keyevent HOME
 adb shell am start -W -n "$pkg/.MainActivity"
 sleep 4
 adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActivity)' | grep -F "$pkg"
 adb shell dumpsys meminfo "$pkg" | grep 'TOTAL'
-adb exec-out screencap -p > "$RUNNER_TEMP/android.png"
+mkdir -p qa-images
+adb exec-out screencap -p > "qa-images/$PROFILE.png"
 adb uninstall "$pkg"
 echo "Android API $api $size x86_64 virtual device passed install, launch, resume and uninstall." >> "$GITHUB_STEP_SUMMARY"
