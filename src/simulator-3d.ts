@@ -68,7 +68,14 @@ function geometryOf(shape: DeviceShape) {
 
 export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // Software WebGL can spend seconds per frame on multisample shadow passes.
+  // Keep geometry, hit testing, materials and the display at their usual resolution.
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
+    gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+  );
+  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 1 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Khronos PBR Neutral keeps product colors true (Cosmic Orange stays orange).
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -84,6 +91,11 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const environment = studioEnvironment(renderer);
   scene.environment = environment;
   const floor = studioFloor(scene);
+  if (software) {
+    floor.key.shadow.mapSize.set(256, 256);
+    floor.key.shadow.blurSamples = 4;
+    floor.key.shadow.radius = 2.25;
+  }
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.09, enablePan: false, rotateSpeed: 0.75, zoomSpeed: 0.8 });
