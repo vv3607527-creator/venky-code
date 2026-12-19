@@ -332,7 +332,7 @@ test.describe('project board', () => {
       ]) sessions.push({ ...sessions[1], ...fixture, taskDescription: 'Saved task details', createdAt: now - 691200000, updatedAt: now - 691200000, lastResponseAt: null, archived: false });
     `);
     await page.reload();
-    await expect(page.locator('.task-item.selected')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^What should we build in/ })).toBeVisible();
     await page.locator('#project-filter').click();
     await page.getByRole('dialog', { name: 'Filter projects', exact: true }).getByRole('menuitemradio', { name: 'venky', exact: true }).click();
     await expect(page.locator('#sidebar-note .filter-note')).toHaveText('4 more in other projectsShow all');
