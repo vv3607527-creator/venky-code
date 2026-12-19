@@ -41,7 +41,12 @@ async function selectScene(page: Page, scene: string) {
   const button = page.locator(`[data-show-scene="${scene}"]`);
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator(`#story-demo [data-preview-scene="${scene}"]`)).toBeVisible();
+  const panel = page.locator(`#story-demo [data-preview-scene="${scene}"]`);
+  await expect(panel).toBeVisible();
+  // Visibility can precede the end of the panel's translating entrance in WebKit.
+  // Wait for the actual hit targets to settle before clicking a worker or task.
+  await expect(panel).toHaveCSS('transform', 'none');
+  await expect(panel).toHaveCSS('opacity', '1');
 }
 
 test('hero, supported harnesses, and complete page have valid resources and responsive layout', async ({ page }, info) => {
