@@ -312,6 +312,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
+      - name: Validate maintenance scripts and reporting links
+        run: |
+          for script in scripts/qa/*.sh; do bash -n "$script"; done
+          for script in scripts/qa/*.mjs; do node --check "$script"; done
+          for doc in docs/qa-{lab,results,cost}.md; do test -s "$doc"; done
       - name: Assemble dashboard from this branch's cloud runs
         run: node scripts/qa/dashboard.mjs
         env:
