@@ -127,7 +127,9 @@ async function installReasoningPreview(page: Page): Promise<void> {
       `);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await expect(prompt(page)).toBeEnabled();
 }
 
@@ -172,9 +174,9 @@ async function expectEffortPresentationUnchanged(page: Page): Promise<void> {
 }
 
 test.beforeEach(async ({ page }, info) => {
-  // installHistoryFixture supplies its own preview route and the same workspace checks.
-  // Install it before first navigation so WebKit never swaps the running app mid-load.
-  if (info.tags.includes('@history-fixture')) return;
+  // Custom fixtures install their own preview routes before the first navigation.
+  // Avoid swapping a running WebKit page while imports are still in flight.
+  if (info.tags.includes('@history-fixture') || info.tags.includes('@preview-fixture')) return;
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: previewBody(await response.text()) });
@@ -532,7 +534,7 @@ test('loads full model names, searches names or IDs, and saves the harness invoc
   await expect(prompt(page)).toHaveValue('Keep the draft while loading model names');
 });
 
-test('offers only reported reasoning efforts and remembers the selected effort for each task', async ({ page }) => {
+test('offers only reported reasoning efforts and remembers the selected effort for each task', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await prompt(page).fill('Keep this draft while choosing reasoning effort');
   await modelTrigger(page).click();
@@ -686,7 +688,7 @@ test('keeps the reasoning bar in the theme accent at every level while dragging,
   await page.evaluate(() => (window as any).__closeColorEffortPicker());
 });
 
-test('keeps the reasoning menu stationary during delayed effort saves', async ({ page }) => {
+test('keeps the reasoning menu stationary during delayed effort saves', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.setViewportSize({ width: 860, height: 450 });
   await installReasoningPreview(page);
   await prompt(page).fill('Keep this draft while adjusting effort');
@@ -738,7 +740,7 @@ test('keeps an identical reasoning catalog refresh from rebuilding or scrolling 
   await page.evaluate(() => (window as any).__closeStableEffortPicker());
 });
 
-test('preserves reasoning effort when changing projects and resets it when changing model or harness', async ({ page }) => {
+test('preserves reasoning effort when changing projects and resets it when changing model or harness', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -783,7 +785,7 @@ test('preserves reasoning effort when changing projects and resets it when chang
   await expect(reasoningSlider(page)).toHaveValue('1');
 });
 
-test('keeps task selection and drafts intact when a reasoning save finishes after navigation', async ({ page }) => {
+test('keeps task selection and drafts intact when a reasoning save finishes after navigation', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await prompt(page).fill('Original task draft');
   await page.evaluate(() => { (window as any).__venkyHoldEffort = true; });
@@ -805,7 +807,7 @@ test('keeps task selection and drafts intact when a reasoning save finishes afte
   await expect(modelTrigger(page)).toContainText('High');
 });
 
-test('preserves composer focus and selection when a reasoning save finishes after returning to its task', async ({ page }) => {
+test('preserves composer focus and selection when a reasoning save finishes after returning to its task', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.evaluate(() => { (window as any).__venkyHoldEffort = true; });
   await modelTrigger(page).click();
@@ -823,7 +825,7 @@ test('preserves composer focus and selection when a reasoning save finishes afte
   expect(await prompt(page).evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd])).toEqual([8, 17]);
 });
 
-test('keeps the previous reasoning choice when saving a new effort fails', async ({ page }) => {
+test('keeps the previous reasoning choice when saving a new effort fails', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await modelTrigger(page).click();
   await reasoningSlider(page).press('End');
@@ -842,7 +844,7 @@ test('keeps the previous reasoning choice when saving a new effort fails', async
   await expect(reasoningSlider(page)).toHaveAttribute('aria-valuetext', 'High');
 });
 
-test('hides unsupported reasoning and context metadata without inventing values', async ({ page }) => {
+test('hides unsupported reasoning and context metadata without inventing values', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.locator('.task-item[data-id="session-3"]').click();
   await modelTrigger(page).click();
@@ -1670,8 +1672,9 @@ test('expands saved tool commands and file contents after reloading the conversa
 
 test('coalesces live tool updates while preserving expansion and saves their details', async ({ page }) => {
   await page.clock.install();
-  await page.reload();
+  await page.goto('/');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -2037,7 +2040,7 @@ test('keeps saved errors visible outside a collapsed tool turn', async ({ page }
   await expect(toolByName(page, 'Bash')).toHaveAttribute('data-tool-status', 'failed');
 });
 
-test('keeps live approvals and errors actionable while tool activity is collapsed', async ({ page }) => {
+test('keeps live approvals and errors actionable while tool activity is collapsed', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     const source = await response.text();
