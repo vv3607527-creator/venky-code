@@ -282,8 +282,8 @@ test.describe('terminal', () => {
     await expect(prompt).toBeFocused();
     await insertOff.click();
     await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toEqual([
-      { terminalId: 'terminal-2', data: '^[[200~/raw on^[[201~' },
-      { terminalId: 'terminal-2', data: '^[[200~/raw off^[[201~' },
+      { terminalId: 'terminal-2', data: '\x1b[200~/raw on\x1b[201~' },
+      { terminalId: 'terminal-2', data: '\x1b[200~/raw off\x1b[201~' },
     ]);
     expect(await calls(page, 'send_message')).toHaveLength(0);
     expect(await calls(page, 'close_terminal')).toHaveLength(0);
@@ -327,7 +327,7 @@ test.describe('terminal', () => {
     await expect.poll(async () => (await calls(page, 'close_terminal')).map((call: any) => call.args.terminalId)).toEqual(['terminal-2']);
     await insert.click();
     await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toEqual([
-      { terminalId: 'terminal-3', data: '^[[200~/raw off^[[201~' },
+      { terminalId: 'terminal-3', data: '\x1b[200~/raw off\x1b[201~' },
     ]);
     expect(await calls(page, 'send_message')).toHaveLength(0);
   });
