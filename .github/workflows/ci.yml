@@ -150,3 +150,75 @@ jobs:
     uses: ./.github/workflows/qa-desktop.yml
     with:
       lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
+
+  visual:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d6bc940ff6137db68a2b67f2c495d2590ed6f244
+          path: reference
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit
+          npm ci --prefix reference --no-audit
+          npm ci --prefix website --no-audit
+          npm run site:build
+          npx playwright install --with-deps webkit
+      - name: Generate expected images from the pinned source
+        run: BASELINE=1 npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=all
+      - name: Compare workspace and settings, exercise mobile website
+        run: npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none
+      - name: Save only synthetic QA screenshots for one day
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-${{ github.job }}-${{ github.run_attempt }}
+          path: qa-images/*.jpg
+          retention-days: 1
+          if-no-files-found: warn
+  simulator:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["simulator","all"]'), inputs.lab)
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --prefix website --no-audit && npm run site:build
+      - name: Verify requests from iPhone and iPad Safari for the website only
+        run: bash scripts/qa/safari.sh
+      - name: Save only synthetic QA screenshots for one day
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-${{ github.job }}-${{ github.run_attempt }}
+          path: qa-images/*.jpg
+          retention-days: 1
+          if-no-files-found: warn
+  audit:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["audit","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Audit dependencies and report stale packages
+        run: |
+          failed=0
+          for area in . mobile relay website; do
+            echo "::group::$area"
+            (cd "$area" && npm audit --audit-level=high) || failed=1
+            (cd "$area" && npm outdated --package-lock-only) || { [[ $? == 1 ]] || failed=1; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
