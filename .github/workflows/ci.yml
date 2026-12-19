@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, patch-preview, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, targeted, patch-preview, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -252,3 +252,40 @@ jobs:
             ) || failed=1
           done
           exit "${failed:-0}"
+
+  targeted:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'targeted'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Review scoped security updates
+        run: |
+          for root in . website mobile; do
+            (
+              cd "$root"
+              cp package-lock.json "$RUNNER_TEMP/before.json"
+              case "$root" in
+                .) packages="vite dompurify source-map-js";;
+                mobile) packages="cross-spawn node-forge terser ws semver";;
+                website) packages="vite devalue sharp undici source-map-js zod semver smol-toml";;
+              esac
+              npm update $packages --package-lock-only --ignore-scripts --no-audit --no-fund
+              node --input-type=commonjs - "$root" <<'NODE'
+          const packages = require('./package-lock.json').packages
+          const before = require(process.env.RUNNER_TEMP+'/before.json').packages
+          for (const name of new Set([...Object.keys(before), ...Object.keys(packages)])) {
+            const old = before[name], now = packages[name]
+            if (JSON.stringify(old)===JSON.stringify(now)) continue
+            console.log('REVIEW',process.argv[2],name, old?.version,now?.version)
+            if (old && now && old.version!==now.version && old.version.split('.')[0]===now.version.split('.')[0] && now.resolved?.startsWith('https://registry.npmjs.org/')) {
+              console.log('PACKAGE',JSON.stringify([process.argv[2],name,old.version,now]))
+            }
+          }
+          NODE
+              git diff --stat
+            )
+          done
