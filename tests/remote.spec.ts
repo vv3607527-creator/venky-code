@@ -62,6 +62,7 @@ async function chooseStudio(page: Page) {
 
 test('the computer choice offers setup before sign-in and one row per computer after', async ({ page }) => {
   await page.goto('/');
+  await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-1');
   await page.locator('.new-task-button').click();
   // Signed out, Run on still shows so other computers can be set up from it.
   await page.locator('#composer-computer').click();
