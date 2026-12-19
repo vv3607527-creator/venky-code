@@ -1,0 +1,48 @@
+# VENKY Code cloud QA
+
+Use the [CI dispatcher](../.github/workflows/ci.yml) on a reviewed branch of the public repository. All lab jobs use standard GitHub-hosted machines. No schedules, publication, deployment, signing keys or provider logins are required. Manual verification never calls the release workflow.
+
+## Operating the lab
+
+1. Confirm the ref and recent changes in GitHub. Check visibility, storage, active jobs and [billing](https://github.com/settings/billing). Stop if a run might be billable. Keep the working copy untouched. Use a new cloud branch for repairs.
+2. Use an existing authorized GitHub CLI session. The following example sends metadata only. No checkout, local build, SDK, artifact download or emulator is needed.
+
+   ```powershell
+   $repo = 'vv3607527-creator/venky-code'
+   $ref = 'codex/venky-cross-platform-qa'
+   gh api "repos/$repo" --jq .visibility
+   gh api "repos/$repo/actions/cache/usage"
+   gh api "repos/$repo/actions/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired==false) | .size_in_bytes] | add'
+   gh api "repos/$repo/actions/workflows/ci.yml/dispatches" -f "ref=$ref" -f "inputs[lab]=visual" -F return_run_details=true
+   ```
+3. Change the lane to match the affected area. The dispatch response links to Actions. While this branch is unmerged, the default branch's web form may omit the lane picker. The [project skill](../.agents/skills/venky-cross-platform-qa/SKILL.md) includes a Bash helper for environments where the files already exist. Use the API above on storage-constrained machines. The skill becomes discoverable when Codex opens a workspace containing this branch.
+4. Review the first failing step. Inspect annotations, test counts, console diagnostics, performance samples, screenshot diffs and crash evidence on GitHub. Keep the failed run. Reproduce under the same label, apply a minimal patch, rerun the failing lane and adjacent suites, then verify new builds. A timeout or an unavailable simulator is a coverage gap. Never relax a threshold to claim success.
+5. Dispatch `dashboard` last. Open the run summary. It reads the latest 80 manual CI runs on that branch and the newest 100 artifacts. It lists last green runs, timestamps, architecture, job logs, elapsed time, available test counts, recent performance samples and retained evidence. Historical results belong to their linked commits. A missing metric is unknown. Compare like-for-like hosts and workloads and repeat before treating a timing change as a regression.
+
+## Selective jobs
+
+| Input | Work and limits |
+| --- | --- |
+| ci / web | Existing build, TypeScript, Node, release tests and Astro website. ci also runs Linux Rust tests and Clippy. Existing automatic CI skips documentation-only changes. |
+| regression / chromium / webkit | Both engines or one, split into four shards per engine. Existing full Chrome suite or configured WebKit subset on Ubuntu with preview IPC. These simulate agent runs, threads, terminals, files, GitHub, remote control and other desktop operations. No real agents are charged. |
+| sanitizer | Both browser engines, rich questions, custom views, Markdown and missing sanitized fragments. |
+| visual | WebKit workspace and Settings in both themes. The reference is built separately from d6bc940 on the same runner. The candidate cannot update it. Pixel difference ceiling is 0.2%. Also checks touch navigation, overflow, orientation, offline DOM retention and reconnection on the website at 375×667, 430×932, 768×1024 and 1024×1366 plus rotations. Offline reload is unverified. |
+| simulator | System browser on installed Xcode iPhone and iPad simulators. Checks HTTP 200 from a loopback website and saves JPEGs. No native iOS app or provisioning. |
+| mobile | Mobile and relay typechecks, tests and mobile lint. A disposable Rust crate uses the desktop source and dependency lock to open a deterministic mobile frame. No real device keys. |
+| android / android-tablet | Expo SDK 58 Android prebuild and Gradle on Ubuntu. x86_64 development APK with generated test key. API 33 phone or API 35 tablet via KVM, ADB launch, swipe, background and resume, memory and uninstall. No production signing, store submission or native iOS build. |
+| candidate / debian / fedora | Recheck the pinned [0.3.52 candidate](https://github.com/vv3607527-creator/venky-code/actions/runs/50429187099). Download happens only on runners. For new candidates review origin, source SHA, workflow path, success, version, digest and expiry before updating the constants in qa-desktop.yml and dashboard.mjs. Expired assets require a new authorized candidate. |
+| desktop / linux / linux-arm / windows / windows-arm / mac-intel / mac-arm | Build the selected development installers from the dispatch ref with fast QA compiler settings. Validate checksums and run platform checks. A locally compiled developer app can be opened via ordinary macOS Launch Services. Downloaded DMGs only receive distribution checks. Never override Gatekeeper. |
+| audit / patch-preview | npm audit fails at high severity. Outdated packages are advisory. Preview mutates ephemeral lockfiles only and may suggest major transitive changes. Review every version and retain the original audit failure until fixed. Use the previous candidate SBOM for historical native dependency coverage. |
+| all | Expensive manual combination. Prefer individual lanes. Separate dashboard, pinned candidate, tablet and patch-preview jobs remain opt-in. |
+
+## Maintenance and evidence
+
+The [desktop verifier](../.github/workflows/qa-desktop.yml) reuses scripts/release. Production packaging, optimized builds, signing, provenance and release approval remain separate. Fresh development binaries stay on ephemeral runners because public Actions artifacts are visible to repository readers. Only synthetic screenshots are retained for one day. Never include personal accounts, project files, runner environment dumps or private crash data in evidence. Existing public candidate assets keep their original expiry.
+
+GitHub-hosted Linux and Windows environments use clean machines. The two distribution containers use a non-root account with runtime networking disabled. They share Ubuntu's kernel. Xvfb verifies X11 and cannot prove a complete Wayland desktop or portal integration. AppImage, NSIS and DMG are the supported packages here. DEB and RPM are outside the existing release configuration.
+
+The repository contains an Expo companion and an Astro product site. There is no identified installable iOS PWA entry in this tree. An authorized PWA source or URL is required for Add to Home Screen, standalone mode, service-worker cache, offline relaunch, safe-area, real keyboard, pairing and authenticated mobile workflows. Preserve sideloading and the current distribution policy. Never substitute the desktop preview or website for the companion.
+
+For a failure record the target and source, environment, first failing assertion, minimal reproduction, user impact, suspected cause, patch, rerun URL, remaining risk and owner decision. Distinguish PASS for a verified scope, FAIL for an observed failure, PARTIAL for incomplete coverage, BLOCKED for an unavailable prerequisite and NOT TESTED for unexecuted work.
+
+See [cost controls](qa-cost.md) and [verification results](qa-results.md).
