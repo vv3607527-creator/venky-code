@@ -371,8 +371,9 @@ jobs:
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
           if [[ "$ENGINE" == webkit && "$RUNNER_OS" == Linux ]]; then
-            # Use the Linux desktop port on a virtual X display on this GPU-less host.
-            xvfb-run -a -s "-screen 0 1920x1200x24" npx playwright test -c website/playwright.config.ts --project="webkit-*" --headed --trace=off --reporter=dot
+            # Use Mesa on a virtual display for the Linux WebKit compositor.
+            export WEBKIT_FORCE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
+            xvfb-run -a -s "-screen 0 1920x1200x24" npx playwright test -c website/playwright.config.ts --project="webkit-*" --trace=off --reporter=dot
           else
             npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
           fi
