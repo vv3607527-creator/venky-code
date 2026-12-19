@@ -51,11 +51,16 @@ async function navigate(page: Page, address: string): Promise<void> {
 }
 
 test.describe('browser workspace', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page }, info) => {
+    if (info.tags.includes('@file-link-example')) {
+      await page.addInitScript(() => { (window as any).__fileLinkExample = true; });
+    }
     await installPreviewProbe(page);
     await page.goto('/');
     await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
     await expect(page.locator('#inspector')).toBeVisible();
+    // Opening the + menu before the initial changes render can replace its anchor.
+    await expect(page.locator('#inspector-content .changes-view')).toBeVisible();
   });
 
   test('HTML previews in the browser with a separate source action, and images open in a tab that can preview them', async ({ page }) => {
@@ -94,9 +99,7 @@ test.describe('browser workspace', () => {
     expect(await commandCalls(page, 'browser_open')).toEqual([]);
   });
 
-  test('response filenames open browser previews and source files in conversation and board', async ({ page }) => {
-    await page.addInitScript(() => { (window as any).__fileLinkExample = true; });
-    await page.reload();
+  test('response filenames open browser previews and source files in conversation and board', { tag: '@file-link-example' }, async ({ page }) => {
     const response = page.locator('.message-content').filter({ hasText: 'Open the page' });
     await response.getByRole('button', { name: 'the page', exact: true }).click();
     await expect(browserUrl(page)).toHaveValue(/\/index\.html$/);

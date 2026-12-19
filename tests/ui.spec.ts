@@ -2551,7 +2551,7 @@ test('filters projects and keeps the active project when returning to all projec
   await expect(projectFilter(page)).toHaveText('All projects');
 });
 
-test('removes the old project inspector actions while the new task history loads', async ({ page }) => {
+test('removes the old project inspector actions while the new task history loads', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     const source = await response.text();
@@ -2560,7 +2560,9 @@ test('removes the old project inspector actions while the new task history loads
     const body = source.replace(marker, `$& if (args.sessionId === 'session-4') await new Promise(resolve => { window.__venkyReleaseMessages = resolve; });`);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.locator('.inspector-tabs [data-action="tab-changes"]').click();
   await expect(changeFiles(page)).toHaveCount(3);
   await expect(changeFiles(page).first().locator('.diff-viewer')).toBeVisible();
