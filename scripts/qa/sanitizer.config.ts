@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: '../../tests',
-  testMatch: ['**/sanitizer.spec.ts', '**/agent-input.spec.ts', '**/generative-ui.spec.ts', '**/markdown.spec.ts'],
+  testMatch: ['**/approval-modes.spec.ts', '**/sanitizer.spec.ts', '**/agent-input.spec.ts', '**/generative-ui.spec.ts', '**/markdown.spec.ts'],
   webServer: { command: 'npm run dev', cwd: process.cwd(), port: 1420 },
   reporter: 'list',
   timeout: 45000,
