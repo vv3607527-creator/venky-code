@@ -1,0 +1,48 @@
+name: Desktop dependency evidence
+on:
+  push:
+    branches: [test/desktop-dependency-evidence]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check signing configuration without exposing values
+        env:
+          SIGNING: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_SIGNING_IDENTITY != '' }}
+          NOTARIZATION: ${{ secrets.APPLE_API_PRIVATE_KEY != '' && secrets.APPLE_API_KEY != '' && secrets.APPLE_API_ISSUER != '' }}
+        run: echo "Developer ID configured=$SIGNING; notarization configured=$NOTARIZATION"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: venky-sbom-0.3.52
+          run-id: 50348606328
+          github-token: ${{ github.token }}
+          path: original
+      - name: Rescan original inventories
+        run: |
+          curl -fsSL https://github.com/anchore/grype/releases/download/v0.121.0/grype_0.121.0_linux_amd64.tar.gz -o grype.tgz
+          echo '64e07133d3486115de647a66581461dccf5c732748a0a3119077395565f15519  grype.tgz' | sha256sum -c -
+          tar -xzf grype.tgz grype
+          ./grype db update
+          ./grype db status
+          for pkg in npm rust; do
+            ./grype sbom:original/venky-$pkg.cdx.json -o json -q > "$pkg.json"
+            jq -c '.matches|length, (.[]|select(.vulnerability.severity=="Critical")|[.artifact.name,.artifact.version,.vulnerability.id,.vulnerability.fix,.vulnerability.description,.matchDetails[].matcher])' "$pkg.json"
+          done
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          path: source
+      - name: Inspect normal vs build dependencies
+        working-directory: source/src-tauri
+        run: |
+          for pkg in $(jq -r '.matches[]|select(.vulnerability.severity=="Critical")|.artifact.name+"@"+.artifact.version' ../../rust.json); do
+            for triple in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin; do
+              echo "$triple $pkg"
+              cargo tree --locked -q --target "$triple" -e normal -i "$pkg" | head -35
+            done
+            cargo tree --locked -q --target all -i "$pkg" | head -55
+          done
