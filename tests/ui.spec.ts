@@ -1874,7 +1874,7 @@ test('keeps legacy tool output readable without duplicate completion placeholder
   await expect(toolByName(page, 'Tool finished')).toHaveCount(0);
 });
 
-test('collapses turn activity into one compact row while keeping the final answer visible', async ({ page }) => {
+test('collapses turn activity into one compact row while keeping the final answer visible', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Make search feel instant.', at: 0 },
     { role: 'assistant', content: 'I’ll trace how the search input updates the results, then check the keyboard interactions.', at: 5000 },
@@ -1924,14 +1924,15 @@ async function showTurnFixture(page: Page, entries: Array<{ role: string; conten
     expect(source).toMatch(marker);
     await route.fulfill({ response, body: previewBody(source.replace(marker, `messages['session-4'] = ${JSON.stringify(fixture)}; const providers =`)) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
 }
 
 const turnTool = (id: string, name: string, status = 'completed') => JSON.stringify({ type: 'tool_activity', version: 1, id, name, status, input: `${name} input`, output: `${name} output` });
 
-test('tool activity settings persist expanded and collapsed groups with compact spacing', async ({ page }) => {
+test('tool activity settings persist expanded and collapsed groups with compact spacing', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Inspect these files.', at: 0 },
     // Narration keeps this a grouped turn; a tool-only turn hangs its steps off the rail instead (agent-traces.spec.ts).
@@ -1976,7 +1977,7 @@ test('tool activity settings persist expanded and collapsed groups with compact 
   await expect(turn).not.toHaveAttribute('open', '');
 });
 
-test('times each tool turn independently using saved durations and labels older estimates', async ({ page }) => {
+test('times each tool turn independently using saved durations and labels older estimates', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'First task', at: 0, turnDurationMs: 83_000 },
     { role: 'assistant', content: 'First task progress', at: 5000 },
@@ -2023,7 +2024,7 @@ test('times each tool turn independently using saved durations and labels older 
   await expect(turns.nth(2).locator('.turn-activity-summary')).toHaveAttribute('title', 'Worked for about 1m 0s');
 });
 
-test('keeps saved errors visible outside a collapsed tool turn', async ({ page }) => {
+test('keeps saved errors visible outside a collapsed tool turn', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Run the check', at: 0, turnDurationMs: 23_000 },
     { role: 'assistant', content: 'Running the project check.', at: 1000 },
