@@ -410,11 +410,14 @@ test('layout preferences collapse the sidebar, reclaim its width, and restore bo
   await expect(prompt(page)).toBeEnabled();
   await expect(page.locator('.sidebar')).toBeHidden();
   await expect(toggle).toHaveAccessibleName('Show sidebar');
+  await expect(prompt(page)).toHaveAttribute('data-session-id', 'session-1');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await toggle.click();
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.locator('.brand>#sidebar-toggle')).toBeVisible();
   await expect.poll(() => sidebarWidth(page)).toBe(350);
   expect(await page.evaluate(() => localStorage.getItem('venky.sidebarCollapsed'))).toBe('false');
+  await page.waitForLoadState('networkidle');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(prompt(page)).toBeEnabled();
   await expect(toggle).toHaveAccessibleName('Hide sidebar');
