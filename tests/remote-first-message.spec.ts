@@ -28,6 +28,7 @@ async function next(page: Page) {
 const userMessages = (page: Page, text: string) => page.locator('#transcript .user-message').filter({ hasText: text });
 
 test('the first prompt to another computer shows at once, with the start stages in its turn', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).__remoteReplyHold = true; });
   await sendToStudio(page, 'Run the slow suite over there');
   const status = page.locator('#stream-region .live-status');
   // Still connecting: the host has not answered, yet the prompt is in the thread.
@@ -50,6 +51,7 @@ test('the first prompt to another computer shows at once, with the start stages 
   // The host's events stream in under the prompt, before the run ends.
   await expect(page.locator('#stream-region .live-text')).toContainText('This is the browser preview');
   await expect(userMessages(page, 'Run the slow suite over there')).toHaveCount(1);
+  await page.evaluate(() => { (window as any).__remoteReplyHold = false; });
   // After the run, history (copied from the host) holds exactly one copy.
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('#transcript .agent-message.message').filter({ hasText: 'Open the native VENKY Code app' }).first()).toBeVisible();
