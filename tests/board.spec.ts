@@ -76,10 +76,14 @@ test.describe('project board', () => {
     await expect(board(page)).toBeHidden();
     await expect(prompt(page)).toHaveValue('Keep this unsent conversation draft');
     await openBoard(page);
-    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(board(page)).toBeVisible();
     await page.getByRole('button', { name: 'Conversation view', exact: true }).click();
-    await page.reload();
+    await expect(board(page)).toBeHidden();
+    await expect(prompt(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(board(page)).toBeHidden();
     await expect(prompt(page)).toBeVisible();
     expect(errors).toEqual([]);
