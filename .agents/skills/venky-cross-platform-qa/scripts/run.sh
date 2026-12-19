@@ -4,7 +4,7 @@ export GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
 repo=vv3607527-creator/venky-code
 ref=${QA_REF:-${GITHUB_REF_NAME:-codex/venky-cross-platform-qa}}
 case "${1:-}" in
-  regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|candidate) ;;
+  android-both|avd|regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|candidate) ;;
   *) echo "Specify a documented lane" >&2; exit 2;;
 esac
 [[ $ref =~ ^[A-Za-z0-9._/-]+$ && $ref != *..* ]] || exit 2

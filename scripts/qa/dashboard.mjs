@@ -25,12 +25,12 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times are elapsed seconds, not a bill.');
 write('\n|Lane and environment|Source / log|UTC|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green run in window|');
 write('|---|---|---|---|---|---|---|---|---|');
-const lanes = ['regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
   const linux = log.match(/\d+ +venky +(\d+:\d+) +([\d.]+) +(\d+)/);
-  const ready = [...log.matchAll(/preview ready ms (\d+)/g)].map(m=>m[1]);
+  const ready = [...log.matchAll(/preview ready ms (\d+)/g)].slice(-2).map(m=>m[1]);
   const android = log.match(/TOTAL PSS:\s+(\d+)/);
   return linux ? linux[2]+'% CPU, '+linux[3]+' KiB RSS' : ready.length ? 'Ready '+ready.join('/')+' ms' : android ? android[1]+' KiB PSS' : '—';
 };
@@ -49,13 +49,14 @@ for (const lane of lanes) {
     const elapsed = done && job.started_at ? Math.round((Date.parse(job.completed_at)-Date.parse(job.started_at))/1000)+'s' : '—';
     const rawLog = done ? await api('actions/jobs/'+job.id+'/logs',true).catch(()=>'') : '';
     const log = rawLog.replace(/\x1b\[[0-9;]*m/g,'');
-    const mac = job.labels.some(s=>s.startsWith('macos')) && job.name.includes('verify');
-    const partial = mac || job.name==='simulator' || (job.name==='android' && !log.includes('passed install'));
+    const mac = job.labels.some(s=>s.toLowerCase().startsWith('macos')) && job.name.includes('verify');
+    const partial = mac || job.name==='simulator' || lane==='avd' || (job.name==='android' && lane!=='avd' && !log.includes('Success'));
     const state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
-    const good=totals(log,'pass'), bad=totals(log,'fail');
+    const counts = lane==='visual' ? log.split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
+    const good=totals(counts,'pass'), bad=totals(counts,'fail');
     const checks = good+bad ? good+' / '+bad : '—';
     const install = job.steps.find(s=>/Install, check responsiveness|Boot emulator/.test(s.name));
-    const installed = install?.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
+    const installed = lane==='avd' ? '—' : install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
     const perf = metric(log);
     const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
     write('|'+[lane+' · '+label+' · '+clean(job.labels.join(' ')),link,run.created_at.slice(0,10),state,checks,installed,elapsed,perf,latest].join('|')+'|');
@@ -70,6 +71,7 @@ for (const lane of lanes) {
   }
 }
 write('\nPass is scoped to the named job. Desktop browsers use fixtures. Macs require separate distribution clearance. Simulator is website only. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Counts cover test summaries printed by tools.');
+write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- Mobile Safari checks the product website only. Physical devices, PWA installation and authenticated end-to-end actions remain outside the evidence.\n- The audit must remain red while high findings are present.');
 write('\n## Cloud evidence\n'+(links.join(' · ') || 'No active screenshots in this window.'));
 for (const a of active.filter(a=>a.workflow_run?.id===50429187099 && a.name.startsWith('venky-'))) write('- ['+clean(a.name)+']('+base+'/actions/runs/50429187099/artifacts/'+a.id+') expires '+a.expires_at.slice(0,10));
 if (history.length) write('\n## Performance samples\n- '+history.join('\n- '));
