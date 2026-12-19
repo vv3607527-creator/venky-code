@@ -149,3 +149,9 @@ test('reports a missing squashfs-tools installation', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('Tauri 2.12 native GTK backend selection survives repacking', () => {
+  const native = HOOK.replace('export GDK_BACKEND=x11', '# export GDK_BACKEND=x11');
+  assert.equal(respectGdkBackend(native), native);
+  assert.throws(() => respectGdkBackend(native + 'export GDK_BACKEND=unknown\n'), /no longer contains/);
+});

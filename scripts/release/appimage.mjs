@@ -7,9 +7,8 @@
 // rebuilt with the same runtime, compression and block size. Hosts then use their
 // own Wayland/EGL stack, as they already do for libGL and their GPU drivers.
 //
-// The same pass makes linuxdeploy-plugin-gtk's hook keep a GDK_BACKEND the user set
-// (it forces x11), so a host whose Xwayland can't present the window can run the
-// AppImage on GTK's Wayland backend with GDK_BACKEND=wayland.
+// Older GTK hooks force X11. Preserve a user override on those builds and
+// keep native backend selection on newer Tauri builds.
 import { execFile } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { chmod, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -35,10 +34,13 @@ export const GTK_HOOK = 'apprun-hooks/linuxdeploy-plugin-gtk.sh';
 const FORCED_BACKEND = /^([ \t]*)export GDK_BACKEND=x11(?=[ \t]*(?:#.*)?$)/gm;
 const DEFAULT_BACKEND = 'export GDK_BACKEND="${GDK_BACKEND:-x11}"';
 
-/** The GTK hook with X11 as a default instead of forced. Throws if the hook changed shape. */
+/** Only rewrite the legacy forced X11 setting. */
 export function respectGdkBackend(script) {
   const rewritten = script.replace(FORCED_BACKEND, (_, indent) => `${indent}${DEFAULT_BACKEND}`);
   if (rewritten !== script || script.includes(DEFAULT_BACKEND)) return rewritten;
+  // Tauri CLI 2.12 leaves the X11 setting commented out.
+  const active = script.split('\n').filter(line => !line.trimStart().startsWith('#'));
+  if (active.includes('export GTK_DATA_PREFIX="$APPDIR"') && !active.some(line => line.includes('GDK_BACKEND'))) return script;
   throw new Error(`${GTK_HOOK} no longer contains "export GDK_BACKEND=x11"; update respectGdkBackend in scripts/release/appimage.mjs.`);
 }
 
