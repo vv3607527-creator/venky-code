@@ -343,15 +343,16 @@ jobs:
 
   site-browser:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","browser-extras","browser-complete"]'), inputs.lab)
-    runs-on: ubuntu-24.04
+    # Exercise the animated website on the native WebKit platform.
+    runs-on: ${{ matrix.engine == 'webkit' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        profile: [chrome, webkit-desktop, webkit-mobile, webkit-mobile-reduced-motion]
+        engine: [chrome, webkit]
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
-      PROFILE: ${{ matrix.profile }}
+      ENGINE: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -362,17 +363,14 @@ jobs:
           npm ci --no-audit
           npm ci --prefix website --no-audit
           npm run site:build
-      - if: startsWith(matrix.profile, 'webkit-')
+      - if: matrix.engine == 'webkit'
         run: npx playwright install --with-deps webkit
       - name: Verify desktop, mobile and reduced motion against the loopback preview
         run: |
-          if [[ "$PROFILE" == chrome ]]; then
+          if [[ "$ENGINE" == chrome ]]; then
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
-            npx playwright test -c website/playwright.config.ts --project="chrome-*" --reporter=dot
-          else
-            # Isolate each software-rendered WebKit viewport on its own host.
-            npx playwright test -c website/playwright.config.ts --project="$PROFILE" --workers=1 --trace=off --reporter=dot
           fi
+          npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
 
   sanitizer:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
