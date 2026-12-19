@@ -56,4 +56,6 @@ adb shell dumpsys meminfo "$pkg" | grep 'TOTAL'
 mkdir -p qa-images
 adb exec-out screencap -p > "qa-images/$PROFILE.png"
 adb uninstall "$pkg"
-echo "Android API $api $size x86_64 virtual device passed install, launch, resume and uninstall." >> "$GITHUB_STEP_SUMMARY"
+observed=$(node -e 'const png=require("node:fs").readFileSync(process.argv[1]); console.log(png.readUInt32BE(16)+"x"+png.readUInt32BE(20))' "qa-images/$PROFILE.png")
+if [[ $observed != "$size" ]]; then echo "::warning::Emulator capture differs from requested size ($observed vs $size)"; fi
+echo "Android API $api x86_64 virtual device passed install, launch, resume and uninstall. Requested $size and captured $observed." >> "$GITHUB_STEP_SUMMARY"
