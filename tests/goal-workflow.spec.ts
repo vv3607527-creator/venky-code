@@ -21,6 +21,9 @@ test.beforeEach(async ({ page }) => {
     await route.fulfill({ response, body: source.replace(/switch\s*\(command\)\s*\{/, `
       window.__goalCalls ??= [];
       window.__goalCalls.push({command,args:structuredClone(args)});
+      if (command === 'codex_command' && args.request?.action === 'usage' && window.__holdUsage) {
+        await new Promise(resolve => { window.__releaseUsage = resolve; });
+      }
       window.__goalTask = id => structuredClone(session(id));
       window.__goalEmit = event => {
         if (event.kind === 'goal') session(event.sessionId).goalState = structuredClone(event.data);
@@ -185,4 +188,24 @@ test('goal workflow honors command arguments and rejects invalid fast settings w
   await command(page, '/usage daily');
   await expect(page.getByRole('listbox', { name: 'Daily token use' })).toBeFocused();
   await expect(page.locator('.heatmap-readout')).toContainText('3,420 tokens');
+});
+
+test('goal workflow keeps the new daily usage panel live across a delayed close event', async ({ page }) => {
+  await command(page, '/resume architecture');
+  await expect(page.getByRole('radio', { name: /Review project architecture/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.evaluate(() => { (window as any).__holdUsage = true; });
+  await command(page, '/usage daily');
+  await page.waitForFunction(() => typeof (window as any).__releaseUsage === 'function');
+  const dialog = page.locator('#dialog');
+  await expect(dialog).toBeVisible();
+  // The dialog is shared. A queued close from Resume can arrive while Usage is loading.
+  await dialog.evaluate(node => {
+    node.dispatchEvent(new Event('close'));
+    (window as any).__releaseUsage();
+  });
+  await expect(page.getByRole('listbox', { name: 'Daily token use' })).toBeFocused();
+  await expect(page.locator('.heatmap-readout')).toContainText('3,420 tokens');
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
 });
