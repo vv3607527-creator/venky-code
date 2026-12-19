@@ -40,11 +40,15 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.grid) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 55
     env:
       EXPECTED_ARCH: ${{ matrix.arch }}
       RELEASE_TARGET: ${{ matrix.target }}
       PUBLISHING: 'false'
+      # QA-only binaries. Keep the release workflow and its optimization profile untouched.
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -88,13 +92,18 @@ jobs:
         name: Install, check responsiveness and uninstall in fresh VM
         shell: pwsh
         run: ./scripts/release/check-windows.ps1
-      - if: runner.os == 'macOS'
+      - if: runner.os == 'macOS' && !matrix.reuse
+        name: Local development app window and normal quit
+        timeout-minutes: 3
+        run: bash scripts/qa/mac.sh
+      - if: always() && runner.os == 'macOS'
         name: Check DMG and distribution policy
         run: bash scripts/release/check-macos.sh
       - if: runner.os == 'Linux' && !matrix.image
         name: AppImage startup, X11 and process diagnostics
         run: xvfb-run -a -s '-screen 0 1440x940x24' dbus-run-session -- bash scripts/qa/linux.sh
       - if: matrix.image != ''
+        timeout-minutes: 12
         name: Distribution container under Xvfb
         env:
           IMAGE: ${{ matrix.image }}
