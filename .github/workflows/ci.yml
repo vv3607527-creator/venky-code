@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, dashboard, patch-preview, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, sanitizer, dashboard, patch-preview, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -277,3 +277,16 @@ jobs:
           python3 -c "import pathlib,re; text=pathlib.Path('SKILL.md').read_text(); assert re.match(r'^---\nname: venky-cross-platform-qa\ndescription: .+\n---\n', text)"
         env:
           GH_TOKEN: ${{ github.token }}
+
+  sanitizer:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test -c scripts/qa/sanitizer.config.ts

@@ -2,7 +2,7 @@
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == Linux ]]
 case "$IMAGE" in
-  debian:13) install="apt-get update && apt-get install -y xvfb xauth xdotool x11-utils dbus-x11 libfuse2t64 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 xdg-utils fonts-dejavu-core procps";;
+  debian:13) install="apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends passwd xvfb xauth xdotool x11-utils dbus-x11 libfuse2t64 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 xdg-utils fonts-dejavu-core procps";;
   fedora:44) install="dnf -y install xorg-x11-server-Xvfb xorg-x11-xauth xdotool xwininfo dbus-x11 fuse-libs webkit2gtk4.1 libayatana-appindicator-gtk3 xdg-utils dejavu-sans-fonts procps-ng";;
   *) exit 2;;
 esac
