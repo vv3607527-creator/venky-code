@@ -20,6 +20,10 @@ on:
         description: 'For recheck only, give a completed regression run ID on this branch'
         type: string
         required: false
+      evidence_sha:
+        description: 'Evidence only. Require all eight screenshot groups from this full commit SHA'
+        type: string
+        required: false
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -491,14 +495,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
-      - name: Select latest synthetic evidence on this branch
+      - name: Select synthetic evidence on this branch
         env:
           GH_TOKEN: ${{ github.token }}
+          EVIDENCE_SHA: ${{ inputs.evidence_sha }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch] | @tsv' > "$RUNNER_TEMP/index"
+          [[ -z $EVIDENCE_SHA || $EVIDENCE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
           declare -A seen
-          while IFS=$'\t' read -r run name branch; do
+          while IFS=$'\t' read -r run name branch revision; do
+            [[ -z $EVIDENCE_SHA || $revision == "$EVIDENCE_SHA" ]] || continue
             [[ $branch == "$GITHUB_REF_NAME" && $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?|linux(-arm)?|windows(-arm)?)-[0-9]+$ ]] || continue
             group=${BASH_REMATCH[1]}
             [[ -z ${seen[$group]:-} ]] || continue
@@ -507,6 +514,11 @@ jobs:
             gh run download "$run" --name "$name" --dir "evidence/$group"
             seen[$group]=1
           done < "$RUNNER_TEMP/index"
+          if [[ -n $EVIDENCE_SHA ]]; then
+            for required in android-phone android-tablet simulator linux linux-arm windows windows-arm visual; do
+              [[ -n ${seen[$required]:-} ]] || { echo "::error::Missing $required evidence at $EVIDENCE_SHA"; exit 1; }
+            done
+          fi
           sudo apt-get update -qq
           sudo apt-get install -y python3-pil tesseract-ocr
       - run: /usr/bin/python3 scripts/qa/images.py
