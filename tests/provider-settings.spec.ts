@@ -339,10 +339,18 @@ test('GitHub Copilot model discovery does not crash the picker in an existing ch
   await expect.poll(() => errors).toEqual([]);
 });
 
-test('Pi offers four approval modes with Accept edits', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('venky.provider', 'pi'));
+// The existing session uses Claude's five modes until the requested draft has loaded.
+async function startProviderDraft(page: Page, provider: string) {
+  await page.addInitScript(id => localStorage.setItem('venky.provider', id), provider);
   await page.goto('/');
+  await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-1');
   await page.locator('.new-task-button').click();
+  await expect(page.locator('.new-task-welcome')).toBeVisible();
+  await expect(page.locator(`#model-picker-trigger .provider-logo[data-provider="${provider}"]`)).toBeVisible();
+}
+
+test('Pi offers four approval modes with Accept edits', async ({ page }) => {
+  await startProviderDraft(page, 'pi');
   await page.locator('#mode-picker-trigger').click();
   const items = page.getByRole('dialog', { name: 'Permissions', exact: true }).getByRole('menuitemradio');
   await expect(items).toHaveCount(4);
@@ -371,9 +379,7 @@ test('settings organization supports Pi models and executable settings', async (
 });
 
 test('DeepSeek has a key card, four approval modes and effort levels', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('venky.provider', 'deepseek'));
-  await page.goto('/');
-  await page.locator('.new-task-button').click();
+  await startProviderDraft(page, 'deepseek');
   await page.locator('#mode-picker-trigger').click();
   const items = page.getByRole('dialog', { name: 'Permissions', exact: true }).getByRole('menuitemradio');
   await expect(items).toHaveCount(4);
@@ -389,9 +395,7 @@ test('DeepSeek has a key card, four approval modes and effort levels', async ({ 
 });
 
 test('Command Code has a key card, four approval modes and its own model list', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('venky.provider', 'commandcode'));
-  await page.goto('/');
-  await page.locator('.new-task-button').click();
+  await startProviderDraft(page, 'commandcode');
   await page.locator('#mode-picker-trigger').click();
   const items = page.getByRole('dialog', { name: 'Permissions', exact: true }).getByRole('menuitemradio');
   await expect(items).toHaveCount(4);
