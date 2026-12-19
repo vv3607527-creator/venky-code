@@ -1179,6 +1179,7 @@ test('finds and selects projects beyond the first hundred filter options', async
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await projectFilter(page).click();
   const menu = page.getByRole('dialog', { name: 'Filter projects', exact: true });
   const search = menu.getByRole('searchbox', { name: 'Search projects', exact: true });
