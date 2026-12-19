@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == Linux ]]
+case "$IMAGE" in
+  debian:13) install="apt-get update && apt-get install -y xvfb xauth xdotool x11-utils dbus-x11 libfuse2t64 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 xdg-utils fonts-dejavu-core procps";;
+  fedora:44) install="dnf -y install xorg-x11-server-Xvfb xorg-x11-xauth xdotool xwininfo dbus-x11 fuse-libs webkit2gtk4.1 libayatana-appindicator-gtk3 xdg-utils dejavu-sans-fonts procps-ng";;
+  *) exit 2;;
+esac
+docker build -t qa-distro - <<EOF
+FROM $IMAGE
+RUN $install
+RUN useradd -m qa
+USER qa
+WORKDIR /home/qa
+EOF
+docker run --rm --network none --shm-size=1g -e EXPECTED_ARCH -e RUNNER_ENVIRONMENT -e RUNNER_OS \
+  -v "$PWD/assets:/input:ro" -v "$PWD/scripts:/home/qa/scripts:ro" qa-distro \
+  bash -ec 'cp -r /input assets; chmod u+w assets; xvfb-run -a -s "-screen 0 1440x940x24" dbus-run-session -- bash scripts/qa/linux.sh'

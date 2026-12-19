@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, debian, fedora, candidate, all]
+        options: [ci, web, chromium, webkit, visual, mobile, audit, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
 run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
@@ -136,3 +136,12 @@ jobs:
         run: |
           npx playwright install --with-deps webkit
           npx playwright test -c playwright.webkit.config.ts --reporter=dot
+
+  platforms:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["candidate","desktop","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qa-desktop.yml
+    with:
+      lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
