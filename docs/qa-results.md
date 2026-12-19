@@ -4,7 +4,20 @@
 
 The QA branch starts from [d6bc940 on draft PR #2](https://github.com/vv3607527-creator/venky-code/pull/2) because that revision included the complete candidate source, its checksums and cross-platform release tooling. The separate local `sync-remaining-source` checkout at ea1ca83 was left unchanged. This report covers only the commits linked below. No merge, production deployment, version bump, signing change or release occurred.
 
-The [latest browser run](https://github.com/vv3607527-creator/venky-code/actions/runs/50462600091) recorded **1,553 passed, 11 failed and one skipped**. All 11 failed cases passed targeted reruns. Six desktop development builds completed and 20 synthetic screenshots passed the automated image review. The work remains on the QA branch.
+**Browser verification passed.** The [complete run](https://github.com/vv3607527-creator/venky-code/actions/runs/50471075818) at [e2f7e29](https://github.com/vv3607527-creator/venky-code/commit/e2f7e296931e8185488272358c06f8c5b990dba5) finished all 12 jobs on the first attempt. **1,714 checks passed, zero failed, zero flaky and one was skipped.** No browser check needed the workflow’s single permitted retry.
+
+| Scope | Passed | Skipped | Runner |
+| --- | ---: | ---: | --- |
+| Application preview in Chrome | 911 | 0 | Ubuntu 24.04 |
+| Configured application preview in WebKit | 653 | 1 | Ubuntu 24.04 |
+| Approval and sanitizer coverage across both engines | 48 | 0 | Ubuntu 24.04 |
+| Website in Chrome, three profiles | 48 | 0 | Ubuntu 24.04 |
+| Website in WebKit, three profiles | 48 | 0 | macOS 15 |
+| Visual and mobile website checks | 6 | 0 | Ubuntu 24.04 |
+
+Counts are test executions. Some security cases also run in the application shards. The two visual reference-generation cases are excluded. The only skip uses Chromium CDP to emulate reduced transparency. It passed in Chrome. The [build and typecheck](https://github.com/vv3607527-creator/venky-code/actions/runs/50470977099) at the same revision also passed all 169 unit and 57 release-script tests. No new artifacts were uploaded by the complete browser run. A [separate Linux website run](https://github.com/vv3607527-creator/venky-code/actions/runs/50470575031) passed all 48 WebKit checks.
+
+The work remains on the QA branch. Earlier runs produced six desktop development builds and 20 synthetic screenshots that passed automated review.
 
 **Release readiness is BLOCKED.** The dependency audit is red, Apple distribution has no approved signing identity or notarization ticket, and authenticated device coverage is incomplete. See [setup and maintenance](qa-lab.md), [cost controls](qa-cost.md), [the project skill](../.agents/skills/venky-cross-platform-qa/SKILL.md) and the [dashboard history](https://github.com/vv3607527-creator/venky-code/actions/workflows/ci.yml?query=branch%3Acodex%2Fvenky-cross-platform-qa+dashboard). The dashboard is a manual snapshot in the run summary.
 
@@ -64,7 +77,7 @@ The scroll test now controls the preview reply, checks position at paint, and wa
 
 The [combined failure recheck](https://github.com/vv3607527-creator/venky-code/actions/runs/50462076999) at 14df6f7 recorded 128 passed and one failed in Chrome. All 96 WebKit cases in this recheck passed. The Chrome replay advanced while the test was inspecting the first tool. The fixture now pauses its clock before sending the prompt and advances explicitly between phases. At f6fc86f, [three Chrome replay repetitions](https://github.com/vv3607527-creator/venky-code/actions/runs/50462264145), [three WebKit transcript repetitions](https://github.com/vv3607527-creator/venky-code/actions/runs/50462260549) and [all nine Chrome history cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50462400188) passed.
 
-### Latest full run and follow-up
+### Earlier application run at d3ac2b1
 
 The [full rerun at d3ac2b1](https://github.com/vv3607527-creator/venky-code/actions/runs/50462600091) **FAILED**. Chrome had 905 passed and six failed. WebKit had 648 passed, five failed and one skipped. The configured reduced-transparency emulation requires Chromium CDP. Across both engines, 1,553 passed, 11 failed and one was skipped. The original run had 203 failures across these engines. Compare the same suite scope, keeping failed runs separate from focused reruns.
 
@@ -72,11 +85,38 @@ The [full rerun at d3ac2b1](https://github.com/vv3607527-creator/venky-code/acti
 | --- | --- |
 | GitHub menu disappeared while the first simulated review was finishing. A project filter and the PDF viewer could open before task selection. | Confirm the preceding user-visible state before continuing. [Five Chrome cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50464169043) and [two WebKit cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50464172506) passed. |
 | Two terminal tests expected printable escape symbols following an earlier QA edit. | Use explicit JavaScript escape bytes in the expected bracketed-paste data. Both terminal checks passed. No terminal implementation change. |
-| The simulator split “hello” into two valid input batches and rapid pose lag reached 220.6 ms under parallel CPU load. | Control the typing interval in the test, preserving exact ordering and raw text checks. Use one worker for software-rendered simulator checks. The [automatic Chrome retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464335254) passed all six failed locations, including both simulator cases. Under parallel load the lag limit was exceeded. Full-suite execution of the new worker selection remains unverified. |
+| The simulator split “hello” into two valid input batches and rapid pose lag reached 220.6 ms under parallel CPU load. | Control the typing interval in the test, preserving exact ordering and raw text checks. Use one worker for software-rendered simulator checks. The [automatic Chrome retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464335254) passed all six failed locations, including both simulator cases. Under parallel load the lag limit was exceeded. The subsequent full runs verified the new worker selection. |
 
-On WebKit the thread-order test could finish after reload while the workspace was still empty. It now requires the unpinned task to reappear in its project before checking persistence. The [automatic WebKit retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464886489) passed all five failed locations, including both terminal checks and persisted task order. Together both engine retries passed all 11 locations from the latest full run.
+On WebKit the thread-order test could finish after reload while the workspace was still empty. It now requires the unpinned task to reappear in its project before checking persistence. The [automatic WebKit retry](https://github.com/vv3607527-creator/venky-code/actions/runs/50464886489) passed all five failed locations, including both terminal checks and persisted task order. Together both engine retries passed all 11 locations from the d3ac2b1 run.
 
-**Overall browser status — PARTIAL.** The individual retries have a narrower scope than the full suite. There is no all-green full run on the latest ref. Keep the original failure evidence and rerun the full suite on the proposed integration commit before release.
+### Verification after the fixture fixes
+
+The [application rerun at c366617](https://github.com/vv3607527-creator/venky-code/actions/runs/50465329490) recorded **1,561 passed, three failed and one skipped**. Chrome passed 910 of 911. WebKit passed 651 of 654, with two failures and one Chromium-only skip. The [single-worker Chrome shard](https://github.com/vv3607527-creator/venky-code/actions/runs/50465329490/job/155714047399) passed all 227 cases, including the simulator input checks.
+
+| Observed failure | Change and evidence |
+| --- | --- |
+| The permissions menu could still describe the previous task when the DeepSeek test opened it. | Wait for the restored session, new draft and selected provider before checking its modes. [Pi, DeepSeek and Command Code](https://github.com/vv3607527-creator/venky-code/actions/runs/50466291657) passed. The modes and permissions are unchanged. |
+| A sent image click could race the final transcript render. The Bots test also navigated twice before creating its first bot. | Wait for the saved reply before exercising the attachment buttons and reuse the already loaded sidebar. [Both WebKit checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50466690621) passed. |
+| [Website checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50465453176) found a mismatch between the displayed notice and the license in the repository. | The site imports the original license as plain text and displays the upstream fork credit. Tests check the paragraphs, credit and links. The repository license itself is unchanged. |
+| [Animated website profiles on Ubuntu WebKit](https://github.com/vv3607527-creator/venky-code/actions/runs/50465806922) hit timeouts and page closures. [An isolated mobile run](https://github.com/vv3607527-creator/venky-code/actions/runs/50466638425/job/155718153025) still failed six cases. | The complete gate runs website WebKit on standard macOS 15 and Chrome on Ubuntu. [All 96 website checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50467041313) passed with the original time limits. The application WebKit suite still runs on Ubuntu. |
+
+The complete browser workflow includes the repository’s configured application suites, the approval and sanitizer suite, all six website profiles and the visual checks. The application shards omit Playwright screencast recording during timing tests. Failure screenshots stay on the temporary runner. No application test filter, assertion, skip or time limit was loosened.
+
+The [first combined run at 4010550](https://github.com/vv3607527-creator/venky-code/actions/runs/50467394640) passed 900 application checks in Chrome and 646 in WebKit. Eleven Chrome cases and seven WebKit cases failed. One WebKit case was skipped. All 96 website checks, 48 approval and sanitizer checks, and six visual checks passed.
+
+- A retiring stream slot could briefly coexist with a completed answer. The test now waits for exactly one reply with the expected text. The launcher test starts counting idle DOM changes after all three messages render as Markdown. [Five cases passed](https://github.com/vv3607527-creator/venky-code/actions/runs/50468104773).
+- The simulated mirror can now hold a reply midstream until a test verifies Stop, Steer, or live text. A precheck waits for its first invocation. Cline and the signed-out computer picker wait for the restored task. [Eight cases passed](https://github.com/vv3607527-creator/venky-code/actions/runs/50468580310).
+- The wallpaper fixture applies changes on the next navigation. The team test drains pending module requests before reload. The narrow task menu waits for the selected thread, and the simulated install stays pending through the busy-state assertion. Reasoning and approval fixtures install their routes before the first navigation. The [WebKit check](https://github.com/vv3607527-creator/venky-code/actions/runs/50468751165) passed 12 and exposed an incorrect initial navigation in the approval case. [Three successive runs](https://github.com/vv3607527-creator/venky-code/actions/runs/50469006538) passed after correcting that fixture.
+
+At [a2eeee9](https://github.com/vv3607527-creator/venky-code/actions/runs/50469066405) the application shards reported 898 Chrome passes, 13 failures, 642 WebKit passes, 11 failures and one skip. The other four jobs passed. The preview change had displaced a history fixture hook and broke nine cases per engine. The hook was restored. [Chrome](https://github.com/vv3607527-creator/venky-code/actions/runs/50470512871) passed 19 targeted checks and [WebKit](https://github.com/vv3607527-creator/venky-code/actions/runs/50470509785) passed 11. These included the history cases, Board reloads and a parent transcript whose Markdown render could overlap mutation measurement.
+
+The Board duplicate-send test now waits for exactly one start followed by one send with the original text. The remote test holds both the first and follow-up streams until they are observed. The [Board](https://github.com/vv3607527-creator/venky-code/actions/runs/50470249148) and [mirror](https://github.com/vv3607527-creator/venky-code/actions/runs/50469969513) cases passed three repetitions each. The theme and project fixtures also wait for the restored view after reloading.
+
+The [branding guard](https://github.com/vv3607527-creator/venky-code/actions/runs/50469091969) flagged a redundant upstream name on the landing page. The summary links to the license page, which retains the full credit. The [build and unit checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50469394642) passed. A [separate run](https://github.com/vv3607527-creator/venky-code/actions/runs/50469430475) exposed an intermittent WebKit timeout in the Markdown policy check. Each policy now gets a new document. [All 48 checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50469773359) passed with the original restrictive and permissive policies.
+
+The [additional Linux website job](https://github.com/vv3607527-creator/venky-code/actions/runs/50470575031) passed 42 interactive checks in WebKit under Xvfb and six script-free checks headlessly. The script-free checks share the existing static page, and scrolling for the network test advances at paint boundaries. Earlier headless interactive and headed no-script runs hit timeouts. The two modes cover complementary cases. These browser results do not certify native devices, installer signing or a production deployment.
+
+The [three migration and project cases](https://github.com/vv3607527-creator/venky-code/actions/runs/50470948715) passed after the reload fixes. The complete run at the top of this report supersedes the earlier browser failures.
 
 ## Dependency audit
 
