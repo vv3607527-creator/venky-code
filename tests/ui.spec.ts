@@ -468,6 +468,8 @@ for (const theme of ['light', 'dark']) {
     expect(await page.evaluate(() => localStorage.getItem('another-app.theme'))).toBe('unrelated');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // Theme is set before the preview module loads. Keep the route alive through startup.
+    await expect(page.getByRole('region', { name: 'Project board', exact: true })).toBeVisible();
   });
 
   test(`keeps existing VENKY Code preferences and the ${theme} theme during migration`, async ({ page }) => {
@@ -2703,6 +2705,7 @@ test('changes the empty task project while keeping its draft, harness, model, an
   await expect(page.locator('.user-message,.agent-message')).toHaveCount(0);
   await page.reload();
   expect(await page.evaluate(() => localStorage.getItem('venky.project'))).toBe('project-2');
+  await expect(page.locator('.task-item.selected')).toHaveCount(1);
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in venky?');
 });
