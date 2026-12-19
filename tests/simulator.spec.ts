@@ -3,6 +3,12 @@ import { openInspectorTab } from './inspector-tab-helper';
 
 // The preview's pretend simulator draws a home screen at 402×874 points; nothing here
 // touches Xcode. Calls are recorded so gestures can be checked in points.
+// Software WebGL shares the hosted runner's CPUs with the browser. Run one
+// device at a time and preserve DOM traces without recording a second video.
+if (process.env.GITHUB_ACTIONS) {
+  test.describe.configure({ mode: 'default' });
+  test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+}
 test.beforeEach(async ({ page }, info) => {
   test.slow(Boolean(process.env.GITHUB_ACTIONS), 'The virtual runner renders the 3D device in software.');
   // Keep the Windows fixture below independent of this simulated Mac host.
