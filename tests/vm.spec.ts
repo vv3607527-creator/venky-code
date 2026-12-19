@@ -13,6 +13,8 @@ const cspViolations = new WeakMap<Page, string[]>();
 test.afterEach(async ({ page }) => { expect(errors.get(page) ?? []).toEqual([]); expect(cspViolations.get(page) ?? []).toEqual([]); });
 
 async function open(page: Page): Promise<void> {
+  // The simulated Tart inspector is only available on macOS.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
   const runtimeErrors: string[] = []; errors.set(page, runtimeErrors);
   page.on('pageerror', error => runtimeErrors.push(error.message));
   await page.route('**/src/preview.ts*', async route => {

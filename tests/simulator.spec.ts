@@ -3,6 +3,13 @@ import { openInspectorTab } from './inspector-tab-helper';
 
 // The preview's pretend simulator draws a home screen at 402×874 points; nothing here
 // touches Xcode. Calls are recorded so gestures can be checked in points.
+test.beforeEach(async ({ page }, info) => {
+  // Keep the Windows fixture below independent of this simulated Mac host.
+  if (!info.titlePath.includes('on Windows')) {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+  }
+});
+
 const calls = (page: Page, command: string): Promise<any[]> => page.evaluate(command => ((window as any).__simCalls ?? []).filter((entry: any) => entry.command === command), command);
 const inputs = async (page: Page) => (await calls(page, 'simulator_input')).map(entry => entry.args.input);
 
