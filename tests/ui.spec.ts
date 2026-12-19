@@ -241,7 +241,7 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
     expect(controlled).not.toBe(body);
     await route.fulfill({ response, body: previewBody(controlled) });
   });
-  await page.reload();
+  await page.goto('/?history-fixture');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
@@ -3515,6 +3515,7 @@ test('streaming keeps the transcript at the bottom after sending and leaves a re
     });
     probe.observe(element);
   });
+  await expect.poll(() => page.evaluate(() => (window as any).__bottomGaps.length)).toBeGreaterThan(0);
   await prompt(page).press('Enter');
   await expect(reply).toHaveCount(1);
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
