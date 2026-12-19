@@ -2,6 +2,25 @@
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == macOS ]]
 mkdir -p qa-images
+# Add a runner-only layout probe to the built product site. No application code is modified.
+cat >> website/dist/index.html <<'EOF'
+<script>
+window.addEventListener('load', async () => {
+  await document.fonts.ready;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const title = document.querySelector('h1');
+    const device = new URLSearchParams(location.search).get('device');
+    const rect = title?.getBoundingClientRect();
+    const ok = title?.innerText.includes('Great work') && rect.height>0 && rect.width>0 &&
+      document.documentElement.scrollWidth<=innerWidth+1 && document.visibilityState==='visible';
+    if (device==='iPhone' || device==='iPad') {
+      fetch('/layout-' + device + '-' + (ok ? 'ok' : 'failed') + '?width=' + innerWidth + '&height=' + innerHeight);
+    }
+  }));
+});
+</script>
+EOF
+for type in iPhone iPad; do touch "website/dist/layout-$type-ok"; done
 log="$RUNNER_TEMP/safari.log"
 python3 -u -m http.server 4173 --bind 127.0.0.1 --directory website/dist >"$log" 2>&1 &
 server=$!
@@ -21,7 +40,13 @@ print(devices[-1]["udid"])' "$device")
     sleep 1
   done
   grep -F "GET /?device=$device " "$log" | grep ' 200 '
-  sleep 6
+  for n in {1..25}; do
+    if grep -Fq "GET /layout-$device-ok?" "$log"; then break; fi
+    sleep 1
+  done
+  sleep 4
   xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
   xcrun simctl shutdown "$id"
+  grep -F "GET /layout-$device-ok?" "$log" | grep ' 200 ' || failed=1
 done
+exit "${failed:-0}"
