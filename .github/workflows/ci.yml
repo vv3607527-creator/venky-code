@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -57,6 +58,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '22', cache: npm }
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
@@ -421,7 +423,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch] | @tsv' > "$RUNNER_TEMP/index"
           declare -A seen
           while IFS=$'\t' read -r run name branch; do
-            [[ $branch == "$GITHUB_REF_NAME" && $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?)-[0-9]+$ ]] || continue
+            [[ $branch == "$GITHUB_REF_NAME" && $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?|linux(-arm)?|windows(-arm)?)-[0-9]+$ ]] || continue
             group=${BASH_REMATCH[1]}
             [[ -z ${seen[$group]:-} ]] || continue
             [[ "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq '[.event,.path]|join(" ")')" == "workflow_dispatch .github/workflows/ci.yml" ]] || exit 1
