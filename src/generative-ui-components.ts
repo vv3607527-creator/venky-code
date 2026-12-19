@@ -472,6 +472,7 @@ async function cleanCustom(html: string): Promise<DocumentFragment> {
     FORBID_ATTR: ['srcset', 'action', 'formaction', 'background', 'ping'],
     ALLOW_DATA_ATTR: true, RETURN_DOM_FRAGMENT: true,
   });
+  if (!clean) throw new Error('Unable to sanitize the custom view.');
   for (const element of clean.querySelectorAll('*')) {
     for (const attribute of [...element.attributes]) {
       const name = attribute.name.toLowerCase(), value = attribute.value.trim();

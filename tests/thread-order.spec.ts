@@ -73,7 +73,7 @@ test.describe('thread order', () => {
     const after = await saved(page);
     const timestamps = (tasks: any[]) => tasks.map(task => [task.id, task.updatedAt, task.lastResponseAt, task.lastPromptAt]).sort((a, b) => a[0].localeCompare(b[0]));
     expect(timestamps(after)).toEqual(timestamps(before));
-    await page.screenshot({ path: `/private/tmp/venky-thread-pinned-${browserName}.png`, animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath(`venky-thread-pinned-${browserName}.png`), animations: 'disabled' });
     await page.reload();
     await expect(group(page, 'pinned').locator('.task-item')).toHaveAttribute('data-id', 'session-2');
     await row(page, 'session-2').click();
@@ -81,6 +81,8 @@ test.describe('thread order', () => {
     await menu(page).getByRole('menuitem', { name: 'Unpin task', exact: true }).click();
     await expect(group(page, 'pinned')).toHaveCount(0);
     await page.reload();
+    // An empty DOM before hydration also has no pinned group. Verify the task was restored.
+    await expect(group(page, ORBIT).locator('.task-item[data-id="session-2"]')).toBeVisible();
     await expect(group(page, 'pinned')).toHaveCount(0);
     const metadata = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), KEY);
     expect(metadata.every((entry: object) => Object.keys(entry).sort().join(',') === 'id,pinned,sidebarOrder')).toBe(true);

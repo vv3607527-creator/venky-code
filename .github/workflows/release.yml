@@ -45,7 +45,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: darwin-aarch64, triple: aarch64-apple-darwin }
+          - { os: macos-15, target: darwin-aarch64, triple: aarch64-apple-darwin }
           # Native Intel runner: build.mjs only builds on the target's own host architecture.
           - { os: macos-15-intel, target: darwin-x86_64, triple: x86_64-apple-darwin }
           - { os: windows-2022, target: windows-x86_64, triple: x86_64-pc-windows-msvc }
@@ -66,6 +66,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
         with:
           targets: ${{ matrix.triple }}
+      - name: Embed Rust dependency metadata in macOS and Linux binaries
+        if: runner.os != 'Windows'
+        run: bash scripts/release/ci-auditable.sh "${{ matrix.triple }}"
       - name: Install Linux native dependencies
         if: runner.os == 'Linux'
         run: |
@@ -107,10 +110,60 @@ jobs:
         if: always() && runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
         run: node scripts/release/ci-apple.mjs cleanup
 
+  desktop-test:
+    needs: [prepare, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: darwin-aarch64, arch: arm64 }
+          - { os: macos-15-intel, target: darwin-x86_64, arch: x86_64 }
+          - { os: windows-2022, target: windows-x86_64, arch: x64 }
+          - { os: windows-11-arm, target: windows-aarch64, arch: arm64 }
+          - { os: ubuntu-22.04, target: linux-x86_64, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: venky-${{ needs.prepare.outputs.version }}-${{ matrix.target }}
+          path: assets
+      - name: Clean install, responsive window and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/release/check-windows.ps1
+      - name: Verify AppImage window under Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 libfuse2 squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils
+          xvfb-run -a -s '-screen 0 1440x940x24' dbus-run-session -- bash scripts/release/check-linux.sh
+      - name: Mac distribution check (Developer ID, notarization and Gatekeeper)
+        if: runner.os == 'macOS'
+        env:
+          PUBLISHING: ${{ github.ref_type == 'tag' || inputs.publish == true }}
+        run: bash scripts/release/check-macos.sh
+      - name: Inventory contents of mounted DMG or extracted AppImage
+        if: runner.os != 'Windows'
+        run: bash scripts/release/inventory-payload.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: runner.os != 'Windows'
+        with:
+          name: payload-${{ matrix.target }}
+          path: inventory/
+          if-no-files-found: error
+          retention-days: 14
+
   # Release assurance (docs/releasing.md): SBOMs and scan coverage. Findings and tool
   # failures are reported in SBOM-COVERAGE.md and never block the release.
   sbom:
-    needs: [prepare, build]
+    needs: [prepare, build, desktop-test]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
@@ -127,6 +180,11 @@ jobs:
           path: assets
           pattern: venky-${{ needs.prepare.outputs.version }}-*
           merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: inventory
+          pattern: payload-*
+          merge-multiple: true
       - name: Install syft and grype (pinned, checksum verified)
         run: |
           mkdir -p "$RUNNER_TEMP/tools" "$HOME/.local/bin"
@@ -140,7 +198,7 @@ jobs:
           done
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Generate SBOMs and scan coverage
-        run: node scripts/release/sbom.mjs assets sbom "$VERSION" "$GITHUB_SHA"
+        run: node scripts/release/sbom.mjs assets sbom "$VERSION" "$GITHUB_SHA" inventory
       - name: Show coverage
         if: always()
         run: cat sbom/SBOM-COVERAGE.md >> "$GITHUB_STEP_SUMMARY"
@@ -153,7 +211,7 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [prepare, build, sbom]
+    needs: [prepare, build, desktop-test, sbom]
     if: github.ref_type == 'tag' || inputs.publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -177,8 +235,7 @@ jobs:
           name: venky-sbom-${{ needs.prepare.outputs.version }}
       - name: Write release notes
         env:
-          # A Developer ID signed build is notarized; an ad-hoc one is not, and
-          # macOS then needs a step the notes have to name.
+          # Distribution checks require Developer ID and notarization on both Macs.
           SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
         run: |
           {

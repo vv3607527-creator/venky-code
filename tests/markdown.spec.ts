@@ -17,7 +17,9 @@ async function render(page: Page, markdown: string): Promise<void> {
 }
 const probe = (page: Page) => page.locator('#markdown-probe');
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+test.beforeEach(async ({ page }, info) => {
+  if (!info.tags.includes('@csp-probe')) await page.goto('/');
+});
 
 test.describe('enriched markdown', () => {
   test('renders CommonMark and GitHub extensions', async ({ page }) => {
@@ -86,6 +88,7 @@ test.describe('enriched markdown', () => {
       const frames: string[] = [];
       for (const value of ['Kickoff [no', 'Kickoff [notes](https://gran', 'Kickoff [notes](https://granola.ai/n)']) {
         streamMarkdown(host, value);
+        if (host.textContent?.includes('#venky-open-link')) throw Error('Internal href exposed before paint');
         await new Promise(resolve => setTimeout(resolve, 120));
         frames.push((host.textContent ?? '').trim());
       }
@@ -106,8 +109,10 @@ test.describe('enriched markdown', () => {
     await expect(probe(page).locator('a').nth(1)).toHaveAttribute('href', 'src/a.ts');
   });
 
-  test('the parser runs under the app CSP, which needs wasm-unsafe-eval', async ({ page }) => {
+  test('the parser runs under the app CSP, which needs wasm-unsafe-eval', { tag: '@csp-probe' }, async ({ context }) => {
     const probeCsp = async (scriptSrc: string) => {
+      // Each policy gets a fresh document with no app imports or stale route handlers.
+      const page = await context.newPage();
       await page.route('**/csp-probe.html', route => route.fulfill({
         contentType: 'text/html',
         headers: { 'Content-Security-Policy': `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'` },
@@ -117,12 +122,14 @@ test.describe('enriched markdown', () => {
         import create from '/src/vendor/enriched-markdown/md4c.js';
         create().then(w => { document.title = JSON.parse(w.cwrap('parseMarkdown', 'string', ['string','number','number','number','number','number','number','number','number'])('**ok**',0,1,0,0,0,0,0,1)).children[0].children[0].type; })
           .catch(() => { document.title = 'blocked'; });` }));
-      await page.goto('/csp-probe.html');
-      await expect(page).not.toHaveTitle('');
-      return page.title();
+      // The module reports the result itself. A blocked subresource can delay WebKit's load event.
+      await page.goto('/csp-probe.html', { waitUntil: 'commit' });
+      await expect(page).toHaveTitle(/^(blocked|Strong)$/);
+      const result = await page.title();
+      await page.close();
+      return result;
     };
     expect(await probeCsp("script-src 'self'")).toBe('blocked');
-    await page.unrouteAll();
     expect(await probeCsp("script-src 'self' 'wasm-unsafe-eval'")).toBe('Strong');
   });
 });

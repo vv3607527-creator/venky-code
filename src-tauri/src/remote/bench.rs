@@ -213,13 +213,18 @@ fn broadcast_presence(state: &RelayState, hop: Duration) {
     }
 }
 
+struct CaptureDevice<'a>(&'a mut String);
+
+impl tungstenite::handshake::server::Callback for CaptureDevice<'_> {
+    fn on_request(self, request: &WsRequest, response: WsResponse) -> Result<WsResponse, ErrorResponse> {
+        *self.0 = request.headers().get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default().to_owned();
+        Ok(response)
+    }
+}
+
 async fn serve(tcp: tokio::net::TcpStream, state: Arc<Mutex<RelayState>>, profile: Profile) {
     let mut device = String::new();
-    let callback = |request: &WsRequest, response: WsResponse| -> Result<WsResponse, ErrorResponse> {
-        device = request.headers().get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).unwrap_or_default().to_owned();
-        Ok(response)
-    };
-    let Ok(ws) = tokio_tungstenite::accept_hdr_async(tcp, callback).await else { return };
+    let Ok(ws) = tokio_tungstenite::accept_hdr_async(tcp, CaptureDevice(&mut device)).await else { return };
     if !state.lock().unwrap().devices.iter().any(|(id, _)| *id == device) {
         return;
     }

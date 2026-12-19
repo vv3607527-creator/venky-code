@@ -265,7 +265,7 @@ test('layout preferences resize focused terminal text without restarting the PTY
   await recordTerminalCalls(page);
   await open(page);
   await prompt(page).fill('Keep the agent draft while resizing terminal text.');
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   const screen = page.locator('#terminal-host .xterm-screen');
   const row = screen.locator('.xterm-rows > div').first();
   const input = page.locator('#terminal-host .xterm-helper-textarea');
@@ -315,7 +315,7 @@ test('layout preferences keep controls readable at 160 percent in wide and narro
     const inspector = page.getByRole('complementary', { name: 'Project inspector', exact: true });
     // The narrow-window media callback closes the inspector asynchronously in WebKit.
     if (width <= 920) await expect(inspector).toBeHidden();
-    if (!await inspector.isVisible()) await page.getByRole('button', { name: 'Toggle inspector (⌘ ⇧ B)', exact: true }).click();
+    if (!await inspector.isVisible()) await page.getByRole('button', { name: /^Toggle inspector \((?:⌘ ⇧|Ctrl Shift) B\)$/ }).click();
     await expect(inspector).toBeVisible();
     await expect.poll(() => rootSize(page)).toBeCloseTo(22.4, 2);
     await expect.poll(() => sidebarWidth(page)).toBe(190);
@@ -410,11 +410,14 @@ test('layout preferences collapse the sidebar, reclaim its width, and restore bo
   await expect(prompt(page)).toBeEnabled();
   await expect(page.locator('.sidebar')).toBeHidden();
   await expect(toggle).toHaveAccessibleName('Show sidebar');
+  await expect(prompt(page)).toHaveAttribute('data-session-id', 'session-1');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await toggle.click();
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.locator('.brand>#sidebar-toggle')).toBeVisible();
   await expect.poll(() => sidebarWidth(page)).toBe(350);
   expect(await page.evaluate(() => localStorage.getItem('venky.sidebarCollapsed'))).toBe('false');
+  await page.waitForLoadState('networkidle');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(prompt(page)).toBeEnabled();
   await expect(toggle).toHaveAccessibleName('Hide sidebar');
@@ -457,7 +460,7 @@ test('layout preferences collapse the sidebar without replacing the draft or liv
   await recordTerminalCalls(page);
   await open(page);
   await prompt(page).fill('Keep my composer and terminal while toggling the sidebar.');
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   const terminal = page.locator('#terminal-host .xterm-screen');
   const terminalInput = page.locator('#terminal-host .xterm-helper-textarea');
   await expect(terminal).toBeVisible();

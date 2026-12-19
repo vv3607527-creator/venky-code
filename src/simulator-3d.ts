@@ -68,12 +68,20 @@ function geometryOf(shape: DeviceShape) {
 
 export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // Software WebGL can spend seconds per frame on multisample shadow passes.
+  // Keep geometry, materials, display textures and hit testing independent of the render buffer.
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(
+    gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+  );
+  const restingRatio = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(restingRatio);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Khronos PBR Neutral keeps product colors true (Cosmic Orange stays orange).
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.12;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !software;
   renderer.shadowMap.type = THREE.VSMShadowMap;
   const canvas = renderer.domElement;
   canvas.className = 'sim-canvas';
@@ -84,6 +92,7 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
   const environment = studioEnvironment(renderer);
   scene.environment = environment;
   const floor = studioFloor(scene);
+  if (software) floor.key.castShadow = false;
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.09, enablePan: false, rotateSpeed: 0.75, zoomSpeed: 0.8 });
@@ -95,7 +104,7 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
     pixels.width = 2; pixels.height = 2;
     const texture = new THREE.CanvasTexture(pixels);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    texture.anisotropy = software ? 1 : renderer.capabilities.getMaxAnisotropy();
     texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
     return { pixels, paint: pixels.getContext('2d')!, texture, material: new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }) };
@@ -238,9 +247,15 @@ export function mountDevice3D(host: HTMLElement, options: Options): Device3D {
       moving = true;
     }
     if (touchFade && touchMaterial.opacity > 0) { touchMaterial.opacity = Math.max(0, touchMaterial.opacity - 0.06); moving = true; }
+    // Rasterizing a moving device at full resolution can starve DOM input on CPU WebGL.
+    // The final idle tick redraws the same view at full resolution, even when otherwise clean.
+    if (software) {
+      const ratio = moving || loading ? Math.min(restingRatio, 0.5) : restingRatio;
+      if (renderer.getPixelRatio() !== ratio) { renderer.setPixelRatio(ratio); dirty = true; }
+    }
     if (moving || dirty) { renderer.render(scene, camera); dirty = false; }
-    // Idle, nothing is drawn or scheduled; `wake` starts the loop again.
-    if (moving || loading) frame = requestAnimationFrame(tick);
+    // OrbitControls.update can emit 'change' and already queue the next frame via wake.
+    if (!frame && (moving || loading)) frame = requestAnimationFrame(tick);
   };
   const wake = () => { dirty = true; if (active && !frame) frame = requestAnimationFrame(tick); };
   controls.addEventListener('change', wake);

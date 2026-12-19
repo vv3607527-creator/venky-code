@@ -2784,14 +2784,14 @@ async fn flush(app: tauri::AppHandle, delay: Duration) {
     if !delay.is_zero() {
         tokio::time::sleep(delay).await;
     }
-    let (epoch, batches): (String, Vec<(String, Vec<Value>, Vec<Value>)>) = {
+    let (epoch, batches) = {
         let state = remote(&app);
         let mut inner = state.lock();
         inner.flushing = false;
         inner.flushed_at = Some(Instant::now());
         inner.flush_frames = inner.flush_frames.saturating_add(1);
         let hosting = inner.settings.host_enabled;
-        let batches = inner.subscribers.iter_mut().filter(|_| hosting).map(|(id, s)| (id.clone(), std::mem::take(&mut s.events), std::mem::take(&mut s.finished))).filter(|(_, events, finished)| !events.is_empty() || !finished.is_empty()).collect();
+        let batches = inner.subscribers.iter_mut().filter(|_| hosting).map(|(id, s)| (id.clone(), std::mem::take(&mut s.events), std::mem::take(&mut s.finished))).filter(|(_, events, finished)| !events.is_empty() || !finished.is_empty()).collect::<Vec<_>>();
         (inner.journal.epoch.clone(), batches)
     };
     // Read after the run end has settled its team (architect::completed follows it), so a
@@ -2982,7 +2982,7 @@ mod tests {
         let team = team_fixture(vec![worker_fixture("w1", "waiting")]);
         let worker = remote_worker(&team.workers[0]);
         let mut previous = HashMap::new();
-        assert_eq!(changed_worker_rows(&team, &mut previous), [worker.clone()]);
+        assert_eq!(changed_worker_rows(&team, &mut previous), std::slice::from_ref(&worker));
         assert!(
             changed_worker_rows(&team, &mut previous).is_empty(),
             "unchanged rows are not resent"
@@ -3443,9 +3443,9 @@ mod tests {
             ])
         );
         assert!(parse(true, "batch", &json!({"calls": []})).is_err());
-        let eight = std::iter::repeat(json!({"method": "tasks.list", "params": {}})).take(8).collect::<Vec<_>>();
+        let eight = vec![json!({"method": "tasks.list", "params": {}}); 8];
         assert!(parse(true, "batch", &json!({"calls": eight})).is_ok());
-        let too_many = std::iter::repeat(json!({"method": "tasks.list", "params": {}})).take(9).collect::<Vec<_>>();
+        let too_many = vec![json!({"method": "tasks.list", "params": {}}); 9];
         assert!(parse(true, "batch", &json!({"calls": too_many})).is_err());
         assert!(parse(true, "batch", &json!({"calls": [{"method": "task.send", "params": {"sessionId": "s", "text": "x"}}]})).is_err());
         assert!(parse(true, "batch", &json!({"calls": [{"method": "batch", "params": {"calls": []}}]})).is_err());

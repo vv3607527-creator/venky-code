@@ -127,7 +127,9 @@ async function installReasoningPreview(page: Page): Promise<void> {
       `);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await expect(prompt(page)).toBeEnabled();
 }
 
@@ -171,11 +173,18 @@ async function expectEffortPresentationUnchanged(page: Page): Promise<void> {
   expect.soft(presentation).toEqual({ replacedNodes: [], replacedRows: false, shiftedBounds: [false, false], scrolled: false, changedOpacity: [], sameParticles: true, reentering: false });
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.route('**/src/preview.ts*', async route => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: previewBody(await response.text()) });
-  });
+test.beforeEach(async ({ page }, info) => {
+  // Custom fixtures install their own preview routes before the first navigation.
+  // Avoid swapping a running WebKit page while imports are still in flight.
+  if (info.tags.includes('@history-fixture') || info.tags.includes('@preview-fixture')) return;
+  if (info.tags.includes('@preview-clock')) await page.clock.install();
+  // Preference migrations use the real preview, without intercepting the module on reload.
+  if (!info.tags.includes('@plain-preview')) {
+    await page.route('**/src/preview.ts*', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: previewBody(await response.text()) });
+    });
+  }
   await page.goto('/');
   await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
@@ -197,7 +206,7 @@ test('identifies sample data and renders the desktop workspace without runtime e
   await expect(prompt(page)).toBeEnabled();
   await page.locator('.inspector-tabs [data-action="tab-changes"]').click();
   await expect(changeFiles(page)).toHaveCount(3);
-  await page.screenshot({ path: '/private/tmp/venky-activity.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-activity.png') });
   expect(errors).toEqual([]);
 });
 
@@ -233,22 +242,37 @@ async function installHistoryFixture(page: Page, total: number, formatted = fals
         if (args.beforeId && window.__historyFixture.hold) await new Promise(resolve => { window.__historyFixture.release = resolve; });
       }
     `);
-    await route.fulfill({ response, body: previewBody(body) });
+    const controlled = body.replace(/const tick = \(\) => \{(?=\s*const next = output\.slice)/, `$&
+      if (cursor > 0 && window.__historyFixture.pauseStream) {
+        window.__historyFixture.continueStream = () => { window.__historyFixture.pauseStream = false; tick(); };
+        return;
+      }`);
+    expect(controlled).not.toBe(body);
+    await route.fulfill({ response, body: previewBody(controlled) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
   await expect(page.locator('#transcript .message-content')).toHaveCount(Math.min(total, 100));
   await expect.poll(() => page.locator('#transcript').evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(2);
 }
 const olderRequests = (page: Page) => page.evaluate(() => (window as any).__historyFixture.calls.filter((call: any) => call.beforeId));
-const historyOffset = (element: Locator) => element.evaluate(node => node.getBoundingClientRect().top - node.closest('#transcript')!.getBoundingClientRect().top);
+// Board completion can replace a message between resolving an element handle and measuring it.
+// Resolve and measure in one browser evaluation. A missing or ambiguous anchor cannot pass the offset check.
+const historyOffset = (element: Locator) => element.evaluateAll(nodes => {
+  if (nodes.length !== 1) return Number.NaN;
+  const transcript = nodes[0].closest('#transcript');
+  if (!transcript) return Number.NaN;
+  return nodes[0].getBoundingClientRect().top - transcript.getBoundingClientRect().top;
+});
 const scrollHistoryTop = (page: Page) => page.locator('#transcript').evaluate(element => {
   element.scrollTop = 0;
   element.dispatchEvent(new Event('scroll'));
 });
 
 for (const total of [100, 101, 251]) {
-  test(`automatically prepends a ${total}-message conversation without history buttons`, async ({ page }) => {
+  test(`automatically prepends a ${total}-message conversation without history buttons`, { tag: '@history-fixture' }, async ({ page }) => {
     await installHistoryFixture(page, total);
     const content = page.locator('#transcript .message-content');
     let loaded = Math.min(total, 100);
@@ -284,7 +308,7 @@ for (const total of [100, 101, 251]) {
   });
 }
 
-test('retains existing formatted response nodes when earlier history is prepended', async ({ page }) => {
+test('retains existing formatted response nodes when earlier history is prepended', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 251, true);
   const response = page.locator('#transcript [data-message-id="953"] .message-content');
   await expect(response.locator('pre code')).toContainText('const retained = true;');
@@ -301,7 +325,7 @@ test('retains existing formatted response nodes when earlier history is prepende
   await expect(response.locator('pre code')).toContainText('const retained = true;');
 });
 
-test('deduplicates pending history loads and ignores pages from a previously selected thread', async ({ page }) => {
+test('deduplicates pending history loads and ignores pages from a previously selected thread', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 251);
   await page.evaluate(() => { (window as any).__historyFixture.hold = true; });
   await scrollHistoryTop(page);
@@ -325,7 +349,7 @@ test('deduplicates pending history loads and ignores pages from a previously sel
 });
 
 for (const view of ['conversation', 'board'] as const) {
-  test(`keeps ${view} streaming and the reading position while earlier history is loaded`, async ({ page }) => {
+  test(`keeps ${view} streaming and the reading position while earlier history is loaded`, { tag: '@history-fixture' }, async ({ page }) => {
     await installHistoryFixture(page, 151);
     if (view === 'board') {
       await page.getByRole('button', { name: 'Board view', exact: true }).click();
@@ -364,7 +388,7 @@ for (const view of ['conversation', 'board'] as const) {
   });
 }
 
-test('retains loaded history when a completed tool-heavy turn spans multiple pages', async ({ page }) => {
+test('retains loaded history when a completed tool-heavy turn spans multiple pages', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 151);
   await scrollHistoryTop(page);
   await expect(page.locator('#transcript .user-message')).toHaveCount(151);
@@ -399,7 +423,7 @@ test('defaults to dark mode and remembers explicit light and dark preferences af
   await page.getByRole('button', { name: 'Choose harness and model', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Harness and model', exact: true });
   await expect(menu.getByRole('searchbox', { name: 'Search harnesses and models', exact: true })).toBeFocused();
-  await page.screenshot({ path: '/private/tmp/venky-dark-models.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-dark-models.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await toggle.focus();
   await page.keyboard.press('Space');
@@ -436,7 +460,7 @@ test('uses dark mode for missing or invalid preferences without writing a prefer
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`migrates legacy preferences before initializing the ${theme} theme`, async ({ page }) => {
+  test(`migrates legacy preferences before initializing the ${theme} theme`, { tag: '@plain-preview' }, async ({ page }) => {
     const preferences = {
       theme, compact: 'true', view: 'board', project: 'project-2', projectFilter: 'project-2',
       inactiveCollapsed: 'true', provider: 'codex', 'model.codex': 'gpt-6-astra',
@@ -455,9 +479,11 @@ for (const theme of ['light', 'dark']) {
     expect(await page.evaluate(() => localStorage.getItem('another-app.theme'))).toBe('unrelated');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // Check the restored Board too, as the theme is set before the preview finishes loading.
+    await expect(page.getByRole('region', { name: 'Project board', exact: true })).toBeVisible();
   });
 
-  test(`keeps existing VENKY Code preferences and the ${theme} theme during migration`, async ({ page }) => {
+  test(`keeps existing VENKY Code preferences and the ${theme} theme during migration`, { tag: '@plain-preview' }, async ({ page }) => {
     await page.evaluate(theme => {
       localStorage.clear();
       localStorage.setItem('kingcode.theme', theme === 'light' ? 'dark' : 'light');
@@ -477,7 +503,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('does not restore removed VENKY Code preferences from legacy storage on later launches', async ({ page }) => {
+test('does not restore removed VENKY Code preferences from legacy storage on later launches', { tag: '@plain-preview' }, async ({ page }) => {
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('kingcode.theme', 'light');
@@ -514,14 +540,14 @@ test('loads full model names, searches names or IDs, and saves the harness invoc
   await expect(opus).toBeVisible();
   await search.fill('  OPUS  ');
   await expect(opus).toBeVisible();
-  await page.screenshot({ path: '/private/tmp/venky-model-names.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-model-names.png'), animations: 'disabled' });
   await search.press('Enter');
   await expect.poll(() => savedSelection(page)).toEqual({ provider: 'claude', model: 'opus' });
   await expect(trigger).toHaveText('Claude Opus 5');
   await expect(prompt(page)).toHaveValue('Keep the draft while loading model names');
 });
 
-test('offers only reported reasoning efforts and remembers the selected effort for each task', async ({ page }) => {
+test('offers only reported reasoning efforts and remembers the selected effort for each task', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await prompt(page).fill('Keep this draft while choosing reasoning effort');
   await modelTrigger(page).click();
@@ -546,7 +572,7 @@ test('offers only reported reasoning efforts and remembers the selected effort f
   // The context window is shown under the composer, not in this menu.
   await expect(settings).not.toContainText(/context/i);
   await expect(modelPicker(page).getByRole('button', { name: 'Claude Code · Claude Opus 5', exact: true })).toContainText(/1M/i);
-  await page.screenshot({ path: '/private/tmp/venky-reasoning-settings.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-reasoning-settings.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 860, height: 600 });
   await expect(slider).toBeInViewport();
   const compactBounds = (await modelPicker(page).boundingBox())!;
@@ -555,7 +581,7 @@ test('offers only reported reasoning efforts and remembers the selected effort f
   expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(848);
   expect(compactBounds.y + compactBounds.height).toBeLessThanOrEqual(588);
   await expect(modelPicker(page)).toHaveAttribute('data-popover-state', 'open');
-  await page.screenshot({ path: '/private/tmp/venky-reasoning-compact.png', animations: 'allow' });
+  await page.screenshot({ path: test.info().outputPath('venky-reasoning-compact.png'), animations: 'allow' });
   await page.setViewportSize({ width: 1440, height: 940 });
   await expect(modelPicker(page)).toHaveCSS('max-height', '916px');
   // Resizing also repositions the anchored menu on an animation frame. Wait
@@ -595,7 +621,7 @@ test('offers only reported reasoning efforts and remembers the selected effort f
   const particle = particles.nth(4);
   const position = await particle.evaluate(element => getComputedStyle(element).transform);
   await expect.poll(() => particle.evaluate(element => getComputedStyle(element).transform)).not.toBe(position);
-  await page.screenshot({ path: '/private/tmp/venky-effort-slider-dark.png', animations: 'allow' });
+  await page.screenshot({ path: test.info().outputPath('venky-effort-slider-dark.png'), animations: 'allow' });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(particle).toHaveCSS('animation-name', 'none');
   await expect(particle).toHaveCSS('opacity', '0.55');
@@ -607,7 +633,7 @@ test('offers only reported reasoning efforts and remembers the selected effort f
   await expect(slider).toHaveAttribute('aria-valuetext', 'High');
   await expect(modelPicker(page)).toHaveAttribute('data-popover-state', 'open');
   await expectColor(highColor);
-  await page.screenshot({ path: '/private/tmp/venky-effort-slider-light.png', animations: 'allow' });
+  await page.screenshot({ path: test.info().outputPath('venky-effort-slider-light.png'), animations: 'allow' });
   await slider.focus();
   await slider.press('ArrowUp');
   await expect(slider).toBeFocused();
@@ -675,7 +701,7 @@ test('keeps the reasoning bar in the theme accent at every level while dragging,
   await page.evaluate(() => (window as any).__closeColorEffortPicker());
 });
 
-test('keeps the reasoning menu stationary during delayed effort saves', async ({ page }) => {
+test('keeps the reasoning menu stationary during delayed effort saves', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.setViewportSize({ width: 860, height: 450 });
   await installReasoningPreview(page);
   await prompt(page).fill('Keep this draft while adjusting effort');
@@ -727,7 +753,7 @@ test('keeps an identical reasoning catalog refresh from rebuilding or scrolling 
   await page.evaluate(() => (window as any).__closeStableEffortPicker());
 });
 
-test('preserves reasoning effort when changing projects and resets it when changing model or harness', async ({ page }) => {
+test('preserves reasoning effort when changing projects and resets it when changing model or harness', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -772,7 +798,7 @@ test('preserves reasoning effort when changing projects and resets it when chang
   await expect(reasoningSlider(page)).toHaveValue('1');
 });
 
-test('keeps task selection and drafts intact when a reasoning save finishes after navigation', async ({ page }) => {
+test('keeps task selection and drafts intact when a reasoning save finishes after navigation', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await prompt(page).fill('Original task draft');
   await page.evaluate(() => { (window as any).__venkyHoldEffort = true; });
@@ -794,7 +820,7 @@ test('keeps task selection and drafts intact when a reasoning save finishes afte
   await expect(modelTrigger(page)).toContainText('High');
 });
 
-test('preserves composer focus and selection when a reasoning save finishes after returning to its task', async ({ page }) => {
+test('preserves composer focus and selection when a reasoning save finishes after returning to its task', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.evaluate(() => { (window as any).__venkyHoldEffort = true; });
   await modelTrigger(page).click();
@@ -812,7 +838,7 @@ test('preserves composer focus and selection when a reasoning save finishes afte
   expect(await prompt(page).evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd])).toEqual([8, 17]);
 });
 
-test('keeps the previous reasoning choice when saving a new effort fails', async ({ page }) => {
+test('keeps the previous reasoning choice when saving a new effort fails', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await modelTrigger(page).click();
   await reasoningSlider(page).press('End');
@@ -831,7 +857,7 @@ test('keeps the previous reasoning choice when saving a new effort fails', async
   await expect(reasoningSlider(page)).toHaveAttribute('aria-valuetext', 'High');
 });
 
-test('hides unsupported reasoning and context metadata without inventing values', async ({ page }) => {
+test('hides unsupported reasoning and context metadata without inventing values', { tag: '@preview-fixture' }, async ({ page }) => {
   await installReasoningPreview(page);
   await page.locator('.task-item[data-id="session-3"]').click();
   await modelTrigger(page).click();
@@ -1031,7 +1057,7 @@ for (const outcome of ['resolve', 'reject'] as const) {
 
 test('changes terminal colors without replacing its session or the composer draft', async ({ page }) => {
   await prompt(page).fill('Keep this draft while changing appearance');
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   const viewport = page.locator('#terminal-host .xterm-scrollable-element');
   await expect(viewport).toBeVisible();
   await expect(viewport).toHaveCSS('background-color', 'rgb(25, 26, 24)');
@@ -1042,7 +1068,7 @@ test('changes terminal colors without replacing its session or the composer draf
   await page.getByRole('button', { name: 'Dark mode', exact: true }).click();
   await expect(viewport).toHaveCSS('background-color', 'rgb(25, 26, 24)');
   await expect(prompt(page)).toHaveValue('Keep this draft while changing appearance');
-  await page.screenshot({ path: '/private/tmp/venky-dark-terminal.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-dark-terminal.png'), animations: 'disabled' });
   expect(await page.evaluate(() => {
     const nodes = (window as any).__themeNodes;
     return nodes[0] === document.querySelector('#prompt') && nodes[1] === document.querySelector('.xterm-screen');
@@ -1078,7 +1104,7 @@ test('synchronizes dark mode with native appearance without wallpapers and respe
   await projectFilter(page).click();
   const menu = page.getByRole('dialog', { name: 'Filter projects', exact: true });
   await expect(menu).toHaveCSS('backdrop-filter', 'none');
-  await page.screenshot({ path: '/private/tmp/venky-dark-accessible.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-dark-accessible.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   const count = await page.evaluate(() => { (window as any).__disposeThemeAppearance(); return (window as any).__themeCalls.length; });
   await page.getByRole('button', { name: 'Dark mode', exact: true }).click();
@@ -1095,7 +1121,7 @@ test('chooses a project filter from its anchored menu using the keyboard', async
   await page.keyboard.press('ArrowDown');
   await expect(all).toBeFocused();
   await expect(all).toHaveAttribute('aria-checked', 'true');
-  await page.screenshot({ path: '/private/tmp/venky-filter-menu.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-filter-menu.png'), animations: 'disabled' });
   await page.keyboard.press('End');
   await expect(menu.getByRole('menuitemradio', { name: 'venky', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -1168,6 +1194,7 @@ test('finds and selects projects beyond the first hundred filter options', async
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await projectFilter(page).click();
   const menu = page.getByRole('dialog', { name: 'Filter projects', exact: true });
   const search = menu.getByRole('searchbox', { name: 'Search projects', exact: true });
@@ -1242,7 +1269,7 @@ test('changes permissions and opens task actions with anchored keyboard menus', 
   await page.getByRole('button', { name: 'Standard', exact: true }).click();
   const permissions = page.getByRole('dialog', { name: 'Permissions', exact: true });
   await expect(permissions.getByRole('menuitemradio', { name: 'Standard', exact: true })).toBeFocused();
-  await page.screenshot({ path: '/private/tmp/venky-permissions-menu.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-permissions-menu.png'), animations: 'disabled' });
   await page.keyboard.press('ArrowDown');
   await expect(permissions.getByRole('menuitemradio', { name: 'Accept edits', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -1413,7 +1440,7 @@ test('chooses the default agent inside Settings without closing the Settings pag
   await trigger.click();
   const menu = page.getByRole('dialog', { name: 'Default agent', exact: true });
   await expect(menu.getByRole('menuitemradio', { name: 'Claude Code', exact: true })).toBeFocused();
-  await page.screenshot({ path: '/private/tmp/venky-settings-menu.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-settings-menu.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(settings.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
@@ -1449,7 +1476,7 @@ test('keeps the Settings agent menu clickable at the minimum desktop window size
   await settings.getByRole('button', { name: 'Default agent for new tasks', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Default agent', exact: true });
   await expect(menu.getByRole('menuitemradio', { name: 'Claude Code', exact: true })).toBeFocused();
-  await page.screenshot({ path: '/private/tmp/venky-settings-menu-narrow.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-settings-menu-narrow.png'), animations: 'disabled' });
   // The list scrolls at this height; every agent must be reachable once scrolled to.
   const hitTargets = await menu.getByRole('menuitemradio').evaluateAll(elements => elements.map(element => {
     element.scrollIntoView({ block: 'nearest' });
@@ -1648,7 +1675,7 @@ test('expands saved tool commands and file contents after reloading the conversa
   await expect(bash.locator('[data-tool-section="output"] pre')).toContainText('Tests: 12 passed, 12 total');
   await expect(bash).toHaveAttribute('data-tool-status', 'completed');
   await bash.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: '/private/tmp/venky-tool-details.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-tool-details.png') });
   await page.reload();
   await expandToolTurn(bash);
   await bash.locator(':scope > summary').click();
@@ -1656,10 +1683,7 @@ test('expands saved tool commands and file contents after reloading the conversa
   await expect(page.getByText('Browser preview · sample data', { exact: true })).toBeVisible();
 });
 
-test('coalesces live tool updates while preserving expansion and saves their details', async ({ page }) => {
-  await page.clock.install();
-  await page.reload();
-  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+test('coalesces live tool updates while preserving expansion and saves their details', { tag: '@preview-clock' }, async ({ page }) => {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -1797,6 +1821,7 @@ test('caps long live tool activity without dropping the output being read', asyn
   });
   await page.clock.install();
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -1857,7 +1882,7 @@ test('keeps legacy tool output readable without duplicate completion placeholder
   await expect(toolByName(page, 'Tool finished')).toHaveCount(0);
 });
 
-test('collapses turn activity into one compact row while keeping the final answer visible', async ({ page }) => {
+test('collapses turn activity into one compact row while keeping the final answer visible', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Make search feel instant.', at: 0 },
     { role: 'assistant', content: 'I’ll trace how the search input updates the results, then check the keyboard interactions.', at: 5000 },
@@ -1883,7 +1908,7 @@ test('collapses turn activity into one compact row while keeping the final answe
   expect(bounds.height).toBeGreaterThanOrEqual(24);
   expect(bounds.height).toBeLessThanOrEqual(44);
   expect((await turn.boundingBox())!.height).toBeLessThanOrEqual(52);
-  await page.screenshot({ path: '/private/tmp/venky-activity-collapsed.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-activity-collapsed.png'), animations: 'disabled' });
   await summary.focus();
   await page.keyboard.press('Enter');
   await expect(turn).toHaveAttribute('open', '');
@@ -1891,7 +1916,7 @@ test('collapses turn activity into one compact row while keeping the final answe
   await expandToolTurn(toolByName(page, 'Read'));
   await expect(toolByName(page, 'Read').locator(':scope > summary')).toBeVisible();
   await expect(toolByName(page, 'Bash').locator(':scope > summary')).toBeVisible();
-  await page.screenshot({ path: '/private/tmp/venky-activity-expanded.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-activity-expanded.png'), animations: 'disabled' });
   await summary.focus();
   await page.keyboard.press('Space');
   await expect(turn).not.toHaveAttribute('open', '');
@@ -1907,13 +1932,15 @@ async function showTurnFixture(page: Page, entries: Array<{ role: string; conten
     expect(source).toMatch(marker);
     await route.fulfill({ response, body: previewBody(source.replace(marker, `messages['session-4'] = ${JSON.stringify(fixture)}; const providers =`)) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await chooseProjectFilter(page, 'venky');
 }
 
 const turnTool = (id: string, name: string, status = 'completed') => JSON.stringify({ type: 'tool_activity', version: 1, id, name, status, input: `${name} input`, output: `${name} output` });
 
-test('tool activity settings persist expanded and collapsed groups with compact spacing', async ({ page }) => {
+test('tool activity settings persist expanded and collapsed groups with compact spacing', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Inspect these files.', at: 0 },
     // Narration keeps this a grouped turn; a tool-only turn hangs its steps off the rail instead (agent-traces.spec.ts).
@@ -1958,7 +1985,7 @@ test('tool activity settings persist expanded and collapsed groups with compact 
   await expect(turn).not.toHaveAttribute('open', '');
 });
 
-test('times each tool turn independently using saved durations and labels older estimates', async ({ page }) => {
+test('times each tool turn independently using saved durations and labels older estimates', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'First task', at: 0, turnDurationMs: 83_000 },
     { role: 'assistant', content: 'First task progress', at: 5000 },
@@ -2005,7 +2032,7 @@ test('times each tool turn independently using saved durations and labels older 
   await expect(turns.nth(2).locator('.turn-activity-summary')).toHaveAttribute('title', 'Worked for about 1m 0s');
 });
 
-test('keeps saved errors visible outside a collapsed tool turn', async ({ page }) => {
+test('keeps saved errors visible outside a collapsed tool turn', { tag: '@preview-fixture' }, async ({ page }) => {
   await showTurnFixture(page, [
     { role: 'user', content: 'Run the check', at: 0, turnDurationMs: 23_000 },
     { role: 'assistant', content: 'Running the project check.', at: 1000 },
@@ -2023,7 +2050,7 @@ test('keeps saved errors visible outside a collapsed tool turn', async ({ page }
   await expect(toolByName(page, 'Bash')).toHaveAttribute('data-tool-status', 'failed');
 });
 
-test('keeps live approvals and errors actionable while tool activity is collapsed', async ({ page }) => {
+test('keeps live approvals and errors actionable while tool activity is collapsed', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     const source = await response.text();
@@ -2038,7 +2065,9 @@ test('keeps live approvals and errors actionable while tool activity is collapse
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.clock.install();
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -2097,6 +2126,7 @@ async function startControlledStatusStream(page: Page, withoutContextMetadata = 
   });
   await page.clock.install();
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
@@ -2131,7 +2161,7 @@ test('shows reported context usage while running and keeps late usage from creat
   await emitStatusEvents(page, sessionId, [{ kind: 'usage', text: '', data: { usedTokens: 24000, contextWindow: 200000 } }]);
   await expect(indicator).toHaveText('24K / 200K context');
   await expect(indicator).toHaveAttribute('title', /24,000.*200,000/);
-  await page.screenshot({ path: '/private/tmp/venky-context-usage.png', animations: 'disabled' });
+  await page.screenshot({ path: test.info().outputPath('venky-context-usage.png'), animations: 'disabled' });
   await emitStatusEvents(page, sessionId, [
     { kind: 'usage', text: '', data: { usedTokens: -10, contextWindow: 200000 } },
     { kind: 'usage', text: '', data: { usedTokens: 'fake', contextWindow: 200000 } },
@@ -2366,6 +2396,7 @@ test('a rejected first prompt leaves the new task unlisted and restores its text
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   const sessionId = (await prompt(page).getAttribute('data-session-id'))!;
@@ -2476,6 +2507,7 @@ test('renaming and changing a model do not make an old response active', async (
 test('keeps an observed streaming response active when metadata reloads before persistence', async ({ page }) => {
   await page.clock.install();
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   await prompt(page).fill('Stream while the response timestamp awaits persistence');
@@ -2526,7 +2558,7 @@ test('filters projects and keeps the active project when returning to all projec
   await expect(projectFilter(page)).toHaveText('All projects');
 });
 
-test('removes the old project inspector actions while the new task history loads', async ({ page }) => {
+test('removes the old project inspector actions while the new task history loads', { tag: '@preview-fixture' }, async ({ page }) => {
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch();
     const source = await response.text();
@@ -2535,7 +2567,9 @@ test('removes the old project inspector actions while the new task history loads
     const body = source.replace(marker, `$& if (args.sessionId === 'session-4') await new Promise(resolve => { window.__venkyReleaseMessages = resolve; });`);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
   await page.locator('.inspector-tabs [data-action="tab-changes"]').click();
   await expect(changeFiles(page)).toHaveCount(3);
   await expect(changeFiles(page).first().locator('.diff-viewer')).toBeVisible();
@@ -2631,13 +2665,13 @@ test('opens a new conversation in the active project without listing it', async 
   expect(mainBounds.y + mainBounds.height - composerBounds.y - composerBounds.height).toBeGreaterThanOrEqual(0);
   expect(mainBounds.y + mainBounds.height - composerBounds.y - composerBounds.height).toBeLessThan(90);
   await expect(page.getByRole('button', { name: 'Change task project', exact: true })).toHaveCount(2);
-  await page.screenshot({ path: '/private/tmp/venky-new-task.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-new-task.png') });
   await page.getByRole('button', { name: 'Choose harness and model', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Harness and model', exact: true });
   await expect(picker.getByRole('button', { name: 'Claude Code · Default', exact: true })).toBeVisible();
   await expect(picker.getByRole('button', { name: 'Codex · Default', exact: true })).toBeVisible();
   await expect(picker.getByRole('button', { name: 'Kimi Code · Default', exact: true })).toBeVisible();
-  await page.screenshot({ path: '/private/tmp/venky-brand-picker.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-brand-picker.png') });
 });
 
 test('changes the empty task project while keeping its draft, harness, model, and identity', async ({ page }) => {
@@ -2650,6 +2684,7 @@ test('changes the empty task project while keeping its draft, harness, model, an
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   const sessionId = await draftTaskId(page);
@@ -2665,7 +2700,7 @@ test('changes the empty task project while keeping its draft, harness, model, an
   const oldChanges = await page.locator('#inspector-content .changes-view').elementHandle();
   await page.getByRole('button', { name: 'Change task project', exact: true }).first().click();
   const picker = taskProjectPicker(page);
-  await picker.getByRole('searchbox', { name: 'Search projects', exact: true }).fill('panda');
+  await picker.getByRole('searchbox', { name: 'Search projects', exact: true }).fill('venky');
   await picker.getByRole('option', { name: /^venky — / }).click();
   await expect(picker).toHaveCount(0);
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in venky?');
@@ -2681,6 +2716,7 @@ test('changes the empty task project while keeping its draft, harness, model, an
   await expect(page.locator('.user-message,.agent-message')).toHaveCount(0);
   await page.reload();
   expect(await page.evaluate(() => localStorage.getItem('venky.project'))).toBe('project-2');
+  await expect(page.locator('.task-item.selected')).toHaveCount(1);
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in venky?');
 });
@@ -2696,8 +2732,8 @@ test('searches task projects by keyboard and cancels or reselects without changi
   const search = picker.getByRole('searchbox', { name: 'Search projects', exact: true });
   await expect(search).toBeFocused();
   await expect(picker.getByRole('option', { name: /^orbit — / })).toHaveAttribute('aria-selected', 'true');
-  await page.screenshot({ path: '/private/tmp/venky-project-picker.png' });
-  await search.fill('panda');
+  await page.screenshot({ path: test.info().outputPath('venky-project-picker.png') });
+  await search.fill('venky');
   await expect(picker.getByRole('option')).toHaveCount(1);
   await search.press('Escape');
   await expect(picker).toHaveCount(0);
@@ -2713,7 +2749,7 @@ test('searches task projects by keyboard and cancels or reselects without changi
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in orbit?');
   await expect(prompt(page)).toHaveValue('A draft that stays with this empty task');
   await trigger.click();
-  await search.fill('panda');
+  await search.fill('venky');
   await search.press('Enter');
   await expect(picker).toHaveCount(0);
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in venky?');
@@ -2762,6 +2798,7 @@ test('applies a delayed project switch after leaving and reselecting the same em
     await route.fulfill({ response, body: previewBody(body) });
   });
   await page.reload();
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in orbit?');
   const sessionId = await draftTaskId(page);
@@ -2810,6 +2847,7 @@ for (const delayedCommand of ['add_project', 'list_projects']) {
       await route.fulfill({ response, body: previewBody(body) });
     });
     await page.reload();
+    await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
     await page.locator('.new-task-button').click();
     await expect(newTaskHeading(page)).toHaveAccessibleName('What should we build in orbit?');
     const sessionId = await draftTaskId(page);
@@ -3120,7 +3158,7 @@ test('agent Markdown cannot inject application actions, IDs, or forms', async ({
 });
 
 test('opens a visible terminal without relying on entrance animation', async ({ page }) => {
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   await expect(page.locator('#terminal-drawer')).toBeVisible();
   await expect(page.locator('#terminal-drawer .drawer-heading')).toBeVisible();
   await expect(page.locator('#terminal-host .xterm-screen')).toBeVisible();
@@ -3148,8 +3186,10 @@ async function observeWorktreeCommands(page: Page, hook = ''): Promise<void> {
     `);
     await route.fulfill({ response, body: previewBody(body) });
   });
-  await page.reload();
+  await page.goto('/');
   await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-1');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
 }
 
 async function submitWorktree(page: Page, branch: string): Promise<void> {
@@ -3204,12 +3244,12 @@ test('creates a worktree task under its original project with an icon and fresh 
   expect(await previewProjectNames(page)).toEqual(projects);
 });
 
-test('routes worktree files, Git, and terminals by task and retains each checkout terminal', async ({ page }) => {
+test('routes worktree files, Git, and terminals by task and retains each checkout terminal', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'git_status') return { ...git, branch: session(args.sessionId).worktreePath ? 'codex/worktree-routing' : 'main' };
     if (command === 'read_file') return JSON.stringify({ checkout: session(args.sessionId).worktreePath ? 'worktree' : 'root' });
   `);
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   await expect(page.locator('#terminal-host .xterm-screen:visible')).toBeVisible();
   await submitWorktree(page, 'codex/worktree-routing');
   await expect(newTaskHeading(page)).toBeVisible();
@@ -3230,7 +3270,7 @@ test('routes worktree files, Git, and terminals by task and retains each checkou
   await expect(page.locator('.user-message .message-attachments .prompt-chip')).toHaveText(/package\.json/);
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Stop task', exact: true }).click();
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   await expect(page.locator('#terminal-host .xterm-screen:visible')).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__venkyWorktreeCalls);
   for (const command of ['git_status', 'list_files', 'git_diff', 'read_file', 'start_terminal']) {
@@ -3245,7 +3285,7 @@ test('routes worktree files, Git, and terminals by task and retains each checkou
   expect(terminalCalls).toEqual(['session-1', taskId]);
 });
 
-test('clears worktree inspector actions immediately and ignores stale same-project responses', async ({ page }) => {
+test('clears worktree inspector actions immediately and ignores stale same-project responses', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'git_status') return git;
     if (command === 'get_messages' && args.sessionId === 'session-1' && window.__venkyDelayWorktreeHistory) {
@@ -3290,7 +3330,7 @@ test('clears worktree inspector actions immediately and ignores stale same-proje
   await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', taskId!);
 });
 
-test('keeps delayed worktree creation with its original task without stealing navigation', async ({ page }) => {
+test('keeps delayed worktree creation with its original task without stealing navigation', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') await new Promise(resolve => { window.__venkyReleaseWorktree = resolve; });
   `);
@@ -3312,7 +3352,7 @@ test('keeps delayed worktree creation with its original task without stealing na
   expect(request.args).toMatchObject({ sessionId: 'session-1', branch: 'codex/worktree-delayed' });
 });
 
-test('does not dismiss Settings when canceled worktree creation finishes', async ({ page }) => {
+test('does not dismiss Settings when canceled worktree creation finishes', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') await new Promise(resolve => { window.__venkyReleaseWorktree = resolve; });
   `);
@@ -3329,7 +3369,7 @@ test('does not dismiss Settings when canceled worktree creation finishes', async
   await expect(prompt(page)).toHaveValue('Keep the original task draft');
 });
 
-test('keeps the original task and projects when worktree creation fails', async ({ page }) => {
+test('keeps the original task and projects when worktree creation fails', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'create_worktree') throw new Error('A branch with this name already exists.');
   `);
@@ -3348,7 +3388,7 @@ test('keeps the original task and projects when worktree creation fails', async 
   await expect(prompt(page)).toHaveValue('Do not discard this draft after a Git error');
 });
 
-test('keeps the worktree terminal open when the previous checkout terminal fails to start late', async ({ page }) => {
+test('keeps the worktree terminal open when the previous checkout terminal fails to start late', { tag: '@preview-fixture' }, async ({ page }) => {
   await observeWorktreeCommands(page, `
     if (command === 'start_terminal' && args.sessionId === 'session-1') {
       await new Promise((resolve, reject) => {
@@ -3360,11 +3400,11 @@ test('keeps the worktree terminal open when the previous checkout terminal fails
   await expect(newTaskHeading(page)).toBeVisible();
   const taskId = await page.locator('.task-item.selected').getAttribute('data-id');
   await page.locator('.task-item[data-id="session-1"]').click();
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   await expect.poll(() => page.evaluate(() => typeof (window as any).__venkyRejectOldTerminal)).toBe('function');
   await page.locator(`.task-item[data-id="${taskId}"]`).click();
   await expect(page.locator('#terminal-drawer')).toBeHidden();
-  await page.getByRole('button', { name: 'Toggle terminal (⌘ J)', exact: true }).click();
+  await page.getByRole('button', { name: /^Toggle terminal \((?:⌘|Ctrl) J\)$/ }).click();
   await expect(page.locator('#terminal-host .xterm-screen:visible')).toBeVisible();
   await page.evaluate(() => {
     (window as any).__venkyCurrentTerminal = document.querySelector('#terminal-host .terminal-tab-surface:not([hidden]) .xterm-screen');
@@ -3481,7 +3521,7 @@ test('the prompt sits in the same place in every thread', async ({ page }) => {
   expect(new Set(bottoms).size, `prompt bottoms: ${bottoms.join(', ')}`).toBe(1);
 });
 
-test('streaming keeps the transcript at the bottom after sending and leaves a reader who scrolled up', async ({ page }) => {
+test('streaming keeps the transcript at the bottom after sending and leaves a reader who scrolled up', { tag: '@history-fixture' }, async ({ page }) => {
   await installHistoryFixture(page, 30);
   const transcript = page.locator('#transcript');
   const reply = page.locator('#transcript .agent-message .message-content', { hasText: 'connects to the CLI tools' });
@@ -3489,24 +3529,49 @@ test('streaming keeps the transcript at the bottom after sending and leaves a re
   await prompt(page).fill('Line one\nLine two\nLine three\nLine four');
   await transcript.evaluate(element => {
     const gaps: number[] = (window as any).__bottomGaps = [];
-    // Sample after each paint: the transcript re-pins between layout and paint, never visibly later.
-    const sample = () => { gaps.push(element.scrollHeight - element.scrollTop - element.clientHeight); requestAnimationFrame(() => setTimeout(sample)); };
-    sample();
+    // Observe every layout immediately before paint, after the app's own resize observer.
+    // A timer can run after the next stream write but before that write has been laid out.
+    const probe = new ResizeObserver(() => {
+      gaps.push(element.scrollHeight - element.scrollTop - element.clientHeight);
+      probe.disconnect();
+      if (!(window as any).__stopBottomProbe) requestAnimationFrame(() => probe.observe(element));
+    });
+    probe.observe(element);
   });
+  await expect.poll(() => page.evaluate(() => (window as any).__bottomGaps.length)).toBeGreaterThan(0);
   await prompt(page).press('Enter');
   await expect(reply).toHaveCount(1);
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
-  expect(Math.max(...await page.evaluate(() => (window as any).__bottomGaps.slice(1) as number[]))).toBeLessThanOrEqual(2);
+  const gaps = await page.evaluate(() => {
+    (window as any).__stopBottomProbe = true;
+    return (window as any).__bottomGaps.slice(1) as number[];
+  });
+  expect(gaps.length).toBeGreaterThan(1);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(2);
 
+  // Do not let a slow browser finish the entire reply between the wheel event and the anchor measurement.
+  await page.evaluate(() => { (window as any).__historyFixture.pauseStream = true; });
   await prompt(page).fill('Second message');
   await prompt(page).press('Enter');
   await expect(page.locator('#stream-region .live-text')).not.toBeEmpty();
+  await expect.poll(() => page.evaluate(() => typeof (window as any).__historyFixture.continueStream)).toBe('function');
   await transcript.hover();
   await page.mouse.wheel(0, -300);
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeGreaterThan(100);
+  // WebKit can apply a wheel gesture across several frames. Measure only once the reader stops.
+  await transcript.evaluate(element => new Promise<void>(resolve => {
+    let previous = element.scrollTop, changed = performance.now();
+    const frame = () => {
+      if (previous !== element.scrollTop) { previous = element.scrollTop; changed = performance.now(); }
+      if (performance.now() - changed >= 150) resolve();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   const anchor = page.locator('#transcript [data-message-id="566"]');
   const anchorY = await historyOffset(anchor);
+  await page.evaluate(() => (window as any).__historyFixture.continueStream());
   await expect(reply).toHaveCount(2);
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0);
   expect(Math.abs(await historyOffset(anchor) - anchorY)).toBeLessThan(2);

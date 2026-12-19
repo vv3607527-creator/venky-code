@@ -166,6 +166,9 @@ test('a sent message shows its attachments as chips that open what they carried'
   await expect(message.locator('.message-content')).not.toContainText('# Orbit');
   await expect(message.locator('script')).toHaveCount(0);
 
+  // Finishing the preview reply replaces the transcript, including the chip buttons.
+  await expect(page.locator('.agent-message[data-message-id]').last()).toContainText('connects to the CLI tools');
+
   // A document inside the workspace opens in a file tab.
   await sentChips.nth(0).click();
   await expect(page.locator('#file-tabs').getByRole('tab', { name: 'README.md', exact: true })).toHaveAttribute('aria-selected', 'true');

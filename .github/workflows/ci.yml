@@ -1,21 +1,44 @@
 name: CI
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.agents/**']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.agents/**']
   workflow_dispatch:
+    inputs:
+      lab:
+        description: 'Select a QA lane. Android builds are disposable.'
+        type: choice
+        default: ci
+        options: [ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+      locations:
+        description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
+        type: string
+        required: false
+      previous:
+        description: 'For recheck only, give a completed regression run ID on this branch'
+        type: string
+        required: false
+      evidence_sha:
+        description: 'Evidence only. Require all eight screenshot groups from this full commit SHA'
+        type: string
+        required: false
+run-name: ${{ inputs.lab || 'ci' }} / ${{ github.ref_name }}
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.lab || 'ci' }}
   cancel-in-progress: true
 jobs:
   web:
+    if: ${{ !inputs.lab || (github.event.repository.visibility == 'public' && (contains(fromJSON('["ci","web","all"]'), inputs.lab))) }}
     name: Typecheck, unit tests, website
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -33,11 +56,13 @@ jobs:
       - run: npm run site:build
 
   rust:
+    if: ${{ !inputs.lab || (github.event.repository.visibility == 'public' && (inputs.lab == 'ci' || inputs.lab == 'all')) }}
     name: Rust check and tests (Linux)
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '22', cache: npm }
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
@@ -56,3 +81,446 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+  android:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["avd","android-both","android","android-tablet","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON((inputs.lab == 'android-both' && '["phone","tablet"]') || (inputs.lab == 'android-tablet' && '["tablet"]') || '["phone"]') }}
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build offline-capable test APK with the generated debug key
+        if: inputs.lab != 'avd'
+        working-directory: mobile
+        run: |
+          npm ci --no-audit
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain
+      - name: Boot emulator, install, exercise and uninstall
+        timeout-minutes: 15
+        env:
+          PREFLIGHT: ${{ inputs.lab == 'avd' }}
+        run: bash scripts/qa/android.sh
+      - name: Save only synthetic QA screenshots for one day
+        if: always() && inputs.lab != 'avd'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-${{ github.job }}-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: qa-images/*.png
+          retention-days: 1
+          if-no-files-found: warn
+  mobile:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["mobile","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [mobile, relay]
+    defaults:
+      run:
+        working-directory: ${{ matrix.area }}
+    env:
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+        id: install
+      - if: matrix.area == 'mobile'
+        name: Cross-check synthetic mobile message against desktop Rust
+        working-directory: .
+        run: bash scripts/qa/interop.sh
+      - if: always() && steps.install.outcome == 'success'
+        run: npm run typecheck
+      - if: always() && steps.install.outcome == 'success'
+        run: npm test
+      - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
+        run: npm run lint
+  browser:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","browser-complete","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        engine: ${{ fromJSON((inputs.lab == 'chromium' && '["chromium"]') || (inputs.lab == 'webkit' && '["webkit"]') || '["chromium","webkit"]') }}
+        shard: [1, 2, 3, 4]
+    env:
+      PW_WORKERS: '2'
+      PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+      - if: matrix.engine == 'webkit'
+        run: npx playwright install --with-deps webkit
+      - name: Run isolated browser suite
+        run: |
+          config=playwright.config.ts
+          if [[ ${{ matrix.engine }} == webkit ]]; then
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          shard="${{ matrix.shard }}/4"
+          # Keep the CPU-rendered hardware mock from competing with a second browser.
+          # Match by file, since adding a test can move it to a different shard.
+          if [[ "$config" == playwright.config.ts ]]; then
+            npx playwright test -c "$config" --shard="$shard" --list --reporter=list > "$RUNNER_TEMP/browser-list"
+            if grep -Fq 'simulator.spec.ts:' "$RUNNER_TEMP/browser-list"; then
+              export PW_WORKERS=1
+            fi
+          fi
+          # Full jobs keep the failure screenshot, text and JSON summary. Recording the
+          # whole browser competes with latency checks and traces cannot leave this host.
+          # One fresh worker can distinguish an intermittent failure from a repeatable one.
+          # Keep regression and focused diagnostic lanes strict, with no automatic retry.
+          retries=0
+          if [[ "${{ inputs.lab }}" == browser-complete ]]; then retries=1; fi
+          npx playwright test -c "$config" --shard="$shard" --retries="$retries" --trace=off --reporter=dot,json
+      - if: always()
+        name: Summarize checks without uploading traces or user data
+        run: |
+          node <<'NODE'
+          const { stats, suites } = require('./results.json')
+          const lines = [stats.expected+' passed · '+stats.unexpected+' failed · '+stats.skipped+' skipped · '+stats.flaky+' flaky']
+          function visit(suite) {
+            for (const spec of suite.specs || []) {
+              const flaky = spec.tests.some(t => t.status === 'flaky')
+              if (!spec.ok || flaky) lines.push('- '+(!spec.ok ? 'Failed' : 'Flaky')+' · '+spec.file.replace(/[^a-zA-Z0-9./_-]/g,'')+' line '+spec.line)
+            }
+            for (const sub of suite.suites || []) visit(sub)
+          }
+          suites.forEach(visit)
+          require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n')
+          NODE
+  platforms:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["candidate","desktop","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qa-desktop.yml
+    with:
+      lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
+
+  visual:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all","browser-extras","browser-complete"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d6bc940ff6137db68a2b67f2c495d2590ed6f244
+          path: reference
+          persist-credentials: false
+      - run: |
+          npm ci --no-audit
+          npm ci --prefix reference --no-audit
+          npm ci --prefix website --no-audit
+          npm run site:build
+          npx playwright install --with-deps webkit
+      - name: Generate expected images from the pinned source
+        run: BASELINE=1 npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=all
+      - name: Compare workspace and settings, exercise mobile website
+        run: npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none
+      - name: Save only synthetic QA screenshots for one day
+        if: always() && (inputs.lab == 'visual' || inputs.lab == 'all')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-${{ github.job }}-${{ github.run_attempt }}
+          path: qa-images/*.jpg
+          retention-days: 1
+          if-no-files-found: warn
+  simulator:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["simulator","all"]'), inputs.lab)
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --prefix website --no-audit && npm run site:build
+      - name: Verify requests from iPhone and iPad Safari for the website only
+        run: bash scripts/qa/safari.sh
+      - name: Save only synthetic QA screenshots for one day
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-${{ github.job }}-${{ github.run_attempt }}
+          path: qa-images/*.jpg
+          retention-days: 1
+          if-no-files-found: warn
+  audit:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["audit","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Audit dependencies and report stale packages
+        run: |
+          failed=0
+          for area in . mobile relay website; do
+            echo "::group::$area"
+            (cd "$area" && npm audit --audit-level=high) || failed=1
+            (cd "$area" && npm ci --ignore-scripts --no-audit --no-fund) || { failed=1; continue; }
+            (cd "$area" && npm outdated) || { [[ $? == 1 ]] || failed=1; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+  patch-preview:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'patch-preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Preview compatible lockfile repairs without lifecycle scripts
+        run: |
+          for root in . website mobile; do
+            (
+              cd "$root"
+              cp package-lock.json "$RUNNER_TEMP/before.json"
+              npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=high || echo "::warning::Check remaining audit findings"
+              node --input-type=commonjs <<'NODE'
+          const packages = require('./package-lock.json').packages
+          const before = require(process.env.RUNNER_TEMP+'/before.json').packages
+          for (const name of new Set([...Object.keys(before), ...Object.keys(packages)])) {
+            const old = before[name], now = packages[name]
+            if (JSON.stringify(old)!==JSON.stringify(now)) console.log('REVIEW',name, old?.version,now?.version)
+          }
+          NODE
+              git diff --stat -- package-lock.json
+              npm audit --audit-level=high
+            ) || failed=1
+          done
+          exit "${failed:-0}"
+
+  dashboard:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'dashboard'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Validate maintenance scripts and reporting links
+        run: |
+          for script in scripts/qa/*.sh; do bash -n "$script"; done
+          for script in scripts/qa/*.mjs; do node --check "$script"; done
+          for doc in docs/qa-{lab,results,cost}.md; do test -s "$doc"; done
+      - name: Assemble dashboard from this branch's cloud runs
+        run: node scripts/qa/dashboard.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Validate the project skill
+        run: |
+          cd .agents/skills/venky-cross-platform-qa
+          bash -n scripts/run.sh
+          bash scripts/run.sh dashboard --check
+          python3 -c "import pathlib,re; text=pathlib.Path('SKILL.md').read_text(); assert re.match(r'^---\nname: venky-cross-platform-qa\ndescription: .+\n---\n', text)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site-browser:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-linux","browser-extras","browser-complete"]'), inputs.lab)
+    # Exercise the animated website on the native WebKit platform.
+    runs-on: ${{ matrix.engine == 'webkit' && inputs.lab != 'site-linux' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(inputs.lab == 'site-linux' && '["webkit"]' || '["chrome","webkit"]') }}
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build the product website in isolation
+        run: |
+          npm ci --no-audit
+          npm ci --prefix website --no-audit
+          npm run site:build
+      - if: matrix.engine == 'webkit'
+        run: npx playwright install --with-deps webkit
+      - name: Verify desktop, mobile and reduced motion against the loopback preview
+        run: |
+          if [[ "$ENGINE" == chrome ]]; then
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          if [[ "$ENGINE" == webkit && "$RUNNER_OS" == Linux ]]; then
+            # Use GTK on a virtual display for animated pages, and headless WebKit for
+            # script-free documents. The two complementary filters cover every profile.
+            args=(-c website/playwright.config.ts --project="webkit-*" --trace=off --reporter=dot)
+            result=0
+            xvfb-run -a npx playwright test "${args[@]}" --headed --grep-invert "without JavaScript" || result=1
+            npx playwright test "${args[@]}" --grep "without JavaScript" || result=1
+            exit "$result"
+          else
+            npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
+          fi
+
+  sanitizer:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: npm ci --no-audit
+      - run: npx playwright install --with-deps webkit
+      - run: npx playwright test -c scripts/qa/sanitizer.config.ts
+
+  recheck:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["recheck","retry-chrome","retry-webkit"]'), inputs.lab)
+    permissions: { actions: read, contents: read }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON((inputs.lab == 'retry-chrome' && '["chromium"]') || (inputs.lab == 'retry-webkit' && '["webkit"]') || '["chromium","webkit"]') }}
+        shard: [1, 2, 3, 4]
+    env:
+      PW_WORKERS: '2'
+      ENGINE: ${{ matrix.engine }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Select prior failures
+        id: selection
+        run: node scripts/qa/recheck.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous }}
+      - if: steps.selection.outputs.needed == 'true'
+        run: |
+          npm ci --no-audit
+          config=playwright.config.ts
+          if [[ "$ENGINE" == webkit ]]; then
+            npx playwright install --with-deps webkit
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          # Do not compete with software WebGL for the same virtual CPUs.
+          if grep -q '^tests/simulator\.spec\.ts' qa-locations.txt; then export PW_WORKERS=1; fi
+          mapfile -t locations < qa-locations.txt
+          npx playwright test -c "$config" --reporter=dot "${locations[@]}"
+
+  diagnose:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && (inputs.lab == 'diagnose' || inputs.lab == 'diagnose-webkit')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Validate source locations and run only requested browser specs
+        env:
+          LANE: ${{ inputs.lab }}
+          CASES: ${{ inputs.locations }}
+          PW_WORKERS: '2'
+        run: |
+          read -ra cases <<< "$CASES"
+          (( ${#cases[@]} > 0 && ${#cases[@]} <= 30 )) || exit 2
+          for item in "${cases[@]}"; do
+            [[ $item =~ ^tests/[a-z0-9-]+\.spec\.ts:[0-9]+$ ]] || exit 2
+          done
+          npm ci --no-audit
+          config=playwright.config.ts
+          if [[ "$LANE" == diagnose-webkit ]]; then
+            npx playwright install --with-deps webkit
+            config=playwright.webkit.config.ts
+          else
+            export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          fi
+          repeats=1
+          if [[ "$CASES" == *tests/simulator.spec.ts:* ]]; then export PW_WORKERS=1; fi
+          if (( ${#cases[@]} == 1 )); then repeats=3; export PW_WORKERS=1; fi
+          npx playwright test --reporter=dot -c "$config" --repeat-each="$repeats" "${cases[@]}"
+      - if: failure()
+        name: Summarize synthetic page landmarks without traces
+        run: |
+          find test-results -name error-context.md -print0 | while IFS= read -r -d '' file; do
+            echo "::group::$(basename "$(dirname "$file")")"
+            grep -E 'menuitemradio|Filter projects|Open diff|heading |New task|Run on|Choose project|task actions|Other task only|Saved changes|Files changed' "$file" | cut -c1-110 | head -30 || true
+            echo "::endgroup::"
+          done
+
+  evidence:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'evidence'
+    permissions: { actions: read, contents: read }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Select synthetic evidence on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_SHA: ${{ inputs.evidence_sha }}
+        run: |
+          set -euo pipefail
+          [[ -z $EVIDENCE_SHA || $EVIDENCE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | sort_by(.created_at, .id) | reverse | .[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
+          declare -A seen
+          while IFS=$'\t' read -r run name branch revision; do
+            [[ -z $EVIDENCE_SHA || $revision == "$EVIDENCE_SHA" ]] || continue
+            [[ $branch == "$GITHUB_REF_NAME" && $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?|linux(-arm)?|windows(-arm)?)-[0-9]+$ ]] || continue
+            group=${BASH_REMATCH[1]}
+            # The legacy combined Android artifact predates the per-profile jobs.
+            if [[ $group == android && -n ${seen[android-phone]:-} && -n ${seen[android-tablet]:-} ]]; then continue; fi
+            [[ -z ${seen[$group]:-} ]] || continue
+            [[ "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq '[.event,.path]|join(" ")')" == "workflow_dispatch .github/workflows/ci.yml" ]] || exit 1
+            echo "Checking $group from $run"
+            gh run download "$run" --name "$name" --dir "evidence/$group"
+            seen[$group]=1
+          done < "$RUNNER_TEMP/index"
+          if [[ -n $EVIDENCE_SHA ]]; then
+            for required in android-phone android-tablet simulator linux linux-arm windows windows-arm visual; do
+              [[ -n ${seen[$required]:-} ]] || { echo "::error::Missing $required evidence at $EVIDENCE_SHA"; exit 1; }
+            done
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-pil tesseract-ocr
+      - run: /usr/bin/python3 scripts/qa/images.py

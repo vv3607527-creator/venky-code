@@ -105,10 +105,10 @@ test('auto-watches a running agent task, streams frames and actions, and preserv
   await expect(live(page)).toContainText('New game');
   await emitFrame(page, await image(page, '#c6d9b5'), { sequence: 2, elapsedMs: 2_500 });
   expect(await frame(page).evaluate(element => element === (window as any).__jevLiveOriginalFrame)).toBe(true);
-  await page.screenshot({ path: '/private/tmp/venky-jev-live-dark.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-jev-live-dark.png') });
   await page.locator('#theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.screenshot({ path: '/private/tmp/venky-jev-live-light.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-jev-live-light.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   // Crossing the compact-layout breakpoint closes the inspector by design.
   await expect(page.getByRole('region', { name: 'Browser', exact: true })).toBeHidden();
@@ -120,7 +120,7 @@ test('auto-watches a running agent task, streams frames and actions, and preserv
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(391);
   expect(await live(page).evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  await page.screenshot({ path: '/private/tmp/venky-jev-live-narrow.png' });
+  await page.screenshot({ path: test.info().outputPath('venky-jev-live-narrow.png') });
   expect(await calls(page, 'jev_start')).toHaveLength(0);
 });
 
@@ -138,6 +138,8 @@ test('keeps reports, frames, and watch leases isolated when changing tasks', asy
   await page.locator('.task-item[data-id="session-4"]').click();
   await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-4');
   await expect.poll(() => watched(page, 'run-1', false)).toBe(true);
+  // This task opens on Changes. Its running Jev view replaces the ordinary URL field.
+  await page.getByRole('button', { name: 'Open browser', exact: true }).click();
   await expect.poll(() => watched(page, 'other-run', true)).toBe(true);
   await expect(live(page)).toContainText('Other task only');
   expect((await calls(page, 'jev_watch_run')).filter(call => call.args.runId === 'other-run').every(call => call.args.sessionId === 'session-4')).toBe(true);

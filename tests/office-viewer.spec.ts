@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
+  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   await openInspectorTab(page, 'Files');
   await page.getByRole('button', { name: 'Files', exact: true }).click();
 });

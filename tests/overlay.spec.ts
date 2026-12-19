@@ -46,7 +46,7 @@ test('overlay copies live Markdown and forks a saved message without opening the
   await expect(response).toBeHidden();
   expect(await page.evaluate(() => (window as any).__overlayCalls.filter((call:any) => call.command === 'fork_session_at_message').map((call:any) => call.args))).toEqual([{sessionId:'preview-active',messageId:1}]);
   expect(await page.evaluate(() => (window as any).__overlayCalls.some((call:any) => call.command === 'overlay_open_task'))).toBe(false);
-  await page.screenshot({path:'/private/tmp/venky-overlay-message-fork.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-message-fork.png')});
   await page.getByRole('button',{name:'Back to active agents'}).click();
   await expect(page.locator('.launcher-task')).toHaveCount(4);
   await page.locator('.launcher-task[data-task="preview-active"]').click();
@@ -106,7 +106,7 @@ test('launcher shows saved team models beside its architect and preserves the co
   await expect(suffix).toHaveText('+2 models');
   await page.clock.runFor(1600);
   await expect(trigger).toHaveAttribute('title','Codex · GPT-5.6-Sol +2 models');
-  await page.screenshot({path:'/private/tmp/venky-overlay-team-models.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-team-models.png')});
   await page.evaluate(() => { (window as any).__teamWorkerCount = 1; });
   await page.clock.runFor(1600);
   await expect(suffix).toHaveText('+1 model');
@@ -364,7 +364,7 @@ test('launcher model picker fits the minimum window and Escape only closes the p
   await expect(glm.locator('.provider-logo')).toHaveCount(1);
   await expect(picker).toHaveAttribute('data-popover-state','open');
   await expect(picker).toHaveCSS('opacity','1');
-  await page.screenshot({path:'/private/tmp/venky-overlay-check/model-picker.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-check/model-picker.png')});
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -513,7 +513,7 @@ test('launcher keeps live narratives between compact tool groups and preserves l
   await expect(groups.nth(1).locator(':scope > summary')).toContainText('Running 1 command');
   await expect(groups.nth(0)).toHaveJSProperty('open',false);
   await expect(groups.nth(1)).toHaveJSProperty('open',false);
-  const sequence = () => activity.locator('[data-commentary], details.tool-group').evaluateAll(elements => elements.map(element => element.matches('.tool-group') ? element.querySelector('.tool-group-label')!.textContent : element.textContent));
+  const sequence = () => activity.locator('[data-commentary], details.tool-group').evaluateAll(elements => elements.map(element => element.matches('.tool-group') ? element.querySelector('.tool-group-label')!.textContent : element.textContent?.trim()));
   const originalSequence = await sequence();
   expect(originalSequence).toEqual([
     expect.stringContaining('I will inspect the current launcher.'),
@@ -538,7 +538,7 @@ test('launcher keeps live narratives between compact tool groups and preserves l
   await expect(groups.nth(1)).toHaveJSProperty('open',false);
   await expect(firstTool.locator('[data-tool-section="output"]')).toContainText('The launcher inspection is complete.');
   expect(await sequence()).toEqual([originalSequence[0], 'Read 2 files', originalSequence[2], originalSequence[3]]);
-  await page.screenshot({path:'/private/tmp/venky-overlay-chronological-tools.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-chronological-tools.png')});
   await page.evaluate(() => {
     const fixture = (window as any).__chronologicalThread;
     fixture.status = 'completed'; fixture.version++;
@@ -607,7 +607,11 @@ for (const task of ['preview-active', 'preview-worker']) {
     await page.locator(`.launcher-task[data-task="${task}"]`).click();
     const history = page.locator('.launcher-thread-history');
     await expect(history).toContainText('The first streaming response.');
-    await page.clock.runFor(100);
+    // Plain text arrives before the async renderer formats the three messages.
+    // Start observing idle polls only after that initial render has completed.
+    await expect(history.locator('.launcher-thread-message > .markdown')).toHaveText([
+      'Keep the saved requirements.', 'The original response is preserved.', 'The first streaming response.',
+    ]);
     await history.evaluate(host => {
       const win = window as any;
       win.__threadMutations = 0;
@@ -956,7 +960,7 @@ test('launcher fits small windows and keeps task controls accessible', async ({p
   await expect(lastRow).toBeFocused(); await expect(lastRow).toBeInViewport();
   await page.keyboard.press('Home');
   await expect(page.locator('.launcher-task').first()).toBeFocused();
-  await page.screenshot({path:'/private/tmp/venky-overlay-check/launcher.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-check/launcher.png')});
 });
 
 test('launcher thread stays readable and scrollable at minimum window size', async ({page}) => {
@@ -977,5 +981,5 @@ test('launcher thread stays readable and scrollable at minimum window size', asy
   expect(await scroll.evaluate(element => element.scrollHeight > element.clientHeight && element.clientHeight > 100)).toBe(true);
   await scroll.evaluate(element => { element.scrollTop=element.scrollHeight; });
   expect(await scroll.evaluate(element => element.scrollTop > 0)).toBe(true);
-  await page.screenshot({path:'/private/tmp/venky-overlay-check/thread.png'});
+  await page.screenshot({path:test.info().outputPath('venky-overlay-check/thread.png')});
 });

@@ -49,8 +49,9 @@ test('Grok Build lists its models with context windows and reasoning efforts, an
   await expect(slider).toHaveAttribute('aria-valuetext', 'Extra High');
   await expect(picker.locator('.effort-label')).toHaveText('Extra High');
   await page.keyboard.press('Escape');
-  expect((await calls(page, 'configure_session')).pop()?.args).toMatchObject({ provider: 'grok', model: 'grok-4.7' });
-  expect((await calls(page, 'set_reasoning_effort')).pop()?.args).toMatchObject({ reasoningEffort: 'xhigh' });
+  // The slider updates before the queued configuration writes reach the preview.
+  await expect.poll(async () => (await calls(page, 'configure_session')).at(-1)?.args).toMatchObject({ provider: 'grok', model: 'grok-4.7' });
+  await expect.poll(async () => (await calls(page, 'set_reasoning_effort')).at(-1)?.args).toMatchObject({ reasoningEffort: 'xhigh' });
 });
 
 test('Grok approval modes describe its permission modes, including read-only planning', async ({ page }) => {
