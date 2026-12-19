@@ -11,7 +11,11 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [ci, diagnose, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+      locations:
+        description: 'For diagnose only, space-separated tests/example.spec.ts:123 locations'
+        type: string
+        required: false
       previous:
         description: 'For recheck only, give a completed regression run ID on this branch'
         type: string
@@ -371,3 +375,34 @@ jobs:
           fi
           mapfile -t locations < qa-locations.txt
           npx playwright test -c "$config" --reporter=dot "${locations[@]}"
+
+  diagnose:
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'diagnose'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Validate source locations and run only requested Chrome specs
+        env:
+          CASES: ${{ inputs.locations }}
+          PW_WORKERS: '2'
+        run: |
+          read -ra cases <<< "$CASES"
+          (( ${#cases[@]} > 0 && ${#cases[@]} <= 30 )) || exit 2
+          for item in "${cases[@]}"; do
+            [[ $item =~ ^tests/[a-z0-9-]+\.spec\.ts:[0-9]+$ ]] || exit 2
+          done
+          npm ci --no-audit
+          export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
+          npx playwright test --reporter=dot "${cases[@]}"
+      - if: failure()
+        name: Summarize synthetic page landmarks without traces
+        run: |
+          find test-results -name error-context.md -print0 | while IFS= read -r -d '' file; do
+            echo "::group::$(basename "$(dirname "$file")")"
+            grep -E 'menuitemradio|Filter projects|Open diff|heading |New task|Run on|Choose project|task actions|Other task only|Saved changes|Files changed' "$file" | cut -c1-110 | head -30 || true
+            echo "::endgroup::"
+          done
