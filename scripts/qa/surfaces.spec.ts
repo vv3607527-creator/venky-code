@@ -28,7 +28,10 @@ for (const theme of ['dark', 'light']) {
     for (const view of ['workspace', 'settings']) {
       if (view === 'settings') {
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
-        await expect(page.getByRole('region', { name: 'Settings', exact: true })).toBeVisible();
+        const settings = page.getByRole('region', { name: 'Settings', exact: true });
+        await expect(settings.getByRole('tab', { name: 'General', exact: true })).toBeVisible({ timeout: 20000 });
+        await expect(settings.getByRole('tabpanel', { name: 'General', exact: true })).toBeInViewport();
+        await expect(settings.getByRole('button', { name: 'Back to the workspace', exact: true })).toBeInViewport();
       }
       await page.waitForLoadState('networkidle');
       await page.evaluate(() => document.fonts.ready.then(() => true));
