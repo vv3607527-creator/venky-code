@@ -41,8 +41,8 @@ async function open(page: Page): Promise<void> {
 /** The phone tab in the right sidebar opens the simulator. */
 async function showSimulator(page: Page): Promise<void> {
   await expect(page.locator('.task-item.selected')).toBeVisible();
-  // The selected row can precede the task load that restores its inspector tabs.
-  await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
+  // Wait for task loading to finish before opening the inspector view.
+  await expect(page.locator('#transcript .history-notice')).toHaveCount(0);
   if (!(await page.locator('#inspector').isVisible())) await page.locator('#inspector-toggle').click();
   await openInspectorTab(page, 'tab-simulator');
   await page.locator('.inspector-tabs [data-action="tab-simulator"]').click();
