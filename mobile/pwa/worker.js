@@ -11,6 +11,6 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.search) return
-  const path = url.pathname === '/connect/' ? '/connect/index.html' : url.pathname
+  const path = url.pathname === '/connect/index.html' ? '/connect/' : url.pathname
   if (ASSETS.includes(path)) event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(path)) || fetch(req)))
 })

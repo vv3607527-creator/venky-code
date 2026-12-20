@@ -1,3 +1,4 @@
+import qrcode from 'qrcode-generator'
 import test from 'node:test'
 import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
@@ -85,7 +86,7 @@ for(const engine of [chromium,webkit]){
     await page.goto(url)
     await page.waitForFunction(()=>navigator.serviceWorker?.controller,null,{timeout:15000})
     const paths=await page.evaluate(async()=>Promise.all((await caches.keys()).map(async k=>(await (await caches.open(k)).keys()).map(r=>new URL(r.url).pathname))))
-    assert.ok(paths.flat().includes('/connect/index.html'))
+    assert.ok(paths.flat().includes('/connect/'))
     assert.ok(paths.flat().every(p=>!p.includes('/api/')))
     server.closeAllConnections()
     await new Promise(resolve=>server.close(resolve))
@@ -115,7 +116,7 @@ for(const engine of [chromium,webkit]){
         const req=JSON.parse(open(shared,phone.id,peer,f.body))
         methods.push(req.method)
         if(req.method==='pair.redeem')paired=req.params.code==='123456'
-        const result={'tasks.list':{tasks:[{title:'Review edits',sessionId:'s1',status:'idle'}]},'task.messages':{messages:[{role:'assistant',content:'<b>Safe text</b>'}]},'task.diff':{diff:'+ synthetic file'}}[req.method]||{}
+        const result={'tasks.list':{tasks:[{title:'Review edits',sessionId:'s1',status:'idle'}]},'task.messages':{messages:[{role:'assistant',content:'<b>Safe text</b>'}]},'task.changes':{files:[{path:'notes.txt',staged:true}]},'task.diff':{diff:req.params.path&&req.params.staged?'+ staged note':'+ synthetic file'}}[req.method]||{}
         const msg={type:'res',ok:paired,error:'Pair first',result,id:req.id,ts:Date.now(),nonce:uuid()}
         socket.send(JSON.stringify({from:peer,to:phone.id,body:seal(shared,peer,phone.id,JSON.stringify(msg))}))
       })
@@ -124,7 +125,20 @@ for(const engine of [chromium,webkit]){
     await page.goto(site)
     await page.locator('#start').tap()
     await page.getByText('Pair first').waitFor()
-    await page.locator('#digits').fill('123456')
+    const scan=async host=>{
+      const qr=qrcode(0,'M')
+      qr.addData('venky-pair:v1:'+host+':123456')
+      qr.make()
+      const buffer=Buffer.from(qr.createDataURL(4,16).split(',')[1],'base64')
+      await page.locator('#scan').setInputFiles({name:'fixture.gif',mimeType:'image/gif',buffer})
+    }
+    await scan(uuid())
+    await page.getByText(/matching computer/).waitFor()
+    assert.equal(await page.locator('#digits').inputValue(),'')
+    await scan(peer)
+    await page.getByText(/then tap Pair/).waitFor()
+    assert.equal(await page.locator('#digits').inputValue(),'123456')
+    assert.ok(!methods.includes('pair.redeem'))
     await page.locator('#pair button').tap()
     await page.locator('#list button').tap()
     await page.getByText('<b>Safe text</b>').waitFor()
@@ -136,6 +150,8 @@ for(const engine of [chromium,webkit]){
     await page.getByText('Stop requested.').waitFor()
     await page.locator('#changes').tap()
     await page.getByText('+ synthetic file').waitFor()
+    await page.getByText('Staged · notes.txt').tap()
+    await page.getByText('+ staged note').waitFor()
     await ws.close({code:1000})
     await page.getByText(/Disconnected/).waitFor()
     await page.getByText(/Connected · tester/).waitFor()

@@ -17,6 +17,8 @@
 <div class="columns">
 <section id="devices" hidden><h2>Computers</h2>
 <label>Online computer<select id="host"></select></label>
+<label>Scan the desktop QR code<input type="file" id="scan" accept="image/png,image/jpeg,image/gif" capture="environment"></label>
+<small>Read on this device only. Keep the code private or type it below.</small>
 <form id="pair"><label>One-time desktop pairing code<input id="digits" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off" maxlength="6"></label>
 <button>Pair</button></form>
 <button id="refresh">Refresh tasks</button><nav id="list" aria-label="Tasks"></nav></section>
@@ -24,5 +26,5 @@
 <div id="messages"></div>
 <form id="send"><label>Message your coding agent<textarea id="prompt" required maxlength="12000"></textarea></label>
 <button>Send</button><button type="button" id="stop">Stop task</button></form>
-<button id="changes">Review changes</button><pre id="diff"></pre></section>
+<button id="changes">Review changes</button><nav id="files" aria-label="Changed files"></nav><pre id="diff"></pre></section>
 </div></main><script type="module" src="./client.ts"></script></body></html>

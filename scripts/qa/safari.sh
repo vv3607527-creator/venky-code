@@ -53,6 +53,11 @@ print(devices[-1]["udid"])' "$device")
     sleep 1
   done
   sleep 4
+  if [[ ${PWA:-} == 1 ]]; then
+    # An initial Safari sheet may cover the page on a fresh simulator.
+    xcrun simctl openurl "$id" "http://127.0.0.1:4173${entry}"
+    sleep 6
+  fi
   xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
   xcrun simctl shutdown "$id"
   grep -F "GET /layout-$device-ok?" "$log" | grep ' 200 ' || failed=1
