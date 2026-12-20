@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -144,9 +144,15 @@ jobs:
         with: { persist-credentials: false }
       - run: bash scripts/qa/simulator-inventory.sh
   companion:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa')
-    runs-on: ${{ inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa' || inputs.lab == 'safari-control')
+    runs-on: ${{ inputs.lab == 'safari-control' && 'macos-26' || inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.lab == 'safari-control' && '["iPhone","iPad"]' || '[""]') }}
+    env:
+      QA_SAFARI_DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -171,7 +177,7 @@ jobs:
       - if: always() && runner.os == 'macOS' && hashFiles('qa-images/*.jpg') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: companion-safari
+          name: companion-safari${{ matrix.device && format('-{0}', matrix.device) || '' }}
           path: qa-images/*.jpg
           retention-days: 1
           if-no-files-found: error

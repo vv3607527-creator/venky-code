@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == macOS ]]
-# The hosted image defaults to Xcode 16.4. Match the installed 26.2 simulator runtime.
-export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
-[[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
+if [[ -n ${QA_SAFARI_DEVICE:-} ]]; then
+  [[ $QA_SAFARI_DEVICE == iPhone || $QA_SAFARI_DEVICE == iPad ]]
+  runtime_suffix=26-4
+  devices=("$QA_SAFARI_DEVICE")
+else
+  # macOS 15 defaults to Xcode 16.4. Use its matching iOS 26.2 runtime.
+  export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+  [[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
+  runtime_suffix=26-2
+  devices=(iPhone iPad)
+fi
 xcodebuild -version
 xcrun simctl list runtimes
 mkdir -p qa-images
@@ -82,12 +90,12 @@ open_safari() {
   bounded 120 xcrun simctl launch "$device" com.apple.mobilesafari &&
     bounded 150 xcrun simctl openurl "$device" "$url"
 }
-for device in iPhone iPad; do
+for device in "${devices[@]}"; do
   id=$(bounded 45 xcrun simctl list -j devices available | python3 -c '
 import json, sys
 runtimes=json.load(sys.stdin)["devices"]
 for runtime, devices in reversed(list(runtimes.items())):
-    if not runtime.endswith(".SimRuntime.iOS-26-2"):
+    if not runtime.endswith(".SimRuntime.iOS-"+sys.argv[2]):
         continue
     match=next((d for d in devices if d["name"].startswith(sys.argv[1]) and "Duo" not in d["name"]),None)
     if match:
@@ -95,9 +103,11 @@ for runtime, devices in reversed(list(runtimes.items())):
         print(match["udid"])
         break
 else:
-    sys.exit("No installed iOS 26.2 "+sys.argv[1]+" simulator")' "$device")
+    sys.exit("No installed iOS "+sys.argv[2]+" "+sys.argv[1]+" simulator")' "$device" "$runtime_suffix")
   bounded 240 xcrun simctl bootstatus "$id" -b
-  bounded 45 xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null
+  # Native openurl can start the browser by itself. A failed container query is
+  # useful diagnostic evidence but does not establish whether Safari will open.
+  bounded 35 xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null || echo "Safari app container service did not answer for $device"
   if ! open_safari "$id" "http://127.0.0.1:4173${entry}?device=$device"; then
     echo "::error::$device Safari could not open the loopback URL"
     bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || true
@@ -116,8 +126,8 @@ else:
   fi
   grep -F "GET /layout-$device-failed?" "$log" || true
   sleep 4
-  bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
-  bounded 45 xcrun simctl shutdown "$id"
+  bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || failed=1
+  bounded 45 xcrun simctl shutdown "$id" || failed=1
   id=''
   if ! grep -F "GET /layout-$device-ok?" "$log" | grep ' 200 '; then
     echo "::error::$device Safari did not report a ready layout"
