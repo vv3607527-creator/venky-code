@@ -349,9 +349,9 @@ jobs:
         run: BASELINE=1 npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=all
       - name: Compare workspace and settings, exercise mobile website
         run: |
-          PLAYWRIGHT_JSON_OUTPUT_NAME=visual-results.json npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none --reporter=list,json
-      - if: always() && hashFiles('visual-results.json') != ''
-        run: node scripts/qa/test-inventory.mjs visual-results.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/visual-results.json" npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none --reporter=list,json
+      - if: always()
+        run: node scripts/qa/test-inventory.mjs "$RUNNER_TEMP/visual-results.json"
       - name: Save only synthetic QA screenshots for one day
         if: always() && (inputs.lab == 'visual' || inputs.lab == 'all')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -412,7 +412,11 @@ jobs:
           npm audit --omit=dev --json || true
           # Try the existing dependency ranges on this disposable checkout.
           # Review the diff and retain the failing advisory if no compatible fix exists.
+          # Explicitly constrain the disposable lock-only probe to v3. The parent also
+          # accepts v4, so an unconstrained npm update would select the major version.
+          npm pkg set 'overrides.zod=^3.25.0'
           npm update zod --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e "for(const [path,p] of Object.entries(require('./package-lock.json').packages)) if(path.endsWith('/zod') && !p.version.startsWith('3.')) throw Error('Unexpected Zod major: '+p.version)"
           node -e "const p=require('./package-lock.json').packages;for(const [k,v] of Object.entries(p)) if(/(?:^|\/)node_modules\/(zod|eslint-plugin-react-hooks|@expo\/cli)$/.test(k)) console.log(k,v.version,v.dev||false,v.dependencies?.zod||'')"
           npm audit --audit-level=high
 
@@ -514,11 +518,11 @@ jobs:
             npx playwright test "${args[@]}" --grep "without JavaScript" || result=1
             exit "$result"
           else
-            PLAYWRIGHT_JSON_OUTPUT_NAME=site-results.json npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --retries=0 --reporter=dot,json
+            PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/site-results.json" npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --retries=0 --reporter=dot,json
           fi
 
-      - if: always() && hashFiles('site-results.json') != ''
-        run: node scripts/qa/test-inventory.mjs site-results.json
+      - if: always() && inputs.lab != 'site-linux'
+        run: node scripts/qa/test-inventory.mjs "$RUNNER_TEMP/site-results.json"
 
   sanitizer:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","regression","all"]'), inputs.lab)
@@ -531,9 +535,9 @@ jobs:
         with: { node-version: '24' }
       - run: npm ci --no-audit
       - run: npx playwright install --with-deps webkit
-      - run: PLAYWRIGHT_JSON_OUTPUT_NAME=sanitizer-results.json npx playwright test -c scripts/qa/sanitizer.config.ts --retries=0 --reporter=list,json
-      - if: always() && hashFiles('sanitizer-results.json') != ''
-        run: node scripts/qa/test-inventory.mjs sanitizer-results.json
+      - run: PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sanitizer-results.json" npx playwright test -c scripts/qa/sanitizer.config.ts --retries=0 --reporter=list,json
+      - if: always()
+        run: node scripts/qa/test-inventory.mjs "$RUNNER_TEMP/sanitizer-results.json"
 
   recheck:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["recheck","retry-chrome","retry-webkit"]'), inputs.lab)
