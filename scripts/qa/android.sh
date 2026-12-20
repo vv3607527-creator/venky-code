@@ -61,6 +61,7 @@ adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActi
 adb shell dumpsys meminfo "$pkg" | grep 'TOTAL'
 mkdir -p qa-images
 adb exec-out screencap -p > "qa-images/$PROFILE.png"
+python3 scripts/qa/android-demo.py
 adb uninstall "$pkg"
 observed=$(node -e 'const png=require("node:fs").readFileSync(process.argv[1]); console.log(png.readUInt32BE(16)+"x"+png.readUInt32BE(20))' "qa-images/$PROFILE.png")
 echo "Android API $api $PROFILE requested $size and captured $observed."
