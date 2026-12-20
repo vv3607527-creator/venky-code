@@ -3342,6 +3342,13 @@ async fn get_terminal_activity(
 }
 #[tauri::command]
 async fn close_terminal(state: State<'_, AppState>, terminal_id: String) -> Result<()> {
+    #[cfg(windows)]
+    {
+        // Older Windows can block while ConPTY drains and closes. Keep IPC responsive.
+        let terminals = state.terminals.clone();
+        blocking(move || terminal::close(&terminals, &terminal_id)).await
+    }
+    #[cfg(not(windows))]
     terminal::close(&state.terminals, &terminal_id)
 }
 

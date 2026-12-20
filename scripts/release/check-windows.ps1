@@ -18,7 +18,11 @@ function Get-VenkyRegistration {
 }
 function Invoke-Setup([string]$File, [string]$Arguments) {
     $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
-    if (-not $process.WaitForExit(180000) -or $process.ExitCode -ne 0) { throw "Setup failed or timed out: $File" }
+    if (-not $process.WaitForExit(180000)) {
+        if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit(10000) | Out-Null }
+        throw "Setup timed out: $File"
+    }
+    if ($process.ExitCode -ne 0) { throw "Setup failed with exit $($process.ExitCode): $File" }
 }
 
 $dir = Join-Path $env:RUNNER_TEMP 'VENKY installation test'
@@ -46,7 +50,7 @@ try {
     }
     if ($env:QA_CAPTURE -eq 'true') { & "$PSScriptRoot/../qa/window.ps1" -Application $app }
 } finally {
-    if (!$app.HasExited) { Stop-Process -InputObject $app -Force; $app.WaitForExit(10000) | Out-Null }
+    if (!$app.HasExited) { $app.Kill($true); $app.WaitForExit(10000) | Out-Null }
     Invoke-Setup $remove '/S'
     # NSIS may relaunch from TEMP so its own executable can be removed.
     for ($i = 0; $i -lt 60; $i++) {

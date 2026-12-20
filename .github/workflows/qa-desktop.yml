@@ -30,7 +30,7 @@ jobs:
           ]
           const lane = process.env.LANE
           const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui' && id.startsWith('windows')) || (lane === 'linux-ui-x64' && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || (lane === 'desktop' && !image))
-            .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='windows-ui-x64'||lane==='windows-ui'||lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
+            .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
           if (!include.length) throw Error('Unknown lane')
           require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'grid='+JSON.stringify({include})+'\n')
           NODE
@@ -45,7 +45,7 @@ jobs:
       EXPECTED_ARCH: ${{ matrix.arch }}
       RELEASE_TARGET: ${{ matrix.target }}
       QA_LABEL: ${{ matrix.id }}
-      QA_INTERACT: ${{ matrix.reuse }}
+      QA_INTERACT: ${{ matrix.reuse || startsWith(inputs.lane, 'windows-ui') }}
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') }}
       PUBLISHING: 'false'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.

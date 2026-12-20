@@ -66,7 +66,7 @@ if ($env:QA_INTERACT -eq 'true') {
 }
 
 if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
-    $fixture = Join-Path $env:RUNNER_TEMP ('OrbitFixture' + [guid]::NewGuid().ToString('N').Substring(0,8))
+    $fixture = Join-Path $env:RUNNER_TEMP ('Orbit fixture ' + [guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -ItemType Directory -Path $fixture | Out-Null
     Set-Content -LiteralPath (Join-Path $fixture 'fixture.txt') -Value baseline
     git -C $fixture init --quiet
@@ -102,7 +102,9 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     Start-Sleep -Seconds 1
     Send-VerifiedAppKeys 'Open project{ENTER}'
     Start-Sleep -Seconds 1
-    Send-VerifiedAppKeys ((ConvertTo-SendKeysLiteral $fixture) + '{ENTER}')
+    Set-Clipboard -Value $fixture
+    Send-VerifiedAppKeys '^v'
+    Send-VerifiedAppKeys '{ENTER}'
     Start-Sleep -Seconds 4
     $before = @(Get-AppShellIds)
     Send-VerifiedAppKeys '^j'
@@ -124,7 +126,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         }
         Send-VerifiedAppKeys '{ENTER}'
     }
-    $readCwd = 'Set-Content "' + $marker + '" $pwd.Path'
+    $readCwd = 'Set-Content -LiteralPath "' + $marker + '" (Get-Location).ProviderPath'
     Send-ShellCommand $readCwd
     for ($attempt = 0; $attempt -lt 10 -and !(Test-Path -LiteralPath $marker); $attempt++) { Start-Sleep -Seconds 1 }
     if (!(Test-Path -LiteralPath $marker)) { throw 'The shell did not record its working directory' }
@@ -133,7 +135,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     if ($observed -ine $expectedLocation) {
         $kind = if ($observed -ieq $env:USERPROFILE) { 'home' } elseif ($observed -like ($env:SystemRoot + '\*')) { 'system' }
             elseif ((Split-Path -Leaf $observed) -eq 'VENKY installation test') { 'installation' } else { 'other' }
-        throw "Terminal used a different folder ($kind)"
+        throw "Terminal used a different folder ($kind): expected '$expectedLocation', received '$observed'"
     }
     Send-ShellCommand 'Add-Content fixture.txt native'
     Send-ShellCommand 'git status --porcelain > .git/qa-result'

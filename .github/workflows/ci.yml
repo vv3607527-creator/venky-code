@@ -114,7 +114,10 @@ jobs:
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - if: inputs.lab == 'windows-pty'
         timeout-minutes: 12
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib powershell_conpty_starts_in_the_workspace -- --ignored
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib terminal_cwd_accepts_the_canonical_workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib terminal::platform_tests::windows_conpty:: -- --ignored --test-threads=1 --nocapture
       - name: Exercise opt-in fixtures on a disposable Linux runner
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh
@@ -408,7 +411,7 @@ jobs:
           node --input-type=commonjs <<'NODE'
           const before = require(process.env.RUNNER_TEMP + '/mobile-lock-before.json')
           const after = require('./package-lock.json')
-          const keys = p => Object.keys(p).filter(path => /(?:^|\\/)node_modules\\/zod$/.test(path))
+          const keys = p => Object.keys(p).filter(path => path === 'node_modules/zod' || path.endsWith('/node_modules/zod'))
           for (const path of keys(after.packages)) {
             if (after.packages[path].version !== before.packages[path]?.version) {
               throw new Error('The preview changed the Zod version at ' + path)

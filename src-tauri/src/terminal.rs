@@ -90,8 +90,8 @@ impl Write for LinuxPtyWriter {
 }
 
 pub struct Terminal {
-    master: Box<dyn MasterPty + Send>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    master: Box<dyn MasterPty + Send>,
     #[cfg(not(unix))]
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
     shell_pid: Option<u32>,
@@ -707,6 +707,35 @@ fn check_start<'a>(
     Ok(())
 }
 
+fn configure_terminal_command(cmd: &mut CommandBuilder, root: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    let ordinary = {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        use std::path::{Component, Prefix};
+        if !root.is_dir() {
+            return Err("The terminal's working folder is unavailable.".into());
+        }
+        // Windows canonicalizes workspace folders to \\?\ paths. Pass short
+        // DOS drive paths to native shells if they still resolve to the same folder.
+        // Preserve extended-length paths and UNC paths.
+        let units: Vec<u16> = root.as_os_str().encode_wide().collect();
+        if units.len() < 264 && matches!(root.components().next(),
+            Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::VerbatimDisk(_)))
+        {
+            let plain = PathBuf::from(OsString::from_wide(&units[4..]));
+            (plain.canonicalize().as_deref().ok() == Some(root)).then_some(plain)
+        } else {
+            None
+        }
+    };
+    #[cfg(windows)]
+    let root = ordinary.as_deref().unwrap_or(root);
+    crate::child_env::sanitize(cmd);
+    cmd.cwd(root);
+    cmd.env("TERM", "xterm-256color");
+    Ok(())
+}
+
 fn start_command(
     app: AppHandle,
     terms: Terminals,
@@ -716,7 +745,7 @@ fn start_command(
     harness_session: Option<String>,
     run_script: bool,
 ) -> Result<String, String> {
-    crate::child_env::sanitize(&mut cmd);
+    configure_terminal_command(&mut cmd, root)?;
     let mut registry = terms.lock().map_err(|e| e.to_string())?;
     check_start(
         registry.values().map(|terminal| {
@@ -727,8 +756,6 @@ fn start_command(
     let pty = native_pty_system()
         .openpty(pty_size)
         .map_err(|e| e.to_string())?;
-    cmd.cwd(root);
-    cmd.env("TERM", "xterm-256color");
     // Allocate handles before spawning, so an allocation error cannot orphan a shell.
     #[cfg(unix)]
     let (mut reader, reader_fd) = {
@@ -1437,47 +1464,151 @@ mod platform_tests {
     use super::*;
 
     #[cfg(windows)]
-    #[test]
-    #[ignore = "Requires a responsive native Windows PowerShell session inside ConPTY"]
-    fn powershell_conpty_starts_in_the_workspace() {
+    mod windows_conpty {
+        use super::*;
+        use std::{fs, sync::mpsc, time::{Duration, Instant}};
+
         struct Fixture(PathBuf);
+        impl Fixture {
+            fn new() -> Self {
+                let folder = std::env::temp_dir().join(format!("VENKY workspace {}", uuid::Uuid::new_v4()));
+                fs::create_dir(&folder).unwrap();
+                Self(folder)
+            }
+        }
         impl Drop for Fixture {
-            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
         }
 
-        let fixture = Fixture(std::env::temp_dir().join(format!("venky-pty-{}", uuid::Uuid::new_v4())));
-        std::fs::create_dir(&fixture.0).unwrap();
-        let root = fixture.0.canonicalize().unwrap();
-        let result = fixture.0.join("terminal-cwd.txt");
-        let mut command = shell_command(true, &|name| std::env::var_os(name), &crate::providers::executable);
-        assert!(command.get_argv()[0].to_string_lossy().to_lowercase().ends_with("sh.exe")
-            || command.get_argv()[0].to_string_lossy().to_lowercase().ends_with("powershell.exe"));
-        command.cwd(&root);
-        command.env("VENKY_QA_CWD_RESULT", &result);
-        command.args(["-NonInteractive", "-Command",
-            "[IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath)"]);
-        let pty = native_pty_system().openpty(size(80, 24)).unwrap();
-        let mut output = pty.master.try_clone_reader().unwrap();
-        let mut child = pty.slave.spawn_command(command).unwrap();
-        drop(pty.slave);
-        // Drain console output while the child runs, as the app does.
-        let drain = std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        loop {
-            if let Some(exit) = child.try_wait().unwrap() {
-                assert!(exit.success(), "the PowerShell location probe failed");
-                break;
+        fn run(mut command: CommandBuilder, root: &Path, stalls: bool) {
+            configure_terminal_command(&mut command, root).unwrap();
+            let (done, result) = mpsc::sync_channel(1);
+            std::thread::spawn(move || {
+                let pty = native_pty_system().openpty(size(80, 24)).unwrap();
+                let mut output = pty.master.try_clone_reader().unwrap();
+                let writer = pty.master.take_writer().unwrap();
+                let drain = std::thread::spawn(move || {
+                    let mut bytes = [0; 4096];
+                    let mut sample = Vec::new();
+                    while let Ok(count @ 1..) = output.read(&mut bytes) {
+                        if sample.len() < 4096 {
+                            sample.extend_from_slice(&bytes[..count]);
+                        }
+                    }
+                    sample
+                });
+                eprintln!("ConPTY open; spawning shell");
+                let mut child = pty.slave.spawn_command(command).unwrap();
+                let job = child.process_id().and_then(crate::providers::windows_job::Job::attach);
+                eprintln!("Shell spawned. Owned process tree: {}", job.is_some());
+                drop(pty.slave);
+
+                let deadline = Instant::now() + if stalls { Duration::from_secs(2) } else { Duration::from_secs(25) };
+                let status = loop {
+                    if let Some(status) = child.try_wait().unwrap() {
+                        break Some(status);
+                    }
+                    if Instant::now() >= deadline {
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
+                };
+                if status.is_none() {
+                    eprintln!("Shell deadline reached; stopping owned processes");
+                    if let Some(job) = job {
+                        drop(job);
+                    } else {
+                        let _ = child.kill();
+                    }
+                    let stopped = Instant::now() + Duration::from_secs(5);
+                    while child.try_wait().unwrap().is_none() {
+                        assert!(Instant::now() < stopped, "terminated shell still running");
+                        std::thread::sleep(Duration::from_millis(25));
+                    }
+                }
+                eprintln!("Shell reaped; closing input and pseudoconsole");
+                drop(writer);
+                drop(pty.master);
+                let sample = drain.join().unwrap();
+                let _ = done.send((status, sample));
+            });
+            let (status, sample) = result.recv_timeout(Duration::from_secs(40))
+                .expect("ConPTY worker did not finish; see the last lifecycle stage");
+            if stalls {
+                assert!(status.is_none(), "the stalled fixture must need cancellation");
+            } else {
+                assert!(status.is_some_and(|status| status.success()), "shell failed to complete: {}",
+                    String::from_utf8_lossy(&sample));
             }
-            if std::time::Instant::now() >= deadline {
-                let _ = child.kill();
-                panic!("the PowerShell location probe timed out");
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        drop(pty.master);
-        let _ = drain.join();
-        let actual = std::fs::read_to_string(result).unwrap();
-        assert_eq!(Path::new(&actual).canonicalize().unwrap(), root, "ConPTY must start PowerShell in its workspace");
+
+        fn verify_workspace(powershell: bool) {
+            let fixture = Fixture::new();
+            let store = crate::storage::Store::open(&fixture.0.join("fixture.sqlite")).unwrap();
+            let project = store.add_project(&fixture.0).unwrap();
+            let root = store.workspace_root(&project.id, None).unwrap();
+            let marker = fixture.0.join("terminal-cwd.txt");
+            let env = |name: &str| std::env::var_os(name);
+            let mut command = if powershell {
+                shell_command(true, &env, &crate::providers::executable)
+            } else {
+                shell_command(true, &env, &|_| None)
+            };
+            command.env("VENKY_QA_CWD_RESULT", &marker);
+            if powershell {
+                assert!(process_name(&command.get_argv()[0].to_string_lossy()).ends_with("sh.exe")
+                    || process_name(&command.get_argv()[0].to_string_lossy()) == "powershell.exe");
+                command.args(["-NoProfile", "-NonInteractive", "-Command",
+                    "[IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath)"]);
+            } else {
+                let script = fixture.0.join("workspace-check.cmd");
+                fs::write(&script, "@cd > \"%VENKY_QA_CWD_RESULT%\"\r\n").unwrap();
+                command.arg("/C");
+                command.arg(script);
+            }
+
+            run(command, &root, false);
+            let actual = fs::read_to_string(marker).unwrap();
+            assert_eq!(Path::new(actual.trim()).canonicalize().unwrap(), root);
+        }
+
+        #[test]
+        fn terminal_cwd_accepts_the_canonical_workspace_but_not_a_missing_folder() {
+            let fixture = Fixture::new();
+            let root = fixture.0.canonicalize().unwrap();
+            let mut command = CommandBuilder::new("cmd.exe");
+            configure_terminal_command(&mut command, &root).unwrap();
+            let cwd = Path::new(command.get_cwd().unwrap());
+            assert_eq!(cwd.canonicalize().unwrap(), root);
+            if fixture.0.as_os_str().to_string_lossy().len() < 260 {
+                assert_eq!(cwd, fixture.0);
+            }
+            assert!(configure_terminal_command(&mut command, &root.join("missing")).is_err());
+        }
+
+        #[test]
+        #[ignore = "Requires native Windows ConPTY"]
+        fn powershell_starts_in_the_workspace() {
+            verify_workspace(true);
+        }
+
+        #[test]
+        #[ignore = "Requires native Windows ConPTY"]
+        fn command_prompt_starts_in_the_workspace() {
+            verify_workspace(false);
+        }
+
+        #[test]
+        #[ignore = "Requires native Windows ConPTY"]
+        fn closing_conpty_terminates_a_stalled_shell() {
+            let fixture = Fixture::new();
+            let mut command = shell_command(true, &|name| std::env::var_os(name), &|_| None);
+            command.arg("/C");
+            command.arg("pause");
+            run(command, &fixture.0.canonicalize().unwrap(), true);
+        }
     }
 
     #[test]
