@@ -2,8 +2,14 @@
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == macOS ]]
 mkdir -p qa-images
+root=website/dist
+entry=/
+if [[ ${PWA:-} == 1 ]]; then
+  root="$RUNNER_TEMP/www"
+  entry=/connect/
+fi
 # Add a runner-only layout probe to the built product site. No application code is modified.
-cat >> website/dist/index.html <<'EOF'
+cat >> "$root${entry}index.html" <<'EOF'
 <script>
 window.addEventListener('load', async () => {
   await document.fonts.ready;
@@ -11,7 +17,9 @@ window.addEventListener('load', async () => {
     const title = document.querySelector('h1');
     const device = new URLSearchParams(location.search).get('device');
     const rect = title?.getBoundingClientRect();
-    const ok = title?.innerText.includes('Great work') && rect.height>0 && rect.width>0 &&
+    const companion=location.pathname==='/connect/';
+    const ready=companion ? document.querySelector('#start:enabled') && document.querySelector('link[rel=manifest]') && isSecureContext && 'serviceWorker' in navigator : true;
+    const ok = ready && title?.innerText.includes(companion?'VENKY Code Connect':'Great work') && rect.height>0 && rect.width>0 &&
       document.documentElement.scrollWidth<=innerWidth+1 && document.visibilityState==='visible';
     if (device==='iPhone' || device==='iPad') {
       fetch('/layout-' + device + '-' + (ok ? 'ok' : 'failed') + '?width=' + innerWidth + '&height=' + innerHeight);
@@ -20,9 +28,9 @@ window.addEventListener('load', async () => {
 });
 </script>
 EOF
-for type in iPhone iPad; do touch "website/dist/layout-$type-ok"; done
+for type in iPhone iPad; do touch "$root/layout-$type-ok"; done
 log="$RUNNER_TEMP/safari.log"
-python3 -u -m http.server 4173 --bind 127.0.0.1 --directory website/dist >"$log" 2>&1 &
+python3 -u -m http.server 4173 --bind 127.0.0.1 --directory "$root" >"$log" 2>&1 &
 server=$!
 trap 'kill "$server" || true' EXIT
 for device in iPhone iPad; do
@@ -34,12 +42,12 @@ if not devices: sys.exit("No installed "+sys.argv[1]+" simulator")
 print(devices[-1]["udid"])' "$device")
   xcrun simctl boot "$id"
   xcrun simctl bootstatus "$id" -b
-  xcrun simctl openurl "$id" "http://127.0.0.1:4173/?device=$device"
+  xcrun simctl openurl "$id" "http://127.0.0.1:4173${entry}?device=$device"
   for n in {1..35}; do
-    if grep -F "GET /?device=$device " "$log" | grep -q ' 200 '; then break; fi
+    if grep -F "GET ${entry}?device=$device " "$log" | grep -q ' 200 '; then break; fi
     sleep 1
   done
-  grep -F "GET /?device=$device " "$log" | grep ' 200 '
+  grep -F "GET ${entry}?device=$device " "$log" | grep ' 200 '
   for n in {1..25}; do
     if grep -Fq "GET /layout-$device-ok?" "$log"; then break; fi
     sleep 1

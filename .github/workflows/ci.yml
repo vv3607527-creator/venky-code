@@ -115,6 +115,38 @@ jobs:
       - name: Exercise opt-in fixtures on a disposable Linux runner
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh
+  companion:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa')
+    runs-on: ${{ inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - run: |
+          npm ci --no-audit --ignore-scripts
+          npm ci --prefix mobile --no-audit --ignore-scripts
+          node mobile/pwa/build.mjs
+          mkdir -p "$RUNNER_TEMP/www"
+          cp -R mobile/pwa/dist "$RUNNER_TEMP/www/connect"
+      - if: runner.os == 'Linux'
+        run: |
+          npx playwright install --with-deps webkit
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" >/dev/null 2>&1 &
+          export VENKYCODE_TEST_CHROME=$(command -v google-chrome)
+          node --test scripts/qa/companion.mjs
+      - if: runner.os == 'macOS'
+        run: PWA=1 bash scripts/qa/safari.sh
+      - if: success() && runner.os == 'macOS'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: companion-safari
+          path: qa-images/*.jpg
+          retention-days: 1
+          if-no-files-found: error
   inventory:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'inventory'
     runs-on: ubuntu-24.04

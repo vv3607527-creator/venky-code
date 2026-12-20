@@ -25,6 +25,11 @@ for(const [cwd,names] of [['mobile',['glob','@typescript-eslint/parser','@typesc
   const proc=spawnSync('npm',['update','--package-lock-only','--ignore-scripts','--no-audit','--no-fund',...names],{cwd,encoding:'utf8'})
   if(proc.status)throw Error('Cannot preview '+cwd)
   const after=read()
+  if(cwd==='mobile') {
+    for(const k of new Set([...Object.keys(before),...Object.keys(after)])){
+      if(JSON.stringify(before[k])!==JSON.stringify(after[k]))console.log('LOCKMETA',JSON.stringify([k,after[k]??null]))
+    }
+  }
   for(const k of Object.keys(after)){
     const o=before[k]?.version, n=after[k]?.version
     if(o&&o!==n)console.log('DELTA',cwd,k,o,n)
