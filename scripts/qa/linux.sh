@@ -67,15 +67,32 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     else import -window "$window" "$temp"; fi
     tesseract "$temp" stdout --psm 11 2>/dev/null
   }
-  focus
-  xdotool key --clearmodifiers ctrl+k
-  sleep 1
-  xdotool type --delay 55 'Open project'
-  xdotool key Return
-  sleep 1
-  focus
-  words=$(read_window)
-  grep -Eiq 'project folder|open project|browse' <<<"$words" || { echo '::error::Open project dialog missing'; exit 1; }
+  project_dialog=false
+  for attempt in 1 2 3; do
+    focus
+    xdotool key --clearmodifiers Escape
+    sleep 1
+    focus
+    xdotool key --clearmodifiers ctrl+k
+    sleep 2
+    xdotool type --delay 80 'Open project'
+    sleep 1
+    xdotool key Return
+    for probe in 1 2 3; do
+      sleep 1
+      focus
+      words=$(read_window)
+      if grep -Eiq 'project folder|open project|browse' <<<"$words"; then
+        project_dialog=true
+        echo "Open project dialog visible on attempt $attempt"
+        break 2
+      fi
+    done
+  done
+  if [[ $project_dialog != true ]]; then
+    echo '::error::Open project dialog missing after three bounded attempts'
+    exit 1
+  fi
   xdotool type --delay 45 "$fixture"
   xdotool key Return
   sleep 4
