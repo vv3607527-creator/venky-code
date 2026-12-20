@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && $RUNNER_OS == macOS ]]
+# The hosted image defaults to Xcode 16.4. Match the installed 26.2 simulator runtime.
+export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+[[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
 xcodebuild -version
 xcrun simctl list runtimes
 mkdir -p qa-images
@@ -58,12 +61,31 @@ id=''
 trap 'kill "$server" || true; if [[ -n $id ]]; then xcrun simctl shutdown "$id" || true; fi' EXIT
 curl -fsS --retry 5 --retry-connrefused -o /dev/null "http://127.0.0.1:4173${entry}"
 failed=0
+open_safari() {
+  python3 - "$1" "$2" <<'PY'
+import subprocess, sys
+device, url = sys.argv[1:]
+
+def simctl(label, *args):
+    print(f"Safari {label}", flush=True)
+    try:
+        result = subprocess.run(["xcrun", "simctl", *args], timeout=35)
+        return result.returncode == 0
+    except subprocess.TimeoutExpired:
+        print(f"Safari {label} exceeded 35 seconds")
+        return False
+
+if not simctl("launch", "launch", device, "com.apple.mobilesafari"):
+    sys.exit(1)
+sys.exit(0 if simctl("open URL", "openurl", device, url) else 1)
+PY
+}
 for device in iPhone iPad; do
   id=$(xcrun simctl list -j devices available | python3 -c '
 import json, sys
 runtimes=json.load(sys.stdin)["devices"]
 for runtime, devices in reversed(list(runtimes.items())):
-    if "SimRuntime.iOS" not in runtime:
+    if not runtime.endswith(".SimRuntime.iOS-26-2"):
         continue
     match=next((d for d in devices if d["name"].startswith(sys.argv[1]) and "Duo" not in d["name"]),None)
     if match:
@@ -71,10 +93,17 @@ for runtime, devices in reversed(list(runtimes.items())):
         print(match["udid"])
         break
 else:
-    sys.exit("No installed "+sys.argv[1]+" simulator")' "$device")
+    sys.exit("No installed iOS 26.2 "+sys.argv[1]+" simulator")' "$device")
   xcrun simctl bootstatus "$id" -b
   xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null
-  xcrun simctl openurl "$id" "http://127.0.0.1:4173${entry}?device=$device"
+  if ! open_safari "$id" "http://127.0.0.1:4173${entry}?device=$device"; then
+    echo "::error::$device Safari could not open the loopback URL"
+    xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || true
+    xcrun simctl shutdown "$id"
+    id=''
+    failed=1
+    continue
+  fi
   for n in {1..50}; do
     if grep -E "GET /layout-$device-(ok|failed)\?" "$log" >/dev/null; then break; fi
     sleep 1
@@ -85,11 +114,6 @@ else:
   fi
   grep -F "GET /layout-$device-failed?" "$log" || true
   sleep 4
-  if [[ ${PWA:-} == 1 ]]; then
-    # An initial Safari sheet may cover the page on a fresh simulator.
-    xcrun simctl openurl "$id" "http://127.0.0.1:4173${entry}"
-    sleep 6
-  fi
   xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
   xcrun simctl shutdown "$id"
   id=''

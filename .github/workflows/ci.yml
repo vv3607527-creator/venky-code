@@ -166,7 +166,7 @@ jobs:
           node --test scripts/qa/companion.mjs
       - if: runner.os == 'macOS'
         run: PWA=1 bash scripts/qa/safari.sh
-      - if: success() && runner.os == 'macOS'
+      - if: always() && runner.os == 'macOS' && hashFiles('qa-images/*.jpg') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: companion-safari
