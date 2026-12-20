@@ -58,31 +58,32 @@ log="$RUNNER_TEMP/safari.log"
 python3 -u -m http.server 4173 --bind 127.0.0.1 --directory "$root" >"$log" 2>&1 &
 server=$!
 id=''
-trap 'kill "$server" || true; if [[ -n $id ]]; then xcrun simctl shutdown "$id" || true; fi' EXIT
+bounded() {
+  python3 - "$@" <<'PY'
+import subprocess, sys
+seconds, *args = sys.argv[1:]
+try:
+    sys.exit(subprocess.run(args,timeout=int(seconds)).returncode)
+except subprocess.TimeoutExpired:
+    print("Timed out after "+seconds+"s: "+" ".join(args), file=sys.stderr)
+    sys.exit(124)
+PY
+}
+trap 'kill "$server" || true; if [[ -n $id ]]; then bounded 45 xcrun simctl shutdown "$id" || true; fi' EXIT
 curl -fsS --retry 5 --retry-connrefused -o /dev/null "http://127.0.0.1:4173${entry}"
 failed=0
 open_safari() {
-  python3 - "$1" "$2" <<'PY'
-import subprocess, sys
-device, url = sys.argv[1:]
-
-def simctl(label, *args):
-    print(f"Safari {label}", flush=True)
-    # Fresh hosted simulators can spend over a minute activating Safari after boot.
-    try:
-        result = subprocess.run(["xcrun", "simctl", *args], timeout=120)
-        return result.returncode == 0
-    except subprocess.TimeoutExpired:
-        print(f"Safari {label} exceeded 120 seconds")
-        return False
-
-if not simctl("launch", "launch", device, "com.apple.mobilesafari"):
-    sys.exit(1)
-sys.exit(0 if simctl("open URL", "openurl", device, url) else 1)
-PY
+  local device=$1 url=$2
+  # URL dispatch starts Safari on a fresh simulator without a separate cold
+  # launch handshake. If dispatch fails, start Safari explicitly once.
+  echo 'Safari open URL from native dispatch'
+  if bounded 150 xcrun simctl openurl "$device" "$url"; then return 0; fi
+  echo 'Safari URL dispatch failed; try explicit launch'
+  bounded 120 xcrun simctl launch "$device" com.apple.mobilesafari &&
+    bounded 150 xcrun simctl openurl "$device" "$url"
 }
 for device in iPhone iPad; do
-  id=$(xcrun simctl list -j devices available | python3 -c '
+  id=$(bounded 45 xcrun simctl list -j devices available | python3 -c '
 import json, sys
 runtimes=json.load(sys.stdin)["devices"]
 for runtime, devices in reversed(list(runtimes.items())):
@@ -95,12 +96,12 @@ for runtime, devices in reversed(list(runtimes.items())):
         break
 else:
     sys.exit("No installed iOS 26.2 "+sys.argv[1]+" simulator")' "$device")
-  xcrun simctl bootstatus "$id" -b
-  xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null
+  bounded 240 xcrun simctl bootstatus "$id" -b
+  bounded 45 xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null
   if ! open_safari "$id" "http://127.0.0.1:4173${entry}?device=$device"; then
     echo "::error::$device Safari could not open the loopback URL"
-    xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || true
-    xcrun simctl shutdown "$id"
+    bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || true
+    bounded 45 xcrun simctl shutdown "$id"
     id=''
     failed=1
     continue
@@ -115,8 +116,8 @@ else:
   fi
   grep -F "GET /layout-$device-failed?" "$log" || true
   sleep 4
-  xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
-  xcrun simctl shutdown "$id"
+  bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg"
+  bounded 45 xcrun simctl shutdown "$id"
   id=''
   if ! grep -F "GET /layout-$device-ok?" "$log" | grep ' 200 '; then
     echo "::error::$device Safari did not report a ready layout"

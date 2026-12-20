@@ -17,7 +17,7 @@ if [[ ${QA_DISTRIBUTION_DETAILS:-false} == true ]]; then
   executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
   binary="$app/Contents/MacOS/$executable"
   echo "Bundled slice(s): $(lipo -archs "$binary")"
-  lipo -verify_arch "$EXPECTED_ARCH" "$binary"
+  lipo "$binary" -verify_arch "$EXPECTED_ARCH"
   echo "Signature identity and runtime: $(printf '%s\n' "$details" | grep -E '^(Signature=|CodeDirectory |Runtime Version=|TeamIdentifier=)' | paste -sd ' ' -)"
   plist="$RUNNER_TEMP/venky-signature-entitlements.plist"
   codesign -d --entitlements - "$app" > "$plist"
