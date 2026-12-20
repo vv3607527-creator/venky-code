@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && -n $RUNNER_TEMP ]]
-cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+if [[ ${LAB:-} != sim-isolated && ${LAB:-} != sim-phone-isolated ]]; then
+  cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+fi
 failed=0
 check() {
   local log="$RUNNER_TEMP/opt-in-$1"
@@ -68,18 +70,20 @@ if runtime not in available: sys.exit("Matching runtime unavailable: "+runtime)
 if family=="duo":
     device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
 else:
-    phones=[d for d in data["devices"].get(runtime,[]) if d.get("isAvailable") and d["name"].startswith("iPhone") and "Duo" not in d["name"]]
-    # A runtime can be installed with no pre-created ordinary phone. The
-    # catalog contains device types independent of pre-created devices.
-    if phones:
-        phone=next((d for d in phones if "17 Pro" in d["name"] and "Max" not in d["name"]),phones[0])
-        device_type=phone.get("deviceTypeIdentifier")
-    else:
-        types=[d for d in data["devicetypes"] if d["name"].startswith("iPhone") and "Duo" not in d["name"]]
-        print("Ordinary phone types: "+", ".join(d["name"] for d in types),file=sys.stderr)
-        if not types: sys.exit("No ordinary iPhone device type installed")
-        phone=next((d for d in types if d["name"]=="iPhone 17 Pro"),types[-1])
-        device_type=phone["identifier"]
+    def ordinary(group):
+        return [d for d in group if d.get("isAvailable") and d["name"].startswith("iPhone") and "Duo" not in d["name"]]
+    # The Xcode 27.1 runtime on this image supports Duo but rejected an
+    # ordinary iPhone 17 Pro (SimError 403). Select a known compatible
+    # type/runtime pair from the installed ordinary-phone inventory.
+    pairs=[(key,ordinary(group)) for key,group in data["devices"].items() if key in available and "iOS" in key]
+    pairs=[(key,phones) for key,phones in pairs if phones]
+    print("Ordinary-phone runtimes: "+", ".join(key for key,_ in pairs),file=sys.stderr)
+    if not pairs: sys.exit("No available ordinary-phone device/runtime pair")
+    preferred="com.apple.CoreSimulator.SimRuntime.iOS-"+version.split("-")[0]+"-0"
+    runtime,phones=next(((key,phones) for key,phones in pairs if key==runtime),
+                        next(((key,phones) for key,phones in pairs if key==preferred),pairs[0]))
+    phone=next((d for d in phones if "17 Pro" in d["name"] and "Max" not in d["name"]),phones[0])
+    device_type=phone.get("deviceTypeIdentifier")
 if not device_type or not any(d["identifier"]==device_type for d in data["devicetypes"]): sys.exit("Device type unavailable")
 print(runtime,device_type)
 PY
@@ -95,6 +99,7 @@ PY
     bounded 45 xcrun simctl delete "$id" || true
   }
   trap cleanup EXIT
+  cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
   # Launch the UI that is actually installed and preserve the real simctl test
   # even when GUI activation is unavailable.
