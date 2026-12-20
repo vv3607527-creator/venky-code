@@ -45,6 +45,7 @@ if ($env:QA_INTERACT -eq 'true') {
     Start-Sleep -Seconds 1
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
         Write-Output '::warning::Focus unavailable. No keyboard input sent.'
+        if ($env:QA_WINDOWS_WORKSPACE -eq 'true') { throw 'Interactive Windows workspace checks require foreground focus' }
         return
     }
     Add-Type -AssemblyName System.Windows.Forms
@@ -62,4 +63,71 @@ if ($env:QA_INTERACT -eq 'true') {
         } finally { $graphics.Dispose() }
         $second.Save((Join-Path $dir.FullName "windows-$env:EXPECTED_ARCH-settings.png"), [Drawing.Imaging.ImageFormat]::Png)
     } finally { $second.Dispose() }
+}
+
+if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
+    $fixture = Join-Path $env:RUNNER_TEMP ('OrbitFixture' + [guid]::NewGuid().ToString('N').Substring(0,8))
+    New-Item -ItemType Directory -Path $fixture | Out-Null
+    Set-Content -LiteralPath (Join-Path $fixture 'fixture.txt') -Value baseline
+    git -C $fixture init --quiet
+    git -C $fixture add fixture.txt
+    git -C $fixture -c user.name=Fixture -c user.email=qa@example.invalid commit --quiet -m baseline
+    if ($LASTEXITCODE -ne 0) { throw 'Could not initialize temporary project' }
+
+    function Send-VerifiedAppKeys([string]$Keys) {
+        if ($Application.HasExited -or !$Application.Responding -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+            throw 'App lost focus before input'
+        }
+        [System.Windows.Forms.SendKeys]::SendWait($Keys)
+    }
+    function ConvertTo-SendKeysLiteral([string]$Value) {
+        return [regex]::Replace($Value, '[\+\^%~(){}\[\]]', { param($match) '{' + $match.Value + '}' })
+    }
+    function Get-AppShellIds {
+        $processes = @(Get-CimInstance -ClassName Win32_Process)
+        $known = [Collections.Generic.HashSet[uint32]]::new()
+        [void]$known.Add([uint32]$Application.Id)
+        do {
+            $oldCount = $known.Count
+            foreach ($item in $processes) {
+                if ($known.Contains([uint32]$item.ParentProcessId)) { [void]$known.Add([uint32]$item.ProcessId) }
+            }
+        } while ($known.Count -gt $oldCount)
+        $processes | Where-Object {
+            $known.Contains([uint32]$_.ProcessId) -and $_.Name -in 'pwsh.exe','powershell.exe','cmd.exe'
+        } | Select-Object -ExpandProperty ProcessId
+    }
+    # The helper checks the shell's directory before it writes. Everything is disposable.
+    $scriptPath = Join-Path $fixture '.git/qa-write.ps1'
+    @'
+$ErrorActionPreference = 'Stop'
+$fixturePath = Split-Path -Parent $PSScriptRoot
+if ((Get-Location).ProviderPath -ine $fixturePath) { throw 'Terminal opened in a different folder' }
+Add-Content -LiteralPath (Join-Path $fixturePath 'fixture.txt') -Value native
+git status --porcelain | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'qa-result')
+'@ | Set-Content -LiteralPath $scriptPath
+    Send-VerifiedAppKeys '{ESC}'
+    Send-VerifiedAppKeys '^k'
+    Start-Sleep -Seconds 1
+    Send-VerifiedAppKeys 'Open project{ENTER}'
+    Start-Sleep -Seconds 1
+    Send-VerifiedAppKeys ((ConvertTo-SendKeysLiteral $fixture) + '{ENTER}')
+    Start-Sleep -Seconds 4
+    $before = @(Get-AppShellIds)
+    Send-VerifiedAppKeys '^j'
+    $created = $false
+    for ($attempt = 0; $attempt -lt 10; $attempt++) {
+        Start-Sleep -Seconds 1
+        if (@(Get-AppShellIds | Where-Object { $_ -notin $before }).Count) { $created = $true; break }
+    }
+    if (!$created) { throw 'No new application terminal process observed' }
+    $command = 'powershell.exe -NoProfile -File "' + $scriptPath + '"'
+    Send-VerifiedAppKeys ((ConvertTo-SendKeysLiteral $command) + '{ENTER}')
+    $result = Join-Path $fixture '.git/qa-result'
+    for ($attempt = 0; $attempt -lt 12 -and !(Test-Path -LiteralPath $result); $attempt++) { Start-Sleep -Seconds 1 }
+    if (!(Test-Path -LiteralPath $result) -or (Get-Content -LiteralPath $result -Raw).TrimEnd() -cne ' M fixture.txt' -or
+        'native' -cnotin @(Get-Content -LiteralPath (Join-Path $fixture 'fixture.txt'))) {
+        throw 'Terminal command or tracked file changes were unverified'
+    }
+    Write-Output 'Native workspace, terminal command, file write and Git status verified'
 }
