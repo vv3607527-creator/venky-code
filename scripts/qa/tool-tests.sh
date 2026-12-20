@@ -28,7 +28,7 @@ for line in s.split('panicked at')[-1].splitlines()[1:4]:
 PY
   fi
 }
-if [[ $RUNNER_OS == macOS && ${LAB:-} == sim-isolated ]]; then
+if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated ) ]]; then
   # One case per new hosted runner and fresh simulator.
   case "$QA_SIM_CASE" in
     live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
@@ -69,9 +69,17 @@ if family=="duo":
     device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
 else:
     phones=[d for d in data["devices"].get(runtime,[]) if d.get("isAvailable") and d["name"].startswith("iPhone") and "Duo" not in d["name"]]
-    if not phones: sys.exit("No supported phone type in matching runtime")
-    phone=next((d for d in phones if "17 Pro" in d["name"] and "Max" not in d["name"]),phones[0])
-    device_type=phone.get("deviceTypeIdentifier")
+    # A runtime can be installed with no pre-created ordinary phone. The
+    # catalog contains device types independent of pre-created devices.
+    if phones:
+        phone=next((d for d in phones if "17 Pro" in d["name"] and "Max" not in d["name"]),phones[0])
+        device_type=phone.get("deviceTypeIdentifier")
+    else:
+        types=[d for d in data["devicetypes"] if d["name"].startswith("iPhone") and "Duo" not in d["name"]]
+        print("Ordinary phone types: "+", ".join(d["name"] for d in types),file=sys.stderr)
+        if not types: sys.exit("No ordinary iPhone device type installed")
+        phone=next((d for d in types if d["name"]=="iPhone 17 Pro"),types[-1])
+        device_type=phone["identifier"]
 if not device_type or not any(d["identifier"]==device_type for d in data["devicetypes"]): sys.exit("Device type unavailable")
 print(runtime,device_type)
 PY

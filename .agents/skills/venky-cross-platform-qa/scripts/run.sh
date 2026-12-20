@@ -4,7 +4,7 @@ export GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1 GH_PROMPT_DISAB
 repo=vv3607527-creator/venky-code
 ref=${QA_REF:-${GITHUB_REF_NAME:-codex/venky-cross-platform-qa}}
 case "${1:-}" in
-  native|extras-rust|tools-rust|sim-rust|xcode-rust|sim-isolated|sim-inventory|inventory|companion|safari-pwa|browser-complete|browser-extras|site-browser|site-linux|evidence|recheck|diagnose|diagnose-webkit|retry-chrome|retry-webkit|android-both|avd|regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|linux-ui|linux-ui-x64|windows-ui|windows-ui-x64|windows-ui-arm|windows-pty|candidate) ;;
+  native|extras-rust|tools-rust|sim-rust|xcode-rust|sim-isolated|sim-phone-isolated|sim-inventory|inventory|companion|safari-pwa|browser-complete|browser-extras|site-browser|site-linux|evidence|recheck|diagnose|diagnose-webkit|retry-chrome|retry-webkit|android-both|avd|regression|sanitizer|web|ci|chromium|webkit|visual|android|android-tablet|mobile|audit|patch-preview|dashboard|simulator|linux|linux-arm|windows|windows-arm|mac-arm|mac-intel|debian|fedora|desktop|linux-ui|linux-ui-x64|windows-ui|windows-ui-x64|windows-ui-arm|windows-pty|candidate) ;;
   *) echo "Specify a documented lane" >&2; exit 2;;
 esac
 [[ $ref =~ ^[A-Za-z0-9._/-]+$ && $ref != *..* ]] || exit 2
