@@ -23,11 +23,11 @@ const artifacts = await api('actions/artifacts?per_page=100');
 const mib = n => (n / 1048576).toFixed(1);
 const active = artifacts.artifacts.filter(a => !a.expired);
 write('# VENKY Code · '+clean(version)+' · companion '+clean(mobileVersion)+' · QA history');
-write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'. Results apply only to each linked commit. [Coverage and known issues]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-results.md).');
+write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'. Results apply only to each linked commit. [Coverage and known issues]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-phase2.md).');
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -72,15 +72,19 @@ for (const lane of lanes) {
     const rawLog = done && !['patch-preview','audit'].includes(lane) ? await api('actions/jobs/'+job.id+'/logs',true).catch(()=>'') : '';
     const log = strip(rawLog);
     const mac = job.name.includes('verify (mac-');
-    const limitedDesktop = mac || /windows-2022|fedora:|debian:/.test(job.name);
+    const limitedDesktop = mac || job.name.includes('platforms / verify');
     const noTests = job.name.startsWith('recheck') && !/Running \d+ tests? using/.test(log);
-    const partial = noTests || limitedDesktop || job.name==='simulator' || job.name.startsWith('android');
+    const partial = ['safari-pwa','sim-rust'].includes(lane) || noTests || limitedDesktop || job.name==='simulator' || job.name.startsWith('android');
     let state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
-    const counts = job.name==='visual' ? log.split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
+    const counts = job.name==='visual' ? log.replace(/##\[group\]Run BASELINE=1[^]*?(?=##\[group\]Run npx playwright test)/,'').split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
     const good=totals(counts,'pass'), bad=totals(counts,'fail');
-    const skips = [...counts.matchAll(/^\s*(\d+) skipped\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
+    const ignored = [...counts.matchAll(/^test result: .*? (\d+) ignored;/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
+    const skips = ignored + [...counts.matchAll(/^\s*(\d+) skipped\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
     const flaky = [...counts.matchAll(/^\s*(\d+) flaky\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
-    const checks = good+bad+skips+flaky ? good+' / '+bad+(skips ? ' ('+skips+' skipped)' : '')+(flaky ? ' ('+flaky+' flaky)' : '') : '—';
+    const inventory = [...log.matchAll(/^SUMMARY \S+ (\{.*\})$/gm)].map(m=>JSON.parse(m[1]));
+    const images = log.split('\n').filter(row=>/^\|[^|]+\.(png|jpg)\|/.test(row)).length;
+    const checks = inventory.length ? inventory.reduce((s,v)=>s+v.total,0)+' entries, '+inventory.reduce((s,v)=>s+v.high,0)+' high' :
+      images ? images+' images' : good+bad+skips+flaky ? good+' / '+bad+(skips ? ' ('+skips+' skipped)' : '')+(flaky ? ' ('+flaky+' flaky)' : '') : '—';
     if (flaky && state==='PASS') state='FLAKY';
     const install = job.steps.find(s=>s.conclusion!=='skipped' && /Install, check responsiveness|Boot emulator/.test(s.name));
     const installed = lane==='avd' ? '—' : install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
@@ -101,8 +105,8 @@ for (const lane of lanes) {
   }
 }
 write('\nCompleted jobs shown total '+Math.ceil(jobSeconds/60)+' elapsed job-minutes. Parallel jobs are counted separately. This excludes older runs, skipped jobs and billing multipliers.');
-write('\nPass is scoped to the named job. Rechecks cover prior failures only. Desktop browsers use fixtures. Macs require separate distribution clearance. Simulator is website only. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Counts cover test summaries printed by tools.');
-write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- Mobile Safari checks the product website only. Companion PWA installation is BLOCKED without an installable web entry. Physical devices and authenticated end-to-end actions remain unverified.\n- The audit must remain red while high findings are present. See the linked evidence report for the Zod upgrade hold.\n- Android phone and tablet run on separate hosts. The current checks compare each screenshot with the requested resolution. See each job for the measured size.');
+write('\nPass is scoped to the named job. Rechecks cover prior failures only. Desktop browsers use fixtures. Macs require separate distribution clearance. The simulator lane tests the website. The safari-pwa lane tests Connect. Native counts come from Rust library tests. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Counts cover test summaries printed by tools.');
+write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- The companion entry is /connect/. Safari probes use loopback. Live HTTPS, Home Screen installation, physical devices and real sign-in remain unverified.\n- The audit fails on high findings. [Advisories and Zod hold]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-security.md) · [Opt-in tests]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-exclusions.md).\n- Android phone and tablet run on separate hosts. Demo actions use the bundled offline host. [Screenshot measurements]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-images.md).');
 write('\n## Cloud evidence\n'+(links.join(' · ') || 'No active screenshots in this window.'));
 for (const a of active.filter(a=>a.workflow_run?.id===50429187099 && a.name.startsWith('venky-'))) write('- ['+clean(a.name)+']('+base+'/actions/runs/50429187099/artifacts/'+a.id+') expires '+a.expires_at.slice(0,10));
 if (history.length) write('\n## Performance samples\n- '+history.join('\n- '));
