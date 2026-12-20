@@ -27,7 +27,7 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -90,10 +90,11 @@ for (const lane of lanes) {
       images ? images+' images' : good+bad+skips+flaky ? good+' / '+bad+(skips ? ' ('+skips+' skipped)' : '')+(flaky ? ' ('+flaky+' flaky)' : '') : '—';
     if (flaky && state==='PASS') state='FLAKY';
     const install = job.steps.find(s=>s.conclusion!=='skipped' && /Install, check responsiveness|Boot emulator/.test(s.name));
-    const installed = lane==='avd' ? '—' : install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
+    const lifecycle = log.includes('Clean install verified.') && log.includes('Uninstall verified.');
+    const installed = lane==='avd' ? '—' : lifecycle || install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
     const perf = metric(log);
     const build = job.steps.find(s => s.conclusion!=='skipped' && /Build the product website|Build development installer|Build offline-capable|^Run npm run build$/.test(s.name));
-    const buildStatus = build?.conclusion==='success' ? 'PASS' : build?.conclusion==='failure' ? 'FAIL' : ['candidate','linux-ui','linux-ui-x64','windows-ui','fedora','debian'].includes(lane) ? 'Reused' : '—';
+    const buildStatus = build?.conclusion==='success' ? 'PASS' : build?.conclusion==='failure' ? 'FAIL' : ['candidate','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','fedora','debian'].includes(lane) ? 'Reused' : '—';
     const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
     console.log(lane, label, state, buildStatus, installed, checks, perf);
     write('|'+[lane+' · '+label+' · '+clean(job.labels.join(' ')),link,run.created_at.slice(0,10),buildStatus,state,checks,installed,elapsed,perf,latest].join('|')+'|');
