@@ -60,9 +60,17 @@ if (!process.env.BASELINE) {
           await page.screenshot({ path: output + '/site-' + w + 'x' + h + '.jpg', quality: 74 });
           await link.tap();
           await expect(page).toHaveURL(/#download$/);
-          await context.setOffline(true);
-          await expect(page.locator('h1')).toBeAttached();
-          await context.setOffline(false);
+          // Changing the whole WebKit network session while lazy images load
+          // can crash libsoup. Interrupt this origin and prove the request fails.
+          const origin = 'http://127.0.0.1:4173/**';
+          const probe = () => page.evaluate(() => fetch('/?network-probe', { cache: 'no-store' })
+            .then(response => response.ok ? 'ok' : 'http-error', () => 'disconnected'));
+          await page.route(origin, route => route.abort('internetdisconnected'));
+          try {
+            expect(await probe()).toBe('disconnected');
+            await expect(page.locator('h1')).toBeAttached();
+          } finally { await page.unroute(origin); }
+          expect(await probe()).toBe('ok');
           await page.reload();
           await expect(page.locator('#download')).toBeVisible();
         }
