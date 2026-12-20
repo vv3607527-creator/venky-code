@@ -98,7 +98,9 @@ PY
   echo '{"providers":{"fixture":{"baseUrl":"http://127.0.0.1:1/v1","api":"openai-completions","apiKey":"fixture","models":[{"id":"offline","name":"Fixture"}]}}}' > "$PI_CODING_AGENT_DIR/models.json"
   check installed_pi_lists_models_without_prompting
   # Prime discovery before the two simultaneous reads to avoid comparing two upstream snapshots.
-  export VENKYCODE_OPENCODE_SMOKE_MODEL=$(opencode models | awk '/^opencode\// && !choice { choice=$0 } END {print choice}')
+  # Choose a model still advertised after the CLI refreshes its local registry.
+  opencode models > /dev/null
+  export VENKYCODE_OPENCODE_SMOKE_MODEL=$(opencode models | awk '/^opencode\/[0-9A-Za-z._-]+$/ { if (!choice) choice=$0; if (/-free$/ && !free) free=$0 } END {print free ? free : choice}')
   check installed_opencode_catalog_smoke
   if [[ -n $VENKYCODE_OPENCODE_SMOKE_MODEL ]]; then
     check installed_opencode_negotiates_selected_model_without_prompt
@@ -117,7 +119,18 @@ PY
   fi
   export KILO_DISABLE_AUTOUPDATE=true
   check live_kilo_lists_models
-  check live_dsh_lists_models
+  # DeepSeek's adapter reads the desktop keyring before asking for metadata.
+  # Provide a blank, temporary Secret Service. Never copy a user's credentials.
+  sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-tools
+  export -f check
+  dbus-run-session -- bash -euo pipefail -c '
+    export XDG_RUNTIME_DIR=$(mktemp -d)
+    head -c 32 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+    gnome-keyring-daemon --start --components=secrets >/dev/null
+    failed=0
+    check live_dsh_lists_models
+    exit "$failed"
+  ' || failed=1
   check installed_kimi_catalog
   check installed_omp_lists_models_without_prompting
 else
