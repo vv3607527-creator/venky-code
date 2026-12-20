@@ -1,0 +1,31 @@
+# VENKY Code Connect on the web
+
+The Astro marketing site and Expo native routes did not provide a companion manifest, installable entry or service worker. The companion now builds from [mobile/pwa](../mobile/pwa) at **/connect/**, independently of the desktop Vite project. A public URL has not been deployed. The owner chose to keep live verification blocked.
+
+## Supported surface
+
+- iPhone and iPad layout with safe-area spacing, portrait and landscape checks, touch controls and standalone display metadata. The build derives 180, 192 and 512 pixel icons from the existing companion icon.
+- A versioned worker caches only the build inventory, including the canonical directory URL. It ignores query strings, other origins and API requests. An offline restart displays the shell. It cannot show account data, queue a task or contact a host offline.
+- Use the same GitHub account as the desktop. After the device flow, select an online computer that has remote control enabled. On the desktop, select the minimum scope needed under Settings → Remote access → Pairing code. The web companion can read the QR image locally or accept the six digits. Confirm the target and explicitly press Pair. The QR contains only a version, host identifier and one-use code. It is sensitive until used, cancelled or expired. The native companion accepts manual codes on the Computers tab. It has no camera scanner.
+- The web client reads task lists and recent messages, sends text, stops a task and previews changed files and staged or unstaged diffs. It uses the existing encrypted Connect request/response format, checks freshness, limits responses to the selected host and waits for fresh presence after a disconnect. A changed host key is excluded for the rest of the page session. Interrupted commands are not replayed. Select the task again to read newer messages. There is no mobile shell, arbitrary filesystem access or file editing RPC.
+- A fresh browser key lives in memory. Sign out before closing to revoke this browser device. Reloading loses the key. If a tab closes without signing out or connectivity fails during logout, revoke the stale Web device from the desktop. The app attempts logout at 55 minutes and the secure cookie lasts up to an hour. A backgrounded browser may delay the timer.
+
+## Authorized staging prerequisites
+
+The existing CI dispatcher builds with both root and mobile locks on the runner. The build command is `node mobile/pwa/build.mjs`. The output is `mobile/pwa/dist/`. Serve its contents under `/connect/` on a dedicated HTTPS origin with the directory index enabled. Mount [gateway.mjs](../mobile/pwa/gateway.mjs) ahead of the asset service, including for the service worker script. Use a valid certificate, correct JavaScript and manifest MIME types and no redirects on the directory entry.
+
+| Binding | Purpose |
+|---|---|
+| `ORIGIN` | Exact dedicated HTTPS origin without trailing slash. |
+| `ASSETS` | Static service containing the built directory. |
+| `RELAY` | Private service binding to the configured staging Connect worker. |
+| `LIMIT` | IP rate limiter for the device flow. Allow the documented polling cadence. |
+| `GITHUB_CLIENT_ID` | Device flow enabled for the same OAuth app that the isolated relay verifies. Keep its client secret on the relay. |
+
+The gateway checks origins and methods and uses Secure, HttpOnly, SameSite=Strict cookies. OAuth and relay credentials must never enter page JavaScript, logs, screenshots, URLs or cached responses. The QR photo is decoded in the browser and discarded. Camera or file-picker behavior on physical iOS remains unverified. Prefer typing the code on a shared device.
+
+## Verification boundary
+
+[Eight isolated checks](https://github.com/vv3607527-creator/venky-code/actions/runs/50593117176) exercise an in-memory gateway with fake upstream responses, icon dimensions, mobile Chromium and WebKit layout, actual offline shell reload after origin shutdown, a synthetic encrypted peer, wrong-host rejection, send/stop, staged file review and reconnection. [Xcode Safari](https://github.com/vv3607527-creator/venky-code/actions/runs/50593117304) used the simulator's loopback origin and exercised the built entry in a normal browser tab. Neither test authenticates a real user.
+
+After separate authorization, open the dedicated HTTPS entry on the test devices and follow [Apple’s installation guide](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27). Verify Add to Home Screen, standalone launch and the icon. Check a cold offline reopen, reconnect, OAuth cancellation and expiration, a new QR, scope denial, a disposable task and session revocation. Check hardware keyboard, software keyboard, safe areas and background recovery. Do not attach authenticated screens. No new account, enrollment or deployment is part of the current QA run.
