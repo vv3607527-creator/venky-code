@@ -90,8 +90,14 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     done
   done
   if [[ $project_dialog != true ]]; then
-    echo '::error::Open project dialog missing after three bounded attempts'
-    exit 1
+    if [[ ${QA_ATSPI_FALLBACK:-false} != true ]]; then
+      echo '::error::Open project dialog missing after three bounded attempts'
+      exit 1
+    fi
+    focus
+    xdotool key --clearmodifiers Escape
+    timeout 18 /usr/bin/python3 scripts/qa/linux-accessibility.py
+    focus
   fi
   xdotool type --delay 45 "$fixture"
   xdotool key Return

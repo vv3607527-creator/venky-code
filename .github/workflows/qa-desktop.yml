@@ -45,6 +45,7 @@ jobs:
       EXPECTED_ARCH: ${{ matrix.arch }}
       RELEASE_TARGET: ${{ matrix.target }}
       QA_LABEL: ${{ matrix.id }}
+      QA_ATSPI_FALLBACK: ${{ inputs.lane == 'linux-x64-final' }}
       QA_INTERACT: ${{ matrix.reuse || inputs.lane == 'linux-x64-final' || inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui') }}
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') || inputs.lane == 'desktop-final' && startsWith(matrix.id, 'windows') }}
       QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && (inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui')) && '49220' || '' }}
@@ -83,6 +84,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils imagemagick tesseract-ocr
+          if [[ "$QA_ATSPI_FALLBACK" == true ]]; then sudo apt-get install -y python3-pyatspi at-spi2-core; fi
       - if: "!matrix.reuse"
         name: Build development installer on target host
         id: windows-build
