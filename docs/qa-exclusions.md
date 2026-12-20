@@ -5,7 +5,7 @@ The [ordinary six-host test run](https://github.com/vv3607527-creator/venky-code
 - [Loopback](https://github.com/vv3607527-creator/venky-code/actions/runs/50587756923/job/156094711328)
 - [Tools](https://github.com/vv3607527-creator/venky-code/actions/runs/50594560654/job/156115594565)
 - [Mac](https://github.com/vv3607527-creator/venky-code/actions/runs/50593415268/job/156112082875)
-- [Xcode](https://github.com/vv3607527-creator/venky-code/actions/runs/50594225051/job/156114566890)
+- [Xcode](https://github.com/vv3607527-creator/venky-code/actions/runs/50596646969/job/156122123465)
 
 Loopback ran the seven remote benchmarks with disposable data. Tools used one synthetic conversation, an empty schema-31 database opened twice, a new Jujutsu repository, an empty Secret Service and isolated CLI profiles. The usage query returned signed-out or unavailable status and zero windows. CLI tests stop before inference. The warm-up reads public OpenCode metadata. No real login or live balance is validated.
 
@@ -74,9 +74,9 @@ Loopback ran the seven remote benchmarks with disposable data. Tools used one sy
 
 The macOS library reported 60 ignores. The two additions sit outside the 58-row denominator.
 
-- `local_signing::tests::signs_a_scratch_bundle` requires a temporary macOS keychain, test identity and disposable executable. Passed on the newer Xcode runner. This fixture cannot establish trusted Developer ID distribution or notarization.
+- `local_signing::tests::signs_a_scratch_bundle` requires a temporary macOS keychain, test identity and disposable executable. Passed twice on Xcode 27.1. The fixture failed on both macOS 15 architectures. This fixture cannot establish trusted Developer ID distribution or notarization.
 - `usage_keychain::mac::tests::internal_helper` is a child-process entry point that depends on a parent request and controlled input. Running it by itself provides no meaningful assertion. Personal Keychain access remains outside this run.
 
 ## WebKit skip
 
-The reduced-transparency emulation case needs Chromium’s DevTools protocol. The Chromium suite runs the check. WebKit has no equivalent here, so the skip stays explicit. A native macOS accessibility preference pass is still missing.
+The reduced-transparency emulation case needs Chromium’s DevTools protocol. The Chromium suite runs the check. WebKit has no equivalent here, so the skip stays explicit. Native macOS accessibility preference coverage remains open.
