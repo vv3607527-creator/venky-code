@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { memo, useCallback } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../../../connect/client.ts';
 import { useDevices, useStatus, type DeviceRow } from '../../../store/index.ts';
@@ -9,7 +9,26 @@ import { useBackdrop } from '../../../ui/Backdrop.tsx';
 const Row = memo(function Row({ device }: { device: DeviceRow }) {
   const colors = useBackdrop();
   const open = device.host;
+  const { demo, connected } = useStatus();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const pair = async () => {
+    if (busy || code.length !== 6) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      await connect.pairComputer(device.id, code);
+      setNotice('Paired. Open Inbox to see tasks.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Pairing failed.');
+    } finally {
+      setCode('');
+      setBusy(false);
+    }
+  };
   return (
+    <View>
     <Pressable disabled={!open} onPress={() => router.navigate('/inbox')}
       style={({ pressed }) => [styles.row, { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]} accessibilityRole={open ? 'button' : undefined}>
       <View style={[styles.dot, { backgroundColor: device.online ? colors.green : colors.tertiary }]} accessibilityLabel={device.online ? 'Online' : 'Offline'} />
@@ -19,6 +38,19 @@ const Row = memo(function Row({ device }: { device: DeviceRow }) {
         {!device.host && <Text style={[styles.detail, { color: colors.orange }]}>Remote control is off on this computer. Turn on Allow remote control in Settings → Remote access.</Text>}
       </View>
     </Pressable>
+    {!demo && connected && open && device.online && <View>
+      <View style={styles.row}>
+        <TextInput style={[styles.main, styles.name, { color: colors.text }]}
+          value={code} onChangeText={text => setCode(text.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad" autoComplete="off" editable={!busy} secureTextEntry
+          accessibilityLabel={`Pairing code for ${device.name}`} placeholder="6-digit pairing code" placeholderTextColor={colors.secondary} />
+        <Pressable accessibilityRole="button" disabled={busy || code.length !== 6} onPress={pair} hitSlop={10}>
+          <Text style={[styles.name, { color: code.length === 6 ? colors.text : colors.secondary }]}>{busy ? 'Pairing…' : 'Pair'}</Text>
+        </Pressable>
+      </View>
+      {!!notice && <Text accessibilityLiveRegion="polite" style={{ color: colors.secondary }}>{notice}</Text>}
+    </View>}
+    </View>
   );
 });
 
@@ -34,6 +66,7 @@ export default function Computers() {
       style={{ backgroundColor: colors.grouped }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={[styles.list, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}
+      keyboardShouldPersistTaps="handled"
       data={devices}
       keyExtractor={d => d.id}
       renderItem={({ item }) => <Row device={item} />}

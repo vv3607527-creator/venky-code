@@ -1105,7 +1105,14 @@ const attachmentDeps: AttachmentDeps = {
 const attachment = (deviceId: string, sessionId: string, source: Source, variant: Variant) =>
   fetchAttachment(attachmentDeps, deviceId, sessionId, source, variant);
 
+async function pairComputer(deviceId: string, code: string): Promise<void> {
+  if (state().demo || !/^\d{6}$/.test(code) || !callable(deviceId).host) throw new Error('Choose an online host and enter six digits.');
+  await call(deviceId, 'pair.redeem', { code });
+  await refreshLists();
+}
+
 export const connect = {
+  pairComputer,
   init, signInStart, signInFinish, signInCancel, signOut,
   enterDemo, leaveDemo, deleteAccount,
   refreshDevices, revokeDevice,

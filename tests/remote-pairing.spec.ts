@@ -68,10 +68,14 @@ test('the host shows a one-time pairing code for a chosen scope and can cancel i
   await panel.getByRole('button', { name: 'Show pairing code' }).click();
   await expect(panel.getByLabel('Pairing code', { exact: true })).toHaveText('428 917');
   await expect(panel.getByText(/Gives view only once\. Expires at/)).toBeVisible();
+  const qr = panel.getByRole('img', { name: 'One-time pairing QR code' });
+  await expect(qr).toBeVisible();
+  await expect.poll(() => qr.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(120);
   expect(await calls(page, '__pairCodeCalls')).toEqual([{ scope: 'view' }]);
   await panel.getByRole('combobox', { name: 'Access the pairing code gives' }).focus();
   await panel.getByRole('button', { name: 'Cancel' }).click();
   await expect(panel.getByLabel('Pairing code', { exact: true })).toHaveCount(0);
+  await expect(qr).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as any).__pairCodeCancelled)).toBe(1);
 });
 
