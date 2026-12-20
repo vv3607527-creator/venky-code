@@ -45,3 +45,16 @@ find('Deny',True)
 find('nothing ran')
 capture('response')
 print('Native demo denial reached the simulated reply')
+
+# A force-stop clears the native process. The demo flag is persisted in app
+# storage and must reconnect to the bundled synthetic host on a cold launch.
+package = 'com.aicodeking.venky'
+original_pid = adb('shell', 'pidof', package).strip()
+adb('shell', 'am', 'force-stop', package)
+assert not adb('shell', 'pidof', package, '||', 'true').strip()
+adb('shell', 'am', 'start', '-W', '-n', package + '/.MainActivity')
+assert adb('shell', 'pidof', package).strip() != original_pid
+find('Fix the flaky upload test')
+find('Add passkey sign-in', True)
+find('simplewebauthn')
+print('Native cold launch restored persisted demo mode and reconnected to its synthetic workspace')

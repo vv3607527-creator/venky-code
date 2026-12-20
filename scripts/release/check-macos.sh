@@ -13,6 +13,24 @@ trap 'hdiutil detach "$mount" -quiet' EXIT
 app="$mount/VENKY Code.app"
 codesign --verify --strict --deep "$app"
 details=$(codesign -dv --verbose=4 "$app" 2>&1)
+if [[ ${QA_DISTRIBUTION_DETAILS:-false} == true ]]; then
+  executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+  binary="$app/Contents/MacOS/$executable"
+  echo "Bundled slice(s): $(lipo -archs "$binary")"
+  lipo -verify_arch "$EXPECTED_ARCH" "$binary"
+  echo "Signature identity and runtime: $(printf '%s\n' "$details" | grep -E '^(Signature=|CodeDirectory |Runtime Version=|TeamIdentifier=)' | paste -sd ' ' -)"
+  plist="$RUNNER_TEMP/venky-signature-entitlements.plist"
+  codesign -d --entitlements - "$app" > "$plist"
+  if [[ -s $plist ]]; then
+    plutil -lint "$plist"
+    python3 -c 'import plistlib,sys; entitlements=plistlib.load(open(sys.argv[1],"rb")); print("Entitlement keys:", ", ".join(sorted(entitlements))); assert not entitlements.get("com.apple.security.get-task-allow"), "Debug signing entitlement in package"' "$plist"
+  else
+    echo 'No explicit code signing entitlements'
+  fi
+  if command -v syspolicy_check >/dev/null; then
+    syspolicy_check distribution "$app" || echo 'Distribution assessment rejected'
+  fi
+fi
 developer=no
 ticket=no
 accepted=no

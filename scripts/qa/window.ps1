@@ -46,6 +46,33 @@ public static class VenkyWindow {
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    public static bool ClickOwnedTitleBar(IntPtr window) {
+        // Raise without asking Windows to grant focus. Only click if the desktop
+        // confirms the hit-tested point belongs to the test app.
+        const uint noMoveSizeActivate = 0x0013;
+        if (!GetCursorPos(out Point original) ||
+            !SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, noMoveSizeActivate)) return false;
+        try {
+            if (!GetWindowRect(window, out Rect bounds)) return false;
+            var point = new Point { X = bounds.Left + (bounds.Right - bounds.Left) / 2, Y = bounds.Top + 22 };
+            if (GetAncestor(WindowFromPoint(point), 2) != window || !SetCursorPos(point.X, point.Y) ||
+                GetAncestor(WindowFromPoint(point), 2) != window) return false;
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            return true;
+        } finally {
+            SetCursorPos(original.X, original.Y);
+            SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, noMoveSizeActivate);
+        }
+    }
     [DllImport("user32.dll")]
     public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 }
@@ -75,12 +102,18 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     [System.Windows.Forms.Application]::DoEvents()
     [VenkyWindow]::Focus($hwnd)
     Start-Sleep -Seconds 1
+    if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true' -and [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+        $clicked = [VenkyWindow]::ClickOwnedTitleBar($hwnd)
+        Write-Output "Owned window title-bar click delivered: $clicked"
+        Start-Sleep -Milliseconds 750
+    }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
         $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
         Write-Output "::warning::Focus unavailable. App session $($Application.SessionId), probe session $session, foreground PID $([VenkyWindow]::ForegroundProcess()). No keyboard input sent."
         if ($env:QA_WINDOWS_WORKSPACE -eq 'true') { throw 'Interactive Windows workspace checks require foreground focus' }
         return
     }
+    Write-Output "Owned window has foreground keyboard focus (PID $($Application.Id))"
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
@@ -234,5 +267,5 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         'native' -cnotin @(Get-Content -LiteralPath (Join-Path $fixture 'fixture.txt'))) {
         throw 'The terminal opened in the expected folder, but the tracked edit was unverified'
     }
-    Write-Output 'Native workspace, terminal command, file write and Git status verified'
+    Write-Output 'Native workspace, terminal command, file write and Git status verified by foreground keyboard input'
 }

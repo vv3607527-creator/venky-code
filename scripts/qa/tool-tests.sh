@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && -n $RUNNER_TEMP ]]
-if [[ ${LAB:-} != sim-isolated && ${LAB:-} != sim-phone-isolated ]]; then
+if [[ ${LAB:-} != sim-isolated && ${LAB:-} != sim-phone-isolated && ${LAB:-} != sim-host-control ]]; then
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
 fi
 failed=0
@@ -30,7 +30,7 @@ for line in s.split('panicked at')[-1].splitlines()[1:4]:
 PY
   fi
 }
-if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated ) ]]; then
+if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated || ${LAB:-} == sim-host-control ) ]]; then
   # One case per new hosted runner and fresh simulator.
   case "$QA_SIM_CASE" in
     live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
@@ -41,7 +41,10 @@ if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone
   sw_vers
   uname -m
   echo "Console user: $(stat -f %Su /dev/console), runner user: $(id -un)"
-  swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
+  swift -e 'import ApplicationServices; import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess()); print("Host Accessibility trust:", AXIsProcessTrusted())'
+  echo "Runner job slot: ${GITHUB_JOB:-unknown}; CPU count: $(sysctl -n hw.logicalcpu)"
+  echo "Installed Xcode bundles:"
+  find /Applications -maxdepth 1 -name 'Xcode*.app' -print
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
   axe --version
   bounded() {
@@ -66,8 +69,8 @@ runtime="com.apple.CoreSimulator.SimRuntime.iOS-"+version
 if family=="duo" and version!="27-1": runtime+="-iPhone19-4"
 available=[r["identifier"] for r in data["runtimes"] if r.get("isAvailable")]
 print("Available runtimes: "+", ".join(available),file=sys.stderr)
-if runtime not in available: sys.exit("Matching runtime unavailable: "+runtime)
 if family=="duo":
+    if runtime not in available: sys.exit("Matching runtime unavailable: "+runtime)
     device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
 else:
     def ordinary(group):
@@ -93,7 +96,7 @@ PY
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
     # Fresh host, synthetic simulator data, bounded service log output.
-    bounded 45 log show --last 15m --style compact --info --predicate 'process == "CoreSimulatorService" OR process == "Simulator" OR process == "DeviceHub" OR process == "CoreDeviceService" OR subsystem BEGINSWITH "com.apple.CoreSimulator"' >"$RUNNER_TEMP/sim-services.log" 2>&1 || true
+    bounded 45 log show --last 5m --style compact --predicate 'process == "CoreSimulatorService" OR process == "Simulator" OR process == "DeviceHub" OR process == "CoreDeviceService" OR subsystem BEGINSWITH "com.apple.CoreSimulator"' >"$RUNNER_TEMP/sim-services.log" 2>&1 || true
     tail -n 100 "$RUNNER_TEMP/sim-services.log" || true
     bounded 45 xcrun simctl shutdown "$id" || true
     bounded 45 xcrun simctl delete "$id" || true
@@ -121,14 +124,26 @@ PY
     failed=1
   fi
   bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
-  bounded 40 xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard >"$RUNNER_TEMP/springboard.log" 2>&1 || failed=1
-  tail -n 25 "$RUNNER_TEMP/springboard.log"
-  bounded 40 xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png" || failed=1
-  bounded 40 axe describe-ui --udid "$id" >"$RUNNER_TEMP/axe-readiness.log" 2>&1 || failed=1
-  tail -n 12 "$RUNNER_TEMP/axe-readiness.log"
+  probe() {
+    local label=$1
+    shift
+    local started=$SECONDS status=0
+    bounded 40 "$@" > "$RUNNER_TEMP/$label.log" 2>&1 || status=$?
+    printf 'SIMULATOR_PROBE %s exit=%s duration=%ss\n' "$label" "$status" "$((SECONDS - started))"
+    if (( status != 0 )); then
+      tail -n 12 "$RUNNER_TEMP/$label.log"
+      failed=1
+    fi
+  }
+  probe inventory xcrun simctl list devices booted -j
+  probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
+  probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
+  probe accessibility axe describe-ui --udid "$id"
   if [[ $family == duo ]]; then
-    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - || failed=1
+    probe displays xcrun devicectl device info displays --device "$id" --json-output -
   fi
+  echo "Simulator-related process state (host):"
+  ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
   export VENKY_QA_SIMULATOR="$id"
   check "$QA_SIM_CASE"
   exit "$failed"

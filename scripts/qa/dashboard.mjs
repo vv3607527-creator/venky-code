@@ -27,7 +27,7 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-phone-isolated','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-phone-isolated','sim-host-control','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','desktop-final','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -79,7 +79,7 @@ for (const lane of lanes) {
     // A visual job also generates two reference images; only candidate comparisons count.
     const counts = job.name==='visual' ? log.split(/^##\[group\]Run .*--update-snapshots=none.*$/m).at(-1) : log;
     const reported = [...counts.matchAll(/^TEST_TOTAL (\{.*\})$/gm)].map(m=>JSON.parse(m[1]));
-    const optIn = ['extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-phone-isolated','windows-pty'].includes(lane);
+    const optIn = ['extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-phone-isolated','sim-host-control','windows-pty'].includes(lane);
     const results = outcome => new Set([...counts.matchAll(/^test (\S+) \.\.\. (ok|FAILED)\s*$/gm)]
       .filter(row=>row[2]===outcome).map(row=>row[1])).size;
     const good=reported.length ? reported.reduce((sum,r)=>sum+r.expected,0) : optIn ? results('ok') : totals(counts,'pass'), bad=reported.length ? reported.reduce((sum,r)=>sum+r.unexpected,0) : optIn ? results('FAILED') : totals(counts,'fail');
@@ -103,7 +103,7 @@ for (const lane of lanes) {
     if (perf!=='—') history.push(lane+' '+label+' '+link+' '+perf);
   }
   for (const a of active.filter(a=>a.workflow_run?.id===run.id)) links.push('['+clean(a.name)+']('+run.html_url+'/artifacts/'+a.id+')');
-  if (['desktop','candidate','visual','android','android-tablet','android-both'].includes(lane) && matches[1]) {
+  if (['desktop','desktop-final','candidate','visual','android','android-tablet','android-both'].includes(lane) && matches[1]) {
     for (const j of await jobs(matches[1])) {
       const previous = metric(strip(await api('actions/jobs/'+j.id+'/logs',true).catch(()=>'')));
       if (previous!=='—') history.push('Prior '+lane+' '+clean(j.name)+' ['+matches[1].head_sha.slice(0,7)+']('+j.html_url+') '+previous);
