@@ -310,6 +310,8 @@ jobs:
             for (const sub of suite.suites || []) visit(sub)
           }
           suites.forEach(visit)
+          // The actual JSON reporter records every execution, including explicit skips.
+          require('child_process').execFileSync(process.execPath, ['scripts/qa/test-inventory.mjs', 'results.json'], {stdio:'inherit'})
           require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n')
           NODE
   platforms:
@@ -322,7 +324,7 @@ jobs:
       lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
 
   visual:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all","browser-extras","browser-complete"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all","browser-extras","browser-complete","regression"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -344,7 +346,10 @@ jobs:
       - name: Generate expected images from the pinned source
         run: BASELINE=1 npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=all
       - name: Compare workspace and settings, exercise mobile website
-        run: npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_NAME=visual-results.json npx playwright test -c scripts/qa/playwright.config.ts --update-snapshots=none --reporter=list,json
+      - if: always() && hashFiles('visual-results.json') != ''
+        run: node scripts/qa/test-inventory.mjs visual-results.json
       - name: Save only synthetic QA screenshots for one day
         if: always() && (inputs.lab == 'visual' || inputs.lab == 'all')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -393,6 +398,21 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+      - name: Inspect compatible Zod remediation and production exposure
+        if: always()
+        working-directory: mobile
+        run: |
+          npm ls zod @expo/cli eslint-plugin-react-hooks --all
+          npm ls zod --omit=dev --all || test $? = 1
+          npm view 'zod@3' version --json | node -e "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>console.log('Latest v3:',JSON.parse(s).at(-1)))"
+          npm view eslint-config-expo@~58.0.4 dependencies --json
+          npm view eslint-plugin-react-hooks@7 dependencies --json
+          npm audit --omit=dev --json || true
+          # Try the existing dependency ranges on this disposable checkout.
+          # Review the diff and retain the failing advisory if no compatible fix exists.
+          npm update zod --package-lock-only --ignore-scripts --no-audit --no-fund
+          node -e "const p=require('./package-lock.json').packages;for(const [k,v] of Object.entries(p)) if(/(?:^|\/)node_modules\/(zod|eslint-plugin-react-hooks|@expo\/cli)$/.test(k)) console.log(k,v.version,v.dev||false,v.dependencies?.zod||'')"
+          npm audit --audit-level=high
 
   patch-preview:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'patch-preview'
@@ -455,7 +475,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   site-browser:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-linux","browser-extras","browser-complete"]'), inputs.lab)
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-linux","browser-extras","browser-complete","regression"]'), inputs.lab)
     # Exercise the animated website on the native WebKit platform.
     runs-on: ${{ matrix.engine == 'webkit' && inputs.lab != 'site-linux' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 18
@@ -492,11 +512,14 @@ jobs:
             npx playwright test "${args[@]}" --grep "without JavaScript" || result=1
             exit "$result"
           else
-            npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --reporter=dot
+            PLAYWRIGHT_JSON_OUTPUT_NAME=site-results.json npx playwright test -c website/playwright.config.ts --project="$ENGINE-*" --retries=0 --reporter=dot,json
           fi
 
+      - if: always() && hashFiles('site-results.json') != ''
+        run: node scripts/qa/test-inventory.mjs site-results.json
+
   sanitizer:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["sanitizer","browser-extras","browser-complete","regression","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -506,7 +529,9 @@ jobs:
         with: { node-version: '24' }
       - run: npm ci --no-audit
       - run: npx playwright install --with-deps webkit
-      - run: npx playwright test -c scripts/qa/sanitizer.config.ts
+      - run: PLAYWRIGHT_JSON_OUTPUT_NAME=sanitizer-results.json npx playwright test -c scripts/qa/sanitizer.config.ts --retries=0 --reporter=list,json
+      - if: always() && hashFiles('sanitizer-results.json') != ''
+        run: node scripts/qa/test-inventory.mjs sanitizer-results.json
 
   recheck:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["recheck","retry-chrome","retry-webkit"]'), inputs.lab)
