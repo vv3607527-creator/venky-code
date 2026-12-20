@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
 import {chromium,webkit} from 'playwright'
 import {readFileSync} from 'node:fs'
@@ -67,14 +68,31 @@ for(const engine of [chromium,webkit]){
   test(engine.name()+' service worker caches only the shell and opens offline',async t=>{
     const browser=await launch();t.after(()=>browser.close())
     const page=await browser.newPage()
-    await page.goto(site)
+    // Stop the origin itself. WebKit's offline emulation can reject a navigation before dispatching a fetch event.
+    const server=createServer(async(req,res)=>{
+      try {
+        const resource=new URL(req.url,site)
+        if(resource.origin!==new URL(site).origin)throw Error()
+        const upstream=await fetch(resource)
+        res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type'),'Cache-Control':'no-store'})
+        res.end(Buffer.from(await upstream.arrayBuffer()))
+      }catch{res.writeHead(503);res.end()}
+    })
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    t.after(()=>server.close())
+    const url='http://127.0.0.1:'+server.address().port+'/connect/'
+    await page.goto(url)
     await page.waitForFunction(()=>navigator.serviceWorker?.controller,null,{timeout:15000})
     const paths=await page.evaluate(async()=>Promise.all((await caches.keys()).map(async k=>(await (await caches.open(k)).keys()).map(r=>new URL(r.url).pathname))))
     assert.ok(paths.flat().includes('/connect/index.html'))
     assert.ok(paths.flat().every(p=>!p.includes('/api/')))
-    await page.context().setOffline(true)
-    await page.reload({waitUntil:'domcontentloaded',timeout:12000})
-    await page.waitForSelector('#start:enabled')
+    server.closeAllConnections()
+    await new Promise(resolve=>server.close(resolve))
+    await assert.rejects(fetch(url))
+    const reopened=await page.context().newPage()
+    await reopened.goto(url,{waitUntil:'domcontentloaded',timeout:12000})
+    await reopened.waitForSelector('#start:enabled')
+    assert.ok(await reopened.evaluate(()=>Boolean(navigator.serviceWorker.controller)))
   })
   test(engine.name()+' encrypted fixture, pairing, task controls, file diff and reconnect',async t=>{
     const browser=await launch();t.after(()=>browser.close())
