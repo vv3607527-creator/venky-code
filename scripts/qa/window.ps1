@@ -132,11 +132,53 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     if ($env:QA_WEBVIEW_PORT) {
         $before = @(Get-AppShellIds)
         $port = [int]$env:QA_WEBVIEW_PORT
-        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
-        if (!$listeners -or @($listeners | Where-Object { $_.LocalAddress -notin '127.0.0.1','::1' }).Count) {
-            throw 'The QA WebView2 DevTools endpoint did not bind exclusively to loopback'
+        $processes = @(Get-CimInstance Win32_Process)
+        $webviews = @($processes | Where-Object {
+            $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match ('--remote-debugging-port=' + $port + '(?!\d)')
+        })
+        Write-Output "WebView2 processes carrying the requested debug port: $($webviews.Count)"
+        Write-Output "Foreground PID $([VenkyWindow]::ForegroundProcess()); app session $($Application.SessionId); runner session $([Diagnostics.Process]::GetCurrentProcess().SessionId)"
+        # Inspect only this application's accessibility tree. A hosted machine may
+        # provide a responsive HWND while denying global input focus.
+        $uia = Start-Job -ArgumentList ([long]$hwnd) -ScriptBlock {
+            param([long]$Window)
+            Add-Type -AssemblyName UIAutomationClient
+            Add-Type -AssemblyName UIAutomationTypes
+            $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Window)
+            $condition = [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::NameProperty, 'Open project')
+            $control = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if ($control) {
+                $pattern = $null
+                $invokable = $control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)
+                Write-Output "UI Automation Open project control found; InvokePattern=$invokable"
+            } else {
+                Write-Output 'UI Automation Open project control absent from the owned window'
+            }
         }
-        Write-Output "Foreground PID $([VenkyWindow]::ForegroundProcess()); native WebView2 endpoint ready in app session $($Application.SessionId)"
+        try {
+            if (Wait-Job -Job $uia -Timeout 10) { Receive-Job -Job $uia -ErrorAction Continue }
+            else { Stop-Job -Job $uia; Write-Output 'UI Automation probe timed out' }
+        } finally { Remove-Job -Job $uia -Force }
+        # netstat provides an independent listener check on images where the
+        # PowerShell networking provider does not report WebView2 reliably.
+        $endpoint = $null
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $listeners = @(netstat -ano -p TCP | Where-Object { $_ -match ('^\s*TCP\s+\S+:' + $port + '\s+\S+\s+LISTENING\s+\d+\s*$') })
+            if ($listeners.Count) {
+                $listeners | ForEach-Object { Write-Output ("DevTools listener: " + $_.Trim()) }
+                if (@($listeners | Where-Object { $_ -notmatch ('^\s*TCP\s+(127\.0\.0\.1|\[::1\]):' + $port + '\s') }).Count) {
+                    throw 'The QA DevTools endpoint is not restricted to loopback'
+                }
+                try { $endpoint = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/version" -TimeoutSec 2 } catch { }
+                if ($endpoint -and $endpoint.webSocketDebuggerUrl) { break }
+            }
+            Start-Sleep -Seconds 1
+        }
+        if (!$endpoint -or !$endpoint.webSocketDebuggerUrl) {
+            throw 'The installed WebView2 process did not expose a usable loopback DevTools endpoint'
+        }
+        Write-Output "Native WebView2 DevTools version: $($endpoint.Browser)"
         node scripts/qa/windows-webview.mjs $fixture
         if ($LASTEXITCODE -ne 0) { throw 'Native WebView2 interaction failed' }
         if (!@(Get-AppShellIds | Where-Object { $_ -notin $before }).Count) {
