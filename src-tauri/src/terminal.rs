@@ -1455,8 +1455,12 @@ mod platform_tests {
         command.env("VENKY_QA_CWD_RESULT", &result);
         command.args(["-NonInteractive", "-Command",
             "[IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath)"]);
-        let pty = portable_pty::native_pty_system().openpty(size(80, 24)).unwrap();
+        let pty = native_pty_system().openpty(size(80, 24)).unwrap();
+        let mut output = pty.master.try_clone_reader().unwrap();
         let mut child = pty.slave.spawn_command(command).unwrap();
+        drop(pty.slave);
+        // Drain console output while the child runs, as the app does.
+        let drain = std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         loop {
             if let Some(exit) = child.try_wait().unwrap() {
@@ -1469,6 +1473,8 @@ mod platform_tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
+        drop(pty.master);
+        let _ = drain.join();
         let actual = std::fs::read_to_string(result).unwrap();
         assert_eq!(Path::new(&actual).canonicalize().unwrap(), root, "ConPTY must start PowerShell in its workspace");
     }
