@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-ui, windows-ui, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-inventory, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-ui, windows-ui, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -127,6 +127,14 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  simulator-inventory:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'sim-inventory'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: bash scripts/qa/simulator-inventory.sh
   companion:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa')
     runs-on: ${{ inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
