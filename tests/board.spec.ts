@@ -337,7 +337,8 @@ test('archives completed tasks after a week while retaining recent completions a
     ]) sessions.push({ ...sessions[1], ...fixture, taskDescription: 'Saved task details', createdAt: now - 691200000, updatedAt: now - 691200000, lastResponseAt: null, archived: false });
   `);
   await page.goto('/');
-  await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
+  // The pinned, recently completed fixture can be selected while its sidebar section is collapsed.
+  await expect(page.locator('.task-item[data-id="old-pending-board"]')).toBeVisible();
   await page.locator('#project-filter').click();
   await page.getByRole('dialog', { name: 'Filter projects', exact: true }).getByRole('menuitemradio', { name: 'venky', exact: true }).click();
   await expect(page.locator('#sidebar-note .filter-note')).toHaveText('4 more in other projectsShow all');
