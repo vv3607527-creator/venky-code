@@ -45,7 +45,15 @@ if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone
   echo "Runner job slot: ${GITHUB_JOB:-unknown}; CPU count: $(sysctl -n hw.logicalcpu)"
   echo "Installed Xcode bundles:"
   find /Applications -maxdepth 1 -name 'Xcode*.app' -print
-  HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
+  archive="$RUNNER_TEMP/axe-2.2.0.tar.gz"
+  curl --fail --silent --show-error --location --max-time 120 \
+    https://github.com/cameroncooke/AXe/releases/download/v2.2.0/AXe-macOS-v2.2.0-universal.tar.gz -o "$archive"
+  echo "456772eeec29cc3a4bcdf7f8fa46dfea39aa5e21350feea027e7e7c2f1c76922  $archive" | shasum -a 256 -c
+  mkdir "$RUNNER_TEMP/axe-2.2.0"
+  tar -xzf "$archive" -C "$RUNNER_TEMP/axe-2.2.0"
+  axe_bin=$(find "$RUNNER_TEMP/axe-2.2.0" -type f -name axe -perm -100 | head -n 1)
+  test -n "$axe_bin"
+  export PATH="$(dirname "$axe_bin"):$PATH"
   axe --version
   bounded() {
     python3 - "$@" <<'PY'
@@ -139,6 +147,9 @@ PY
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
   probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
   probe accessibility axe describe-ui --udid "$id"
+  if [[ $family == phone ]]; then
+    probe standalone-home axe button home --udid "$id"
+  fi
   if [[ $family == duo ]]; then
     probe displays xcrun devicectl device info displays --device "$id" --json-output -
   fi
