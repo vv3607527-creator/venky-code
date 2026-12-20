@@ -68,11 +68,12 @@ device, url = sys.argv[1:]
 
 def simctl(label, *args):
     print(f"Safari {label}", flush=True)
+    # Fresh hosted simulators can spend over a minute activating Safari after boot.
     try:
-        result = subprocess.run(["xcrun", "simctl", *args], timeout=35)
+        result = subprocess.run(["xcrun", "simctl", *args], timeout=120)
         return result.returncode == 0
     except subprocess.TimeoutExpired:
-        print(f"Safari {label} exceeded 35 seconds")
+        print(f"Safari {label} exceeded 120 seconds")
         return False
 
 if not simctl("launch", "launch", device, "com.apple.mobilesafari"):
