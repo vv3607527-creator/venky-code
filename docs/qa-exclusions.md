@@ -79,7 +79,7 @@ The macOS library reported 60 ignores. The two additions sit outside the 58-row 
 
 ## New Windows-only opt-in
 
-`terminal::platform_tests::powershell_conpty_starts_in_the_workspace` was added after the original 58-test inventory. It needs a responsive ordinary PowerShell process and Windows ConPTY. The workflow creates and observes a disposable temporary directory. The [hosted rerun](https://github.com/vv3607527-creator/venky-code/actions/runs/50597758869) reached the assertion harness but timed out on ARM64. End-to-end shell working-directory verification remains open.
+`terminal::platform_tests::powershell_conpty_starts_in_the_workspace` was added after the original 58-test inventory. It needs a responsive ordinary PowerShell process and Windows ConPTY. The workflow creates and observes a disposable temporary directory. The [hosted rerun](https://github.com/vv3607527-creator/venky-code/actions/runs/50597758869) timed out on ARM64. The x64 job reached the test and stalled. It was cancelled after 13 minutes. The workflow now bounds the whole probe step to 12 minutes. End-to-end shell working-directory verification remains open.
 
 ## WebKit skip
 
