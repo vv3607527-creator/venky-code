@@ -109,3 +109,19 @@ The [execution ledger](qa-browser-inventory.tsv) contains 1,721 unique browser/p
 | Expected WebKit skip | 1 | 1 | 1 |
 
 No source test was removed to achieve this result. The strict workflow now prints the actual execution inventory and validates its count against the Playwright totals, in addition to enforcing the normal test exit status.
+
+## Phase 5 candidate
+
+The [strict candidate run](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538099) at [a1c0231](https://github.com/vv3607527-creator/venky-code/commit/a1c023145818cb38b572c91d7afcfee546b0d2d8) tested all 12 jobs. Each job emitted its actual per-test JSON inventory. Compared the ordered title components, spec paths, lanes, and project names after normalizing reporter paths to repository-relative paths. The comparison found **1,721 unique execution records in each phase, zero identity differences and zero outcome differences**. The two visual reference-generation tests passed and remain outside the candidate count.
+
+| Phase 5 scope | First-attempt passes | Failures | Expected skips | Retried / flaky |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop Chromium, four Ubuntu shards | 914 | 0 | 0 | 0 / 0 |
+| Desktop WebKit, four Ubuntu shards | 656 | 0 | 1 | 0 / 0 |
+| Website Chrome, three Ubuntu profiles | 48 | 0 | 0 | 0 / 0 |
+| Website WebKit, three macOS profiles | 48 | 0 | 0 | 0 / 0 |
+| Sanitizer on Chromium and WebKit | 48 | 0 | 0 | 0 / 0 |
+| Candidate visual and responsive comparisons | 6 | 0 | 0 | 0 / 0 |
+| **Total** | **1,720** | **0** | **1** | **0 / 0** |
+
+The unchanged WebKit skip is the native appearance/reduced-transparency case requiring the Chromium DevTools Protocol. The [execution ledger](qa-browser-inventory.tsv) now records the Phase 5 result alongside the earlier three inventories. Later Phase 5 commits update hosted diagnostics only and do not change browser suites, application source, manifests or dependency resolution.

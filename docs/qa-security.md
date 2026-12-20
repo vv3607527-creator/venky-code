@@ -67,3 +67,38 @@ The first lock-only registry experiment inadvertently resolved Zod 4.6.7 because
 4. Roll back by reverting only the approved dependency and lockfile change to the existing lock at `802a3c8` (Zod 3.25.76). Re-run the same checks and preserve the known failing high gate. Do not suppress the advisory, force-fix Expo or publish during verification.
 
 The finding categories in the existing baseline table remain open as applicable: KaTeX (low), glob/minimatch and inherited Expo/fingerprint (moderate), Zod (high), and Astro/SVG/CSS selector processing (moderate). The existing prior compatible fixes remain committed. No live input, credentials or production distribution were used.
+
+## Phase 5 disposition
+
+The original audit included ten affected package entries: desktop KaTeX (low), mobile Zod (high) and four mobile moderate entries, plus four website moderate entries. Several are inherited from the same leaf advisory. The website's direct Astro advisories were already included in its inherited package count.
+
+| npm audit area | Phase 4 low / moderate / high | Phase 5 low / moderate / high | What changed |
+| --- | ---: | ---: | --- |
+| Desktop | 1 / 0 / 0 | 0 / 0 / 0 | KaTeX 0.18.2 clears [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7). The renderer build and checks exercised the existing call sites. |
+| Mobile | 0 / 4 / 1 | 0 / 4 / 0 | Zod 4.6.7 clears [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) / CVE-2023-54404. |
+| Relay | 0 / 0 / 0 | 0 / 0 / 0 | No package advisory reported. |
+| Website | 0 / 4 / 0 | 0 / 4 / 0 | Astro 7.4.7 clears the direct [dynamic-tag](https://github.com/advisories/GHSA-mh32-jxcr-mh9f) and [Node image service](https://github.com/advisories/GHSA-r3h5-4585-7x3w) findings. The remaining Astro row is inherited from SVGO. |
+| **Total** | **1 / 8 / 1** | **0 / 8 / 0** | No critical entries in either audit. |
+
+[Final four-area audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538179) · [Isolated Zod review](https://github.com/vv3607527-creator/venky-code/actions/runs/50643963368/job/156270265250) · [Independent KaTeX, Astro and Expo range experiments](https://github.com/vv3607527-creator/venky-code/actions/runs/50644253435/job/156271153163)
+
+### Verified Zod migration
+
+The isolated branch generated the exact Zod lock metadata from the npm registry. The only mobile lock changes were Zod's version, tarball URL and integrity. The lint plugin remained `eslint-plugin-react-hooks@7.1.1` with `^3.25.0 || ^4.0.0`; the `zod-validation-error@4.0.2` peer range already admitted v4. The tests parse a valid schema and check structured issues and formatted errors for invalid input. ESLint is exercised with positive and negative Hooks rule fixtures, then project lint, typecheck, Expo config, Metro export and the mobile and relay suites. Expo stayed at 58.0.19 and CLI at 58.1.18. The clean graph has one dev-only Zod copy and no production mobile Zod path. The Expo CLI's prior inherited high finding is still cleared. [Zod commit](https://github.com/vv3607527-creator/venky-code/commit/b1191358eef9d75dfd298790a0375eb97e5eabc8)
+
+KaTeX changed independently in [ee2125e](https://github.com/vv3607527-creator/venky-code/commit/ee2125ead6853f90cafdd0285eda85e9e9b4f77e). Astro changed independently in [a1c0231](https://github.com/vv3607527-creator/venky-code/commit/a1c023145818cb38b572c91d7afcfee546b0d2d8). Astro stayed within the existing v7 contract. Its upstream dependency graph moved internal packages including devalue, es-module-lexer, obug, p-queue, tinyclip and unifont across majors. The clean website build and full website/browser matrix cover VENKY Code's use of that graph. Revert a single change if it regresses, and rerun the areas it affects. Reverting Zod reintroduces the high finding. The audit gate stays active.
+
+### Eight remaining moderate package entries
+
+| Entry | Observed chain and compatible remediation status |
+| --- | --- |
+| Mobile `glob@13.0.7` | `@expo/cli@58.1.18`, `@expo/metro-config@58.0.20` and `@expo/fingerprint@0.21.6` declare `^13.0.0`. The latest v13 is 13.0.7. Both [glob ignore advisories](https://github.com/advisories/GHSA-qxr8-q827-836c) are fixed at 14.0.6. [Second glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) |
+| Mobile `minimatch@10.2.6` | Glob 13 and fingerprint declare 10.x. Latest 10.x is 10.2.6. [The pattern expansion fix](https://github.com/advisories/GHSA-g3hv-75wg-m249) starts at 11.0.1 and [the escaping fix](https://github.com/advisories/GHSA-c859-jr93-m5j4) at 11.0.8. |
+| Mobile `@expo/fingerprint@0.21.6` | Inherits minimatch. A disposable update to 0.21.10 removed fingerprint's direct glob edge but retained minimatch 10.x and did not clear any audit row. CLI and Metro still retained glob 13. The patch was left out of the committed lock. |
+| Mobile `expo@58.0.19` | Inherits the fingerprint entry. The audit's SDK 52 suggestion falls outside the authorized SDK constraint. |
+| Website `css-what@7.0.0` | Three advisories are fixed at 8.1.0. Both current parents declare 7.x. [Depth limit](https://github.com/advisories/GHSA-4x64-245j-54h4) · [Escaping](https://github.com/advisories/GHSA-2xp8-p559-r942) · [Selector parsing](https://github.com/advisories/GHSA-9j36-46c5-8qff) |
+| Website `css-select@6.0.0` | Inherits css-what. SVGO declares css-select 6.x. |
+| Website `svgo@4.1.0` | Inherits both CSS entries. Registry latest was 4.1.0. It still depends on css-select 6.x and css-what 7.x. |
+| Website `astro@7.4.7` | Inherits SVGO only after the direct remediation. The site's tested configuration emits static pages. The residual dependency is used in the site build. |
+
+The owner selected the supported parent ranges for the remaining advisories. No out-of-range overrides or force fixes were applied. Verify the next supported parent releases against this table. Build inputs that reach matcher or SVG transformations remain the relevant exposure for the residual findings.
