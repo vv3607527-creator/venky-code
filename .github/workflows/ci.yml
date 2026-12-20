@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [native, extras-rust, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -81,6 +81,50 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+  native:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust')
+    name: Native library (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22' }
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          components: clippy
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf xvfb dbus-x11 xdg-utils
+      # Tauri embeds the built frontend, so dist/ must exist before cargo runs.
+      - run: npm ci --no-audit
+      - run: npm run build
+      - name: Native tests on the host
+        if: inputs.lab == 'native'
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - name: Exercise opt-in fixtures on a disposable Linux runner
+        if: inputs.lab == 'extras-rust'
+        run: bash scripts/qa/opt-in.sh
+  inventory:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'inventory'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - run: node scripts/qa/advisories.mjs
   android:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["avd","android-both","android","android-tablet","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
