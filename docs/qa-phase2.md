@@ -1,5 +1,7 @@
 # Cross-platform verification · 20 December 2026 UTC
 
+The [Phase 3 QA report](qa-results.md#phase-3) records newer runs. This report remains the Phase 2 baseline.
+
 **Release blocked.** Two high-severity audit entries remain in the Expo CLI and Zod chain. Live account verification remains on hold by owner decision. The signed Apple distribution and some native interactions remain open. This report applies to the linked commits on [QA PR #3](https://github.com/vv3607527-creator/venky-code/pull/3).
 
 ## Changes

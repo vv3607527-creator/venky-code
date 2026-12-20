@@ -77,9 +77,28 @@ The macOS library reported 60 ignores. The two additions sit outside the 58-row 
 - `local_signing::tests::signs_a_scratch_bundle` requires a temporary macOS keychain, test identity and disposable executable. Passed twice on Xcode 27.1. The fixture failed on both macOS 15 architectures. This fixture cannot establish trusted Developer ID distribution or notarization.
 - `usage_keychain::mac::tests::internal_helper` is a child-process entry point that depends on a parent request and controlled input. Running it by itself provides no meaningful assertion. Personal Keychain access remains outside this run.
 
-## New Windows-only opt-in
+## Xcode 27.1 live simulator cases
 
-`terminal::platform_tests::powershell_conpty_starts_in_the_workspace` was added after the original 58-test inventory. It needs a responsive ordinary PowerShell process and Windows ConPTY. The workflow creates and observes a disposable temporary directory. The [hosted rerun](https://github.com/vv3607527-creator/venky-code/actions/runs/50597758869) timed out on ARM64. The x64 job reached the test and stalled. It was cancelled after 13 minutes. The workflow now bounds the whole probe step to 12 minutes. End-to-end shell working-directory verification remains open.
+The [matched-runtime rerun](https://github.com/vv3607527-creator/venky-code/actions/runs/50633929161/job/156238793164) executed all four original live cases. The profile parser and scratch signing passed. The four cases remain failed.
+
+| Live case | Observed failure |
+| --- | --- |
+| `live_booted_simulator_answers_every_call` | The ordinary iPhone booted. Device resolution timed out before the test obtained its screen. |
+| `live_agent_loop_sees_points_and_acts` | Home action delivered. AXe timed out preparing accessibility before the Settings tap. |
+| `live_duo_folds_shows_both_displays_and_taps_the_inner_one` | The matching iOS 27.1 Duo booted and completed several fold cycles, then timed out waiting for the cover display in cycle 2. |
+| `live_duo_taps_by_label_and_point_on_the_inner_display` | The simulator timed out spawning the inner-display accessibility helper before the Settings tap. |
+
+Separate SpringBoard and AXe diagnostics timed out on the ordinary iPhone. Device inventory, SpringBoard and CoreDevice display probes also timed out on Duo. The [Xcode 26.2 control](https://github.com/vv3607527-creator/venky-code/actions/runs/50636161585) reproduced device resolution and input refusal on an ordinary iPhone SE. Its scratch signing assertion failed on both architectures due to the missing keychain item. No case was disabled, and neither run establishes stable live simulator automation.
+
+## Windows-only opt-ins
+
+The [Phase 3 native run](https://github.com/vv3607527-creator/venky-code/actions/runs/50601435508) passed one directory identity check and three selected ConPTY opt-ins on each architecture:
+
+- `terminal::platform_tests::windows_conpty::powershell_starts_in_the_workspace`
+- `terminal::platform_tests::windows_conpty::command_prompt_starts_in_the_workspace`
+- `terminal::platform_tests::windows_conpty::closing_conpty_terminates_a_stalled_shell`
+
+The opt-ins still require native Windows. The probe answers the initial cursor request, verifies the workspace and Git outputs, and observes termination and output EOF. The [ARM64 desktop retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50601045771) confirmed installation, responsive window and uninstall, but failed the foreground-focus prerequisite. The [Windows x64 desktop retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50634214007) passed the full interactive workflow. See [Phase 3 details](qa-results.md#phase-3).
 
 ## WebKit skip
 
