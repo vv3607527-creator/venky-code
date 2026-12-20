@@ -190,6 +190,29 @@ test.beforeEach(async ({ page }, info) => {
   await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
 });
 
+test('keeps the inspector view picker open when conversation history loads', { tag: '@preview-fixture' }, async ({ page }) => {
+  await page.route('**/src/preview.ts*', async route => {
+    const response = await route.fetch(), source = await response.text();
+    const marker = /switch \(command\) \{/;
+    expect(source).toMatch(marker);
+    await route.fulfill({ response, body: source.replace(marker, `
+      if (command === 'get_messages' && !window.__releaseInitialHistory) {
+        await new Promise(resolve => { window.__releaseInitialHistory = resolve; });
+      }
+      switch (command) {`) });
+  });
+  await page.goto('/');
+  const loading = page.getByText('Loading conversation…');
+  await expect(loading).toBeVisible();
+  await page.getByRole('button', { name: 'Open a view', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Open view' });
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => (window as any).__releaseInitialHistory());
+  await expect(loading).toBeHidden();
+  await menu.getByRole('menuitem', { name: 'Files', exact: true }).click();
+  await expect(page.locator('#inspector .inspector-tab[data-view="files"]')).toBeVisible();
+});
+
 test('identifies sample data and renders the desktop workspace without runtime errors', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
