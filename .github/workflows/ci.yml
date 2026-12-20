@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-inventory, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-ui, windows-ui, windows-ui-x64, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-inventory, windows-pty, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-ui, windows-ui, windows-ui-x64, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -82,12 +82,12 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
   native:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust' || inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust')
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust' || inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'windows-pty')
     name: Native library (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || inputs.lab == 'xcode-rust' && '["xcode-27"]' || inputs.lab == 'sim-rust' && '["macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
+        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || inputs.lab == 'windows-pty' && '["windows-2022","windows-11-arm"]' || inputs.lab == 'xcode-rust' && '["xcode-27"]' || inputs.lab == 'sim-rust' && '["macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -112,6 +112,8 @@ jobs:
       - name: Native tests on the host
         if: inputs.lab == 'native'
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - if: inputs.lab == 'windows-pty'
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib powershell_conpty_starts_in_the_workspace
       - name: Exercise opt-in fixtures on a disposable Linux runner
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh

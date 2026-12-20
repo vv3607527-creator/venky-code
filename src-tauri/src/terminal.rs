@@ -1436,6 +1436,43 @@ mod tests {
 mod platform_tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn powershell_conpty_starts_in_the_workspace() {
+        struct Fixture(PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+        }
+
+        let fixture = Fixture(std::env::temp_dir().join(format!("venky-pty-{}", uuid::Uuid::new_v4())));
+        std::fs::create_dir(&fixture.0).unwrap();
+        let root = fixture.0.canonicalize().unwrap();
+        let result = fixture.0.join("terminal-cwd.txt");
+        let mut command = shell_command(true, &|name| std::env::var_os(name), &crate::providers::executable);
+        assert!(command.get_argv()[0].to_string_lossy().to_lowercase().ends_with("sh.exe")
+            || command.get_argv()[0].to_string_lossy().to_lowercase().ends_with("powershell.exe"));
+        command.cwd(&root);
+        command.env("VENKY_QA_CWD_RESULT", &result);
+        command.args(["-NonInteractive", "-Command",
+            "[IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath)"]);
+        let pty = portable_pty::native_pty_system().openpty(size(80, 24)).unwrap();
+        let mut child = pty.slave.spawn_command(command).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            if let Some(exit) = child.try_wait().unwrap() {
+                assert!(exit.success(), "the PowerShell location probe failed");
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                panic!("the PowerShell location probe timed out");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let actual = std::fs::read_to_string(result).unwrap();
+        assert_eq!(Path::new(&actual).canonicalize().unwrap(), root, "ConPTY must start PowerShell in its workspace");
+    }
+
     #[test]
     fn terminal_activity_parses_process_names_without_arguments_and_tracks_nested_jobs() {
         let snapshot = parse_unix_processes("  10 1 S+ /bin/zsh\n 12 10 S bash\n 13 12 S /Program Files/worker name\n 14 10 Z old-job\n 15 100 S unrelated\n").unwrap();
