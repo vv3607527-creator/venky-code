@@ -429,26 +429,11 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
-      - name: Preview compatible lockfile repairs without lifecycle scripts
-        run: |
-          for root in . website mobile; do
-            (
-              cd "$root"
-              cp package-lock.json "$RUNNER_TEMP/before.json"
-              npm audit fix --package-lock-only --ignore-scripts --no-fund --audit-level=high || echo "::warning::Check remaining audit findings"
-              node --input-type=commonjs <<'NODE'
-          const packages = require('./package-lock.json').packages
-          const before = require(process.env.RUNNER_TEMP+'/before.json').packages
-          for (const name of new Set([...Object.keys(before), ...Object.keys(packages)])) {
-            const old = before[name], now = packages[name]
-            if (JSON.stringify(old)!==JSON.stringify(now)) console.log('REVIEW',name, old?.version,now?.version)
-          }
-          NODE
-              git diff --stat -- package-lock.json
-              npm audit --audit-level=high
-            ) || failed=1
-          done
-          exit "${failed:-0}"
+      - name: Resolve and exercise reviewed Zod v4 and inventory advisory repairs
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          ASTRO_TELEMETRY_DISABLED: '1'
+        run: bash scripts/qa/phase5-security-preview.sh
 
   dashboard:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'dashboard'
