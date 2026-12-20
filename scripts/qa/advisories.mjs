@@ -18,8 +18,22 @@ for (const cwd of ['.','mobile','website','relay']) {
   }
 }
 
-// Report candidate package metadata without installing anything.
-for (const name of ['jsqr@1.4.0','qrcode-generator@2.0.4','@openai/codex','@anthropic-ai/claude-code','opencode-ai','@mariozechner/pi-coding-agent']) {
-  const r=spawnSync('npm',['view',name,'version','dist.integrity','dependencies','types','--json'],{encoding:'utf8'})
-  if(r.status===0) console.log('CANDIDATE',name,JSON.stringify(JSON.parse(r.stdout)))
+// Preview a narrow Astro fix, never change the checked out lockfile.
+import {copyFileSync,mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+const tmp=mkdtempSync(join(tmpdir(),'site-preview-'))
+for(const f of ['package.json','package-lock.json'])copyFileSync('website/'+f,join(tmp,f))
+const read=()=>JSON.parse(readFileSync(join(tmp,'package-lock.json'))).packages
+const before=read()
+const r=spawnSync('npm',['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund','astro@7.4.7'],{cwd:tmp})
+if(!r.status){
+  const after=read()
+  for(const [k,v] of Object.entries(after))if(k&&v.version!==before[k]?.version)console.log('SITE',k,before[k]?.version,v.version)
+  const report=JSON.parse(spawnSync('npm',['audit','--json'],{cwd:tmp,encoding:'utf8'}).stdout)
+  console.log('SITE TOTAL',report.metadata.vulnerabilities)
+}else console.log('Astro 7.4.7 preview unavailable')
+for(const name of ['@kilocode/cli','@moonshot-ai/kimi-code','@oh-my-pi/pi-coding-agent','bun','@earendil-works/pi-coding-agent']){
+  const v=spawnSync('npm',['view',name,'version'],{encoding:'utf8'})
+  if(v.status===0) console.log('CLI',name,v.stdout.trim())
 }

@@ -7,17 +7,32 @@ check() {
   local log="$RUNNER_TEMP/opt-in-$1"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$1" -- --ignored --test-threads=1 --show-output >"$log" 2>&1 || failed=1
   grep -E '^test (.* \.\.\. |result:)|^user_version=|^[0-9]+ logs,|^usage provider=|panicked at|^assertion .*failed' "$log" || true
-  grep -Eq '^test result: ok. 1 passed' "$log" || failed=1
+  if ! grep -Eq '^test result: ok. 1 passed' "$log"; then
+    failed=1
+    # Never print provider payloads, CLI configuration or keychain material.
+    python3 - "$log" <<'PY'
+import re,sys
+s=open(sys.argv[1]).read()
+terms=['timed out','timeout','not found','failed','unavailable','missing','invalid','not signed in','permission','denied','untrusted','security','keychain','codesign','openssl','import','certificate','identity','passphrase','mac verification','axe','button','home','simulator','device','argument','usage','settings','model','no models','no available','catalog','connection','process','exit','killed','terminated','authentication','sign in','login','parse','decode','command','empty','config','stream','service','xpc','transport','unknown']
+for line in s.split('panicked at')[-1].splitlines()[1:4]:
+    print('Diagnostic terms:',*re.findall(r'\b(?:'+'|'.join(terms)+r')\b',line.lower())[:18])
+PY
+  fi
 }
 if [[ $RUNNER_OS == macOS ]]; then
   swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
+  bash scripts/qa/mac-window.sh || failed=1
   check signs_a_scratch_bundle
+  if [[ $(uname -m) != arm64 ]]; then exit "$failed"; fi
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
   id=$(xcrun simctl list -j devices available | python3 -c '
 import json, sys
 print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone")][-1])')
   xcrun simctl boot "$id"
   xcrun simctl bootstatus "$id" -b
+  open -a Simulator --args -CurrentDeviceUDID "$id"
+  sleep 8
+  axe button home --udid "$id" || echo "::warning::AXe warmup unsuccessful"
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
 elif [[ $RUNNER_OS == Linux ]]; then
@@ -50,12 +65,17 @@ PY
   npm install --prefix "$RUNNER_TEMP/providers" --no-fund --no-audit --ignore-scripts \
     @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.353 opencode-ai@1.19.6 @mariozechner/pi-coding-agent@0.73.1
   export PATH="$RUNNER_TEMP/providers/node_modules/.bin:$PATH"
+  (cd "$RUNNER_TEMP/providers/node_modules/@anthropic-ai/claude-code" && node install.cjs)
+  (cd "$RUNNER_TEMP/providers/node_modules/opencode-ai" && node postinstall.mjs)
   for cli in codex claude opencode pi; do "$cli" --version || failed=1; done
   check installed_codex_catalog
   check installed_claude_status_reads_saved_login_with_environment_overrides_removed
   check installed_claude_catalog
   check installed_command_catalog_smoke
   check live_installed_usage
+  export PI_CODING_AGENT_DIR="$RUNNER_TEMP/pi-profile"
+  mkdir "$PI_CODING_AGENT_DIR"
+  echo '{"providers":{"fixture":{"baseUrl":"http://127.0.0.1:1/v1","api":"openai-completions","apiKey":"fixture","models":[{"id":"offline","name":"Fixture"}]}}}' > "$PI_CODING_AGENT_DIR/models.json"
   check installed_pi_lists_models_without_prompting
   check installed_opencode_catalog_smoke
   export VENKYCODE_OPENCODE_SMOKE_MODEL=$(opencode models | awk '/^opencode\// && !choice { choice=$0 } END {print choice}')
