@@ -103,3 +103,7 @@ The opt-ins still require native Windows. The probe answers the initial cursor r
 ## WebKit skip
 
 The reduced-transparency emulation case needs Chromium’s DevTools protocol. The Chromium suite runs the check. WebKit has no equivalent here, so the skip stays explicit. Native macOS accessibility preference coverage remains open.
+
+## Phase 4 isolated native retest
+
+The four registered cases remain opt-in and ran with their original assertions. Both Duo cases failed in the [isolated Duo jobs](https://github.com/vv3607527-creator/venky-code/actions/runs/50639999540), and both ordinary-phone cases failed in the [compatible-runtime iPhone jobs](https://github.com/vv3607527-creator/venky-code/actions/runs/50641206964). Independent CoreSimulator command timeouts reproduced after boot. See the [per-case diagnostics](qa-results.md#simulator-cases). The browser inventory still records the single Chromium CDP-dependent WebKit skip. The final Linux CI run reported 58 default Rust ignores. [PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50642027340)

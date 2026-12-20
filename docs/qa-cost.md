@@ -18,3 +18,21 @@ Reviewed on 20 December 2026. Recheck before changing the account, repository, t
 | Ubuntu, Debian, Fedora and Xvfb | Use the included Ubuntu runner and disposable distribution containers only on Actions. No extra VM rental. Container network is disabled during application checks. |
 
 Use the API preflight and dashboard in [the lab guide](qa-lab.md). If free operation cannot be verified, stop the affected lane and report BLOCKED. Retained evidence must exclude live credentials, private logs and unreleased binaries. No automatically triggered lab or external notification is required.
+
+## Phase 4 usage
+
+GitHub Actions job timestamps through the final verification runs on 20 December 2026 UTC show **291.6 elapsed job-minutes across 67 completed jobs in 28 runs**. This includes the Phase 4 manual verification runs and the branch's automatic PR CI runs through `5e72820`, including elapsed cancelled and failed jobs when timestamps were available. Skipped jobs and the final reporting-only dashboard run are excluded. Parallel jobs each consume elapsed time. These totals are resource usage and are not a billing ledger.
+
+| Standard hosted label | Jobs | Elapsed minutes |
+| --- | ---: | ---: |
+| `macos-15` | 4 | 21.9 |
+| `macos-15-intel` | 1 | 6.9 |
+| `ubuntu-22.04` | 10 | 24.7 |
+| `ubuntu-24.04` | 27 | 130.5 |
+| `ubuntu-latest` | 10 | 6.1 |
+| `windows-11-arm` | 3 | 21.8 |
+| `xcode-27` | 12 | 79.7 |
+
+The repository reported **8,583,864,058 bytes in 29 caches** and **558,157,608 bytes in 74 active artifacts**. Six active Phase 4 artifacts total 5,425,160 bytes and contain synthetic visuals. This is current repository metadata, separate from account storage accrual. The account billing usage endpoint returned HTTP 404 and reported the missing OAuth `user` scope. No billing access was added, so an itemized invoice or net account charge could not be inspected.
+
+Additional authorized expenditure was **₹0**. The runner evidence uses public standard GitHub-hosted compute. No larger runners, paid device farms, signing purchases, deployments or billing-limit changes were used. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [Standard runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [Repository Actions history](https://github.com/vv3607527-creator/venky-code/actions)
