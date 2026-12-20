@@ -67,7 +67,8 @@ for(const engine of [chromium,webkit]){
   })
   test(engine.name()+' service worker caches only the shell and opens offline',async t=>{
     const browser=await launch();t.after(()=>browser.close())
-    const page=await browser.newPage()
+    const context=await browser.newContext()
+    const page=await context.newPage()
     // Stop the origin itself. WebKit's offline emulation can reject a navigation before dispatching a fetch event.
     const server=createServer(async(req,res)=>{
       try {
@@ -89,7 +90,8 @@ for(const engine of [chromium,webkit]){
     server.closeAllConnections()
     await new Promise(resolve=>server.close(resolve))
     await assert.rejects(fetch(url))
-    const reopened=await page.context().newPage()
+    await page.close()
+    const reopened=await context.newPage()
     await reopened.goto(url,{waitUntil:'domcontentloaded',timeout:12000})
     await reopened.waitForSelector('#start:enabled')
     assert.ok(await reopened.evaluate(()=>Boolean(navigator.serviceWorker.controller)))
