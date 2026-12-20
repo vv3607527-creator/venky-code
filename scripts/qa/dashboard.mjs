@@ -27,7 +27,7 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -59,11 +59,11 @@ for (const lane of lanes) {
   const matches = byLane(lane);
   const run = matches[0];
   if (!run && shortcuts.has(lane)) continue;
-  if (!run) { write('|'+lane+'|—|—|—|NOT TESTED|—|—|—|—|—|'); continue; }
+  if (!run) { write('|'+lane+'|—|—|—|Not tested|—|—|—|—|—|'); continue; }
   const green = matches.find(r=>r.conclusion==='success');
   const latest = green ? '['+green.head_sha.slice(0,7)+']('+green.html_url+')' : '—';
   const current = await jobs(run);
-  if (!current.length) write('|'+lane+'|[Run]('+run.html_url+')|'+run.created_at.slice(0,10)+'|—|BLOCKED|—|—|—|—|'+latest+'|');
+  if (!current.length) write('|'+lane+'|[Run]('+run.html_url+')|'+run.created_at.slice(0,10)+'|—|Infrastructure blocked|—|—|—|—|'+latest+'|');
   for (const job of current) {
     const label = clean(job.name.replace('platforms / verify (','').replace(/, (true|false)\)$/,''));
     const done = job.status === 'completed';
@@ -75,26 +75,28 @@ for (const lane of lanes) {
     const limitedDesktop = mac || job.name.includes('platforms / verify');
     const noTests = job.name.startsWith('recheck') && !/Running \d+ tests? using/.test(log);
     const partial = ['safari-pwa','sim-rust','xcode-rust'].includes(lane) || noTests || limitedDesktop || job.name==='simulator' || job.name.startsWith('android');
-    let state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
-    const counts = job.name==='visual' ? log.replace(/##\[group\]Run BASELINE=1[^]*?(?=##\[group\]Run npx playwright test)/,'').split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
-    const optIn = ['extras-rust','tools-rust','sim-rust','xcode-rust','windows-pty'].includes(lane);
+    let state = !done ? 'Partially verified' : job.conclusion==='success' ? partial ? 'Partially verified':'Passed' : job.conclusion==='failure' ? 'Failed':'Infrastructure blocked';
+    // A visual job also generates two reference images; only candidate comparisons count.
+    const counts = job.name==='visual' ? log.split(/^##\[group\]Run .*--update-snapshots=none.*$/m).at(-1) : log;
+    const reported = [...counts.matchAll(/^TEST_TOTAL (\{.*\})$/gm)].map(m=>JSON.parse(m[1]));
+    const optIn = ['extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','windows-pty'].includes(lane);
     const results = outcome => new Set([...counts.matchAll(/^test (\S+) \.\.\. (ok|FAILED)\s*$/gm)]
       .filter(row=>row[2]===outcome).map(row=>row[1])).size;
-    const good=optIn ? results('ok') : totals(counts,'pass'), bad=optIn ? results('FAILED') : totals(counts,'fail');
+    const good=reported.length ? reported.reduce((sum,r)=>sum+r.expected,0) : optIn ? results('ok') : totals(counts,'pass'), bad=reported.length ? reported.reduce((sum,r)=>sum+r.unexpected,0) : optIn ? results('FAILED') : totals(counts,'fail');
     const ignored = [...counts.matchAll(/^test result: .*? (\d+) ignored;/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
-    const skips = ignored + [...counts.matchAll(/^\s*(\d+) skipped\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
-    const flaky = [...counts.matchAll(/^\s*(\d+) flaky\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
+    const skips = reported.length ? reported.reduce((sum,r)=>sum+r.skipped,0) : ignored + [...counts.matchAll(/^\s*(\d+) skipped\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
+    const flaky = reported.length ? reported.reduce((sum,r)=>sum+r.flaky,0) : [...counts.matchAll(/^\s*(\d+) flaky\s*$/gm)].reduce((sum,m)=>sum+Number(m[1]),0);
     const inventory = [...log.matchAll(/^SUMMARY \S+ (\{.*\})$/gm)].map(m=>JSON.parse(m[1]));
     const images = log.split('\n').filter(row=>/^\|[^|]+\.(png|jpg)\|/.test(row)).length;
     const checks = log.includes('Native workspace, terminal command, file write and Git status verified') ? 'Workspace + shell + Git' : inventory.length ? inventory.reduce((s,v)=>s+v.total,0)+' entries, '+inventory.reduce((s,v)=>s+v.high,0)+' high' :
       images ? images+' images' : good+bad+skips+flaky ? good+' / '+bad+(skips ? ' ('+skips+' skipped)' : '')+(flaky ? ' ('+flaky+' flaky)' : '') : '—';
-    if (flaky && state==='PASS') state='FLAKY';
+    if (flaky && state==='Passed') state='Partially verified';
     const install = job.steps.find(s=>s.conclusion!=='skipped' && /Install, check responsiveness|Boot emulator/.test(s.name));
     const lifecycle = log.includes('Clean install verified.') && log.includes('Uninstall verified.');
-    const installed = lane==='avd' ? '—' : lifecycle || install?.conclusion==='success' && job.conclusion==='success' ? 'PASS' : install ? 'Unconfirmed':'—';
+    const installed = lane==='avd' ? '—' : lifecycle || install?.conclusion==='success' && job.conclusion==='success' ? 'Passed' : install ? 'Partially verified':'Not tested';
     const perf = metric(log);
     const build = job.steps.find(s => s.conclusion!=='skipped' && /Build the product website|Build development installer|Build offline-capable|^Run npm run build$/.test(s.name));
-    const buildStatus = build?.conclusion==='success' ? 'PASS' : build?.conclusion==='failure' ? 'FAIL' : (['candidate','linux-ui','linux-ui-x64','fedora','debian'].includes(lane) || lane.startsWith('windows-ui') && job.name.endsWith(', true)')) ? 'Reused' : '—';
+    const buildStatus = build?.conclusion==='success' ? 'Passed' : build?.conclusion==='failure' ? 'Failed' : (['candidate','linux-ui','linux-ui-x64','fedora','debian'].includes(lane) || lane.startsWith('windows-ui') && job.name.endsWith(', true)')) ? 'Partially verified' : 'Not tested';
     const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
     console.log(lane, label, state, buildStatus, installed, checks, perf);
     write('|'+[lane+' · '+label+' · '+clean(job.labels.join(' ')),link,run.created_at.slice(0,10),buildStatus,state,checks,installed,elapsed,perf,latest].join('|')+'|');
@@ -109,8 +111,8 @@ for (const lane of lanes) {
   }
 }
 write('\nCompleted jobs shown total '+Math.ceil(jobSeconds/60)+' elapsed job-minutes. Parallel jobs are counted separately. This excludes older runs, skipped jobs and billing multipliers.');
-write('\nPass is scoped to the named job. Rechecks cover prior failures only. Desktop browsers use fixtures. Macs require separate distribution clearance. The simulator lane tests the website. The safari-pwa lane tests Connect. Native counts come from Rust library tests. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Opt-in counts show distinct Rust names per lane. One case can appear in several runs. Overlapping counts must not be summed.');
-write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- The companion entry is /connect/. Safari probes use loopback and the companion suite tests TLS on an isolated runner. Hosted HTTPS, Home Screen installation, physical devices and real sign-in remain unverified.\n- The audit fails on high findings. [Advisories and Zod hold]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-security.md) · [Opt-in tests]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-exclusions.md).\n- Android phone and tablet run on separate hosts. Demo actions use the bundled offline host. [Screenshot measurements]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-images.md).');
+write('\nPass is scoped to the named job. Rechecks cover prior failures only. Strict regression includes desktop shards, website, sanitizer and visual comparisons. Desktop browsers use fixtures. Macs require separate distribution clearance. The simulator lane tests the website. The safari-pwa lane tests Connect. Native counts come from Rust library tests. Candidate checks reuse [0.3.52 builds at d6bc940]('+base+'/actions/runs/50429187099). Dashes indicate unavailable data. Opt-in counts show distinct Rust names per lane. One case can appear in several runs. Overlapping counts must not be summed.');
+write('\n## Known gaps\n- Windows x64 uses Server 2022. Windows 11 x64 is unverified.\n- Mac distribution requires Developer ID, notarization and Gatekeeper acceptance.\n- The companion entry is /connect/. Safari probes use loopback and the companion suite tests TLS on an isolated runner. Hosted HTTPS, Home Screen installation, physical devices and real sign-in remain unverified.\n- The audit fails on high findings. See the Phase 4 matrix for per-case simulator and desktop limitations. [Advisories and Zod hold]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-security.md) · [Opt-in tests]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-exclusions.md).\n- Android phone and tablet run on separate hosts. Demo actions use the bundled offline host. [Screenshot measurements]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-images.md).');
 write('\n## Cloud evidence\n'+(links.join(' · ') || 'No active screenshots in this window.'));
 for (const a of active.filter(a=>a.workflow_run?.id===50429187099 && a.name.startsWith('venky-'))) write('- ['+clean(a.name)+']('+base+'/actions/runs/50429187099/artifacts/'+a.id+') expires '+a.expires_at.slice(0,10));
 if (history.length) write('\n## Performance samples\n- '+history.join('\n- '));

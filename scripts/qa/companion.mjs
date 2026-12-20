@@ -45,6 +45,51 @@ test('dedicated HTTPS origin, device flow, HttpOnly session, authenticated upgra
   assert.equal((await socket(ORIGIN,cookie)).status,200)
   assert.equal((await post('logout',cookie)).status,200)
 })
+test('synthetic OAuth pending, throttled, expired and denied states cannot create a session',async()=>{
+  const ORIGIN='https://fixture.invalid',id=uuid(),key=publicKey(decodeSecret(generateSecret()))
+  let reply={error:'authorization_pending'},allowed=true,upstream=0,registered=0
+  const env={ORIGIN,GITHUB_CLIENT_ID:'fixture',LIMIT:{limit:async()=>({success:allowed})},RELAY:{async fetch(){
+    registered++
+    throw new Error('A non-successful OAuth response reached the relay')
+  }}}
+  const fake=async(url,opts)=>{
+    upstream++
+    assert.equal(opts.body.get('client_id'),'fixture')
+    if(url.endsWith('device/code'))return Response.json({device_code:'private',user_code:'public',expires_in:900,interval:5})
+    assert.equal(opts.body.get('device_code'),'private')
+    return Response.json(reply)
+  }
+  const post=(action,cookie='',device=id)=>gateway(new Request(ORIGIN+'/connect/api/'+action,{method:'POST',headers:{Origin:ORIGIN,'Content-Length':'150','Content-Type':'application/json',cookie},body:JSON.stringify({id:device,publicKey:key})}),env,fake)
+  const before=await post('code')
+  assert.equal(before.status,200)
+  const flow=before.headers.get('set-cookie').split(';')[0]
+  assert.match(before.headers.get('set-cookie'),/Max-Age=900/)
+  for(const [error,slow] of [['authorization_pending',false],['slow_down',true]]){
+    reply={error}
+    const result=await post('finish',flow)
+    assert.equal(result.status,200)
+    assert.deepEqual(await result.json(),{pending:true,slow})
+    assert.equal(result.headers.get('set-cookie'),null)
+    assert.equal(result.headers.get('cache-control'),'no-store')
+  }
+  for(const error of ['expired_token','access_denied']){
+    reply={error}
+    const result=await post('finish',flow)
+    assert.equal(result.status,403)
+    assert.equal(result.headers.get('set-cookie'),null)
+  }
+  const calls=upstream
+  allowed=false
+  assert.equal((await post('finish',flow)).status,403)
+  assert.equal(upstream,calls)
+  allowed=true
+  assert.equal((await post('finish')).status,403)
+  const wrongDevice=await post('logout','__Host-connect=fixture; __Host-device='+uuid())
+  assert.equal(wrongDevice.status,403)
+  assert.equal(wrongDevice.headers.getSetCookie().length,3)
+  assert(wrongDevice.headers.getSetCookie().every(value=>value.includes('Max-Age=0')))
+  assert.equal(registered,0)
+})
 test('built Connect assets and worker through the gateway over isolated HTTPS',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'venky-pwa-tls-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))

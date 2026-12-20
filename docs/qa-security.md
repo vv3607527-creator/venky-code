@@ -43,3 +43,27 @@ The repaired lock marks Zod as development-only. Its remaining exposure is lint 
 ### Zod migration on hold
 
 The advisory lists 4.6.6 as the first patched release. The React Hooks lint plugin still depends on Zod, and the registry exposed no patched 3.x package. The plugin and its validation-error helper allow either major. An approved migration would target that lint path and keep the Expo SDK fixed. Compare dependency paths, validation errors and supported lint rules. Require clean installs, lint, Expo config and Metro export, mobile and relay tests, and a full audit.
+
+## Phase 4 disposition
+
+The clean [audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50639245199) at `45fd1b8` and the [explicit v3-only retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50639534254) at `505a99f` reproduce the baseline: desktop 1 low, mobile 4 moderate and 1 high, relay 0, website 4 moderate. These are ten affected package entries (some are inherited). Neither the original lock nor any app dependency was changed.
+
+| Finding | Evidence and decision |
+| --- | --- |
+| GHSA-mrhx-c7xc-m3w5 / CVE-2023-54404 | High (CVSS 8.2), every Zod version below 4.6.6. Latest published v3 is 3.25.76, the already resolved version. Versions 4.6.6 and later are patched; 4.6.7 was available in the registry. |
+| Exploit condition | A caller validates an attacker-controlled sufficiently large array, particularly many invalid elements, without imposing an effective size/issue bound. The array parser accumulates validation errors, potentially exhausting process memory. |
+| Development dependency chain | `eslint-config-expo@58.0.4 → eslint-plugin-react-hooks@7.1.1 → zod@3.25.76`, also through `zod-validation-error@4.0.2` (peer). The hooks plugin declares `^3.25.0 || ^4.0.0`. |
+| Production exposure | `npm ls zod --omit=dev --all` returned an empty tree and `npm audit --omit=dev --json` reported zero high or critical entries in mobile, four moderate entries. This limits the observed Zod exposure to lint/compiler processing on developer or CI inputs. |
+| Expo CLI regression | `expo@58.0.19 → @expo/cli@58.1.18` has no Zod path. The earlier inherited high finding remains cleared. |
+| Compatible remediation | The constrained disposable v3 lock-only experiment resolved 3.25.76 and the high audit still failed. The override-generated audit reported inherited parent entries too. No patched compatible v3 was found. No override was applied to the repository. |
+
+The first lock-only registry experiment inadvertently resolved Zod 4.6.7 because the parent accepts both majors. This occurred only in the ephemeral runner's temporary lockfile after the clean audit. It did not install that version or change the PR's dependency files. The corrected probe explicitly restricts v3 and asserts the resulting major. The high gate remains failing on the actual committed lock.
+
+### Approval required for the migration
+
+1. Obtain explicit approval for a Zod 4 dependency update. Keep Expo SDK 58 and CLI 58.1.18 fixed. In a disposable branch pin only the deduplicated development Zod version to 4.6.6 or a later reviewed patched v4 and check the full lockfile diff.
+2. Check the plugin's documented v3/v4 range, the helper's peer range, actual import sites and supported React Hooks rules. In particular compare issue/error formatting, array validation and schema APIs. Run lint on known good and invalid synthetic hook/compiler specimens and verify identical expected diagnostics. Exercise oversized-array bounds on synthetic, bounded input without stressing a shared runner.
+3. Require clean mobile install, typecheck, lint, Expo config, Metro export, 141+ mobile and 17+ relay tests, PWA build and nine isolated companion checks, Android phone/tablet checks, and the full audit. Confirm no Zod in the production graph, no return of the Expo CLI advisory and no new high or critical findings.
+4. Roll back by reverting only the approved dependency and lockfile change to the existing lock at `802a3c8` (Zod 3.25.76). Re-run the same checks and preserve the known failing high gate. Do not suppress the advisory, force-fix Expo or publish during verification.
+
+The finding categories in the existing baseline table remain open as applicable: KaTeX (low), glob/minimatch and inherited Expo/fingerprint (moderate), Zod (high), and Astro/SVG/CSS selector processing (moderate). The existing prior compatible fixes remain committed. No live input, credentials or production distribution were used.
