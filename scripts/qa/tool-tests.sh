@@ -42,6 +42,29 @@ PY
   export PATH="$RUNNER_TEMP/bin:$PATH" JJ_USER=Fixture JJ_EMAIL=qa@example.invalid
   jj --version
   check live_round_trip
+
+  # Exact CLI versions on a fresh machine. Only catalog/status operations.
+  export VENKYCODE_SMOKE_COMMANDS=1 VENKYCODE_SMOKE_CWD="$RUNNER_TEMP/fixture-project"
+  export DISABLE_TELEMETRY=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 OPENCODE_DISABLE_AUTOUPDATE=1
+  mkdir "$VENKYCODE_SMOKE_CWD"
+  npm install --prefix "$RUNNER_TEMP/providers" --no-fund --no-audit --ignore-scripts \
+    @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.353 opencode-ai@1.19.6 @mariozechner/pi-coding-agent@0.73.1
+  export PATH="$RUNNER_TEMP/providers/node_modules/.bin:$PATH"
+  for cli in codex claude opencode pi; do "$cli" --version || failed=1; done
+  check installed_codex_catalog
+  check installed_claude_status_reads_saved_login_with_environment_overrides_removed
+  check installed_claude_catalog
+  check installed_command_catalog_smoke
+  check live_installed_usage
+  check installed_pi_lists_models_without_prompting
+  check installed_opencode_catalog_smoke
+  export VENKYCODE_OPENCODE_SMOKE_MODEL=$(opencode models | awk '/^opencode\// && !choice { choice=$0 } END {print choice}')
+  if [[ -n $VENKYCODE_OPENCODE_SMOKE_MODEL ]]; then
+    check installed_opencode_negotiates_selected_model_without_prompt
+  else
+    echo '::warning::No public model metadata for OpenCode ACP negotiation'
+  fi
+  check live_installed_agent_update_checks
 else
   exit 2
 fi
