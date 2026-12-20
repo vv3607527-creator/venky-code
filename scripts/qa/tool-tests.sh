@@ -13,7 +13,7 @@ check() {
     python3 - "$log" <<'PY'
 import re,sys
 s=open(sys.argv[1]).read()
-terms=['timed out','timeout','not found','failed','unavailable','missing','invalid','not signed in','permission','denied','untrusted','security','keychain','codesign','openssl','import','certificate','identity','passphrase','mac verification','axe','button','home','simulator','device','argument','usage','settings','model','no models','no available','catalog','connection','process','exit','killed','terminated','authentication','sign in','login','parse','decode','command','empty','config','stream','service','xpc','transport','unknown']
+terms=['refused','input','could not be found','item','interaction','allowed','keychain','errsecinternalcomponent','chain','trust','signer','root','unrecognized','osstatus','entitlements','timestamp','specified','timed out','timeout','not found','failed','unavailable','missing','invalid','not signed in','permission','denied','untrusted','security','keychain','codesign','openssl','import','certificate','identity','passphrase','mac verification','axe','button','home','simulator','device','argument','usage','settings','model','no models','no available','catalog','connection','process','exit','killed','terminated','authentication','sign in','login','parse','decode','command','empty','config','stream','service','xpc','transport','unknown']
 for line in s.split('panicked at')[-1].splitlines()[1:4]:
     if 'Err' in line and 'panicked' not in line:
         for hint in ['Pi exited','Pi sent','Pi closed','Pi model','Pi discovery','OpenCode model','did not','CLI','unavailable','empty','no models','error']:
@@ -24,20 +24,37 @@ PY
 }
 if [[ $RUNNER_OS == macOS ]]; then
   swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
-  bash scripts/qa/mac-window.sh || failed=1
+  if [[ ${LAB:-} != xcode-rust ]]; then bash scripts/qa/mac-window.sh || failed=1; fi
+  xcodebuild -version
   check signs_a_scratch_bundle
   if [[ $(uname -m) != arm64 ]]; then exit "$failed"; fi
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
   id=$(xcrun simctl list -j devices available | python3 -c '
 import json, sys
-print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone")][-1])')
+print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone") and "Duo" not in d["name"]][-1])')
   xcrun simctl boot "$id"
   xcrun simctl bootstatus "$id" -b
-  open -a Simulator --args -CurrentDeviceUDID "$id"
+  if [[ ${LAB:-} != xcode-rust ]]; then open -a Simulator --args -CurrentDeviceUDID "$id"; fi
   sleep 8
   axe button home --udid "$id" || echo "::warning::AXe warmup unsuccessful"
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
+  if [[ ${LAB:-} == xcode-rust ]]; then
+    xcrun simctl shutdown "$id"
+    rt=$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+choices=[r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r["name"] and list(map(int,r["version"].split(".")[:2]))>=[27,1]]
+print(sorted(choices)[-1] if choices else "")')
+    if [[ -n $rt ]] && xcrun simctl list devicetypes | grep "SimDeviceType.iPhone-Duo" ; then
+      duo=$(xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt")
+      xcrun simctl boot "$duo"
+      xcrun simctl bootstatus "$duo" -b
+      check live_duo_folds_shows_both_displays_and_taps_the_inner_one
+      check live_duo_taps_by_label_and_point_on_the_inner_display
+    else
+      echo "::warning::Duo device type or compatible runtime unavailable"
+    fi
+  fi
 elif [[ $RUNNER_OS == Linux ]]; then
   export VENKYCODE_DB_PATH="$RUNNER_TEMP/fixture.sqlite"
   check opens_the_database_at_venky_db_path
