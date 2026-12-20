@@ -95,6 +95,8 @@ export async function mountTerminal(container: HTMLElement, context: TerminalCon
     const { harness, runScript, runRequestId, ...workspace } = context;
     terminalId = await call<string>(runScript ? 'start_run_script_terminal' : harness ? 'start_harness_terminal' : 'start_terminal', { ...workspace, ...(runRequestId ? { requestId: runRequestId } : {}), cols: terminal.cols, rows: terminal.rows });
   } catch (error) { unlisten(); terminal.dispose(); frame.remove(); throw error; }
+  // Listen before replaying startup output so the renderer can answer ConPTY's cursor query.
+  const input = terminal.onData(data => { if (!exited && !disposed) void call('write_terminal', { terminalId, data }).catch(reportError); });
   const pending = early.get(terminalId); early.clear(); if (pending) handle(pending);
   if (insertButton) insertButton.addEventListener('click', () => {
     if (exited || disposed || !hasOutput || !command) return;
@@ -113,7 +115,6 @@ export async function mountTerminal(container: HTMLElement, context: TerminalCon
   refreshTheme();
   window.addEventListener('venky-theme-change', refreshTheme);
   window.addEventListener('venky-palette-change', refreshTheme);
-  const input = terminal.onData(data => { if (!exited && !disposed) void call('write_terminal', { terminalId, data }).catch(reportError); });
   let resizeFrame = 0;
   const resize = () => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (disposed || !surface.clientWidth || !surface.clientHeight) return; fit.fit(); if (!exited) void call('resize_terminal', { terminalId, cols: terminal.cols, rows: terminal.rows }).catch(reportError); }); };
   const refreshSize = () => { terminal.options.fontSize = 12 * textScale(); resize(); };

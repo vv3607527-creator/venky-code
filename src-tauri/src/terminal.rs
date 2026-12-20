@@ -1488,13 +1488,33 @@ mod platform_tests {
             std::thread::spawn(move || {
                 let pty = native_pty_system().openpty(size(80, 24)).unwrap();
                 let mut output = pty.master.try_clone_reader().unwrap();
-                let writer = pty.master.take_writer().unwrap();
+                let writer = Arc::new(Mutex::new(Some(pty.master.take_writer().unwrap())));
+                let reply = writer.clone();
                 let drain = std::thread::spawn(move || {
                     let mut bytes = [0; 4096];
                     let mut sample = Vec::new();
+                    let mut matched = 0;
+                    // ConPTY inherits the cursor and blocks startup until it receives a
+                    // cursor position report. The desktop xterm answers this itself.
+                    const CURSOR_QUERY: &[u8] = b"\x1b[6n";
                     while let Ok(count @ 1..) = output.read(&mut bytes) {
                         if sample.len() < 4096 {
                             sample.extend_from_slice(&bytes[..count]);
+                        }
+                        for &byte in &bytes[..count] {
+                            if byte == CURSOR_QUERY[matched] {
+                                matched += 1;
+                            } else {
+                                matched = usize::from(byte == CURSOR_QUERY[0]);
+                            }
+                            if matched == CURSOR_QUERY.len() {
+                                matched = 0;
+                                if let Some(input) = reply.lock().unwrap().as_mut() {
+                                    input.write_all(b"\x1b[1;1R").unwrap();
+                                    input.flush().unwrap();
+                                    eprintln!("Answered ConPTY cursor query");
+                                }
+                            }
                         }
                     }
                     sample
@@ -1529,8 +1549,9 @@ mod platform_tests {
                     }
                 }
                 eprintln!("Shell reaped; closing input and pseudoconsole");
-                drop(writer);
+                drop(writer.lock().unwrap().take());
                 drop(pty.master);
+                eprintln!("ConPTY closed; awaiting output EOF");
                 let sample = drain.join().unwrap();
                 let _ = done.send((status, sample));
             });
@@ -1547,9 +1568,23 @@ mod platform_tests {
         fn verify_workspace(powershell: bool) {
             let fixture = Fixture::new();
             let store = crate::storage::Store::open(&fixture.0.join("fixture.sqlite")).unwrap();
-            let project = store.add_project(&fixture.0).unwrap();
+            let checkout = fixture.0.join("git checkout");
+            fs::create_dir(&checkout).unwrap();
+            let project = store.add_project(&checkout).unwrap();
             let root = store.workspace_root(&project.id, None).unwrap();
-            let marker = fixture.0.join("terminal-cwd.txt");
+            let git = |args: &[&str]| {
+                let mut command = std::process::Command::new("git.exe");
+                command.current_dir(&root).args(args);
+                crate::workspace::checked(crate::workspace::run_process(
+                    command, "Git", 4096, Duration::from_secs(10),
+                ).unwrap()).unwrap();
+            };
+            fs::write(root.join("fixture.txt"), "baseline\n").unwrap();
+            git(&["init", "--quiet"]);
+            git(&["add", "fixture.txt"]);
+            git(&["-c", "user.name=Fixture", "-c", "user.email=qa@example.invalid", "commit", "--quiet", "-m", "baseline"]);
+            let marker = checkout.join(".git").join("terminal-cwd.txt");
+            let status = checkout.join(".git").join("terminal-status.txt");
             let env = |name: &str| std::env::var_os(name);
             let mut command = if powershell {
                 shell_command(true, &env, &crate::providers::executable)
@@ -1557,14 +1592,24 @@ mod platform_tests {
                 shell_command(true, &env, &|_| None)
             };
             command.env("VENKY_QA_CWD_RESULT", &marker);
+            command.env("VENKY_QA_GIT_RESULT", &status);
             if powershell {
                 assert!(process_name(&command.get_argv()[0].to_string_lossy()).ends_with("sh.exe")
                     || process_name(&command.get_argv()[0].to_string_lossy()) == "powershell.exe");
                 command.args(["-NoProfile", "-NonInteractive", "-Command",
-                    "[IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath)"]);
+                    "$ErrorActionPreference = 'Stop'; \
+                    [IO.File]::WriteAllText($env:VENKY_QA_CWD_RESULT, (Get-Location).ProviderPath); \
+                    if (!(Test-Path -LiteralPath fixture.txt)) { exit 1 }; \
+                    Add-Content -LiteralPath fixture.txt shell; \
+                    $result = git status --porcelain; \
+                    if ($LASTEXITCODE) { exit $LASTEXITCODE }; \
+                    [IO.File]::WriteAllText($env:VENKY_QA_GIT_RESULT, [string]$result)"]);
             } else {
                 let script = fixture.0.join("workspace-check.cmd");
-                fs::write(&script, "@cd > \"%VENKY_QA_CWD_RESULT%\"\r\n").unwrap();
+                fs::write(&script, "@cd > \"%VENKY_QA_CWD_RESULT%\"\r\n\
+                    @if not exist fixture.txt exit /b 1\r\n\
+                    @echo shell>>fixture.txt\r\n\
+                    @git status --porcelain > \"%VENKY_QA_GIT_RESULT%\"\r\n").unwrap();
                 command.arg("/C");
                 command.arg(script);
             }
@@ -1572,6 +1617,9 @@ mod platform_tests {
             run(command, &root, false);
             let actual = fs::read_to_string(marker).unwrap();
             assert_eq!(Path::new(actual.trim()).canonicalize().unwrap(), root);
+            assert_eq!(fs::read_to_string(status).unwrap().trim_end(), " M fixture.txt");
+            assert_eq!(fs::read_to_string(root.join("fixture.txt")).unwrap().lines().collect::<Vec<_>>(),
+                ["baseline", "shell"]);
         }
 
         #[test]

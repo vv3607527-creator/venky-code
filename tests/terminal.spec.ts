@@ -19,6 +19,7 @@ async function open(page: Page): Promise<void> {
           window.__holdTerminalStart = false;
           await new Promise(resolve => {window.__releaseTerminalStart = resolve;});
         }
+        if (window.__queryTerminalPosition) emit('terminal-event', {terminalId,data:'\\x1b[6n'});
         setTimeout(() => emit('terminal-event', {terminalId,data:'Ready ' + terminalId + '\\r\\n$ '}), 30);
         return terminalId;
       }
@@ -56,6 +57,14 @@ async function running(page: Page): Promise<void> {
 }
 
 test.describe('terminal', () => {
+  test('answers the cursor position query emitted before the shell returns its terminal ID', async ({ page }) => {
+    await page.addInitScript(() => { (window as any).__queryTerminalPosition = true; });
+    await open(page);
+    await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toContainEqual({
+      terminalId: 'terminal-1', data: '\x1b[1;1R',
+    });
+  });
+
   test('minimizes and restores the same terminal while background output continues', async ({ page }) => {
     await open(page);
     const original = await screen(page).elementHandle();
