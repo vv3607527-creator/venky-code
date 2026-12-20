@@ -40,6 +40,21 @@ if [[ $RUNNER_OS == macOS ]]; then
   if [[ $(uname -m) != arm64 ]]; then exit "$failed"; fi
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
   axe --version
+  if [[ ${LAB:-} == xcode-rust ]]; then
+    # Xcode 27 uses Device Hub. AXe's end-to-end runner starts it before
+    # booting the simulator so the CoreDevice display and input host is ready.
+    developer=${DEVELOPER_DIR:-$(xcode-select -p)}
+    hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
+    [[ -d $hub ]] || { echo '::error::Xcode Device Hub is unavailable'; exit 1; }
+    open -g "$hub"
+    for attempt in {1..10}; do
+      if pgrep -x DeviceHub >/dev/null; then break; fi
+      sleep 1
+    done
+    pgrep -x DeviceHub >/dev/null || { echo '::error::Xcode Device Hub did not start'; exit 1; }
+    echo 'Xcode Device Hub started'
+    xcrun simctl runtime list
+  fi
   simulator_probe() {
     python3 - "$@" <<'PY'
 import subprocess, sys, time

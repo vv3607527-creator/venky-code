@@ -120,9 +120,10 @@ pub struct Simulators {
 pub(crate) fn xcrun(args: &[&str], timeout: Duration) -> Result<Capture, String> {
     let mut command = Command::new("/usr/bin/xcrun");
     command.args(args);
-    checked(run_process(command, "Simulator", OUTPUT_LIMIT, timeout).map_err(|error| {
+    let operation = format!("Xcode {}", args.iter().take(2).copied().collect::<Vec<_>>().join(" "));
+    checked(run_process(command, &operation, OUTPUT_LIMIT, timeout).map_err(|error| {
         if error.starts_with("Could not start") { "Install Xcode to use the iOS Simulator.".to_string() } else { error }
-    })?)
+    })?).map_err(|error| format!("{operation}: {error}"))
 }
 
 /// AXe from the user's PATH or a standard Homebrew prefix; GUI launches miss shell PATHs.
@@ -138,7 +139,9 @@ fn axe(args: &[&str], timeout: Duration) -> Result<Capture, String> {
     let path = axe_path().ok_or_else(|| format!("Touch input needs AXe. Install it with `{AXE_INSTALL}`."))?;
     let mut command = Command::new(path);
     command.args(args);
-    checked(run_process(command, "AXe", OUTPUT_LIMIT, timeout)?)
+    let operation = format!("AXe {}", args.first().copied().unwrap_or_default());
+    checked(run_process(command, &operation, OUTPUT_LIMIT, timeout)?)
+        .map_err(|error| format!("{operation}: {error}"))
 }
 pub(crate) fn json(capture: &Capture) -> Result<serde_json::Value, String> {
     serde_json::from_slice(&capture.bytes).map_err(|_| "The simulator tools returned an unexpected response.".into())
