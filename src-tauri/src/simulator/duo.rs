@@ -482,7 +482,8 @@ mod tests {
     fn live_duo_taps_by_label_and_point_on_the_inner_display() {
         use super::super::{describe, input, screenshot, Input, Simulators};
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).unwrap();
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).unwrap();
         assert!(device.duo, "boot the iPhone Duo first");
         let udid = device.udid.as_str();
         if active(&sims.duo(udid)).map(|d| d.inner) != Some(true) {
@@ -521,7 +522,8 @@ mod tests {
     fn live_duo_folds_shows_both_displays_and_taps_the_inner_one() {
         use super::super::{describe, input, screenshot, Input, Simulators};
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).unwrap();
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).unwrap();
         let device = if device.duo { device } else { sims.resolve(Some(&create().unwrap()), true).unwrap() };
         let udid = device.udid.as_str();
         let shot = |sims: &Simulators| screenshot(udid, None, sims.display(udid)).unwrap();

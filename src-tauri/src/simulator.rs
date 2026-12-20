@@ -722,7 +722,8 @@ mod tests {
     #[ignore]
     fn live_booted_simulator_answers_every_call() {
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).expect("boot a simulator first");
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).expect("boot a simulator first");
         let screen = sims.screen(&device).unwrap();
         assert!(screen.width > 300.0 && screen.scale >= 2.0, "{screen:?}");
         let jpeg = screenshot(&device.udid, Some(screen), None).unwrap();

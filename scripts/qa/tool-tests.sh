@@ -9,6 +9,12 @@ check() {
   grep -E '^test (.* \.\.\. |result:)|^user_version=|^[0-9]+ logs,|^usage provider=|panicked at|^assertion .*failed' "$log" || true
   if ! grep -Eq '^test result: ok. 1 passed' "$log"; then
     failed=1
+    # Only these tests read a fresh local simulator with system apps and synthetic data.
+    case "$1" in
+      live_booted_simulator*|live_agent_loop*|live_duo*)
+        grep -E 'called .*Err|^cycle |^Open: |^Closed: |^Settings on the inner display' "$log" | cut -c1-400 || true
+        ;;
+    esac
     # Never print provider payloads, CLI configuration or keychain material.
     python3 - "$log" <<'PY'
 import re,sys
@@ -26,17 +32,43 @@ if [[ $RUNNER_OS == macOS ]]; then
   swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
   if [[ ${LAB:-} != xcode-rust ]]; then bash scripts/qa/mac-window.sh || failed=1; fi
   xcodebuild -version
+  if [[ ${LAB:-} == xcode-rust ]]; then
+    sw_vers
+    xcrun simctl list runtimes
+  fi
   check signs_a_scratch_bundle
   if [[ $(uname -m) != arm64 ]]; then exit "$failed"; fi
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
+  axe --version
+  simulator_probe() {
+    python3 - "$@" <<'PY'
+import subprocess, sys, time
+label, *args = sys.argv[1:]
+start = time.monotonic()
+try:
+    result = subprocess.run(args, capture_output=True, timeout=25)
+except subprocess.TimeoutExpired:
+    print(f"{label}: timed out after 25s")
+else:
+    error = result.stderr.decode(errors="replace").strip().replace("\n", " ")[:400]
+    print(f"{label}: exit {result.returncode}, {len(result.stdout)} bytes, {time.monotonic() - start:.1f}s {error}")
+PY
+  }
   id=$(xcrun simctl list -j devices available | python3 -c '
 import json, sys
 print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone") and "Duo" not in d["name"]][-1])')
   xcrun simctl boot "$id"
   xcrun simctl bootstatus "$id" -b
-  if [[ ${LAB:-} != xcode-rust ]]; then open -a Simulator --args -CurrentDeviceUDID "$id"; fi
+  xcrun simctl ui "$id" appearance light
+  if [[ ${LAB:-} != xcode-rust ]]; then
+    open -a Simulator --args -CurrentDeviceUDID "$id"
+  else
+    simulator_probe "Phone: SpringBoard" xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
+    simulator_probe "Phone: accessibility" axe describe-ui --udid "$id"
+  fi
   sleep 8
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib screen_dimensions_from_new_xcode_capabilities
+  export VENKY_QA_SIMULATOR="$id"
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
   if [[ ${LAB:-} == xcode-rust ]]; then
@@ -45,14 +77,19 @@ print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS
 import json, sys
 choices=[r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r["name"] and list(map(int,r["version"].split(".")[:2]))>=[27,1]]
 print(sorted(choices)[-1] if choices else "")')
-    if [[ -n $rt ]] && xcrun simctl list devicetypes | grep "SimDeviceType.iPhone-Duo" ; then
+    if [[ -n $rt ]] && xcrun simctl list devicetypes | grep -F "SimDeviceType.iPhone-Duo"; then
       duo=$(xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt")
-      xcrun simctl boot "$duo"
+      trap 'xcrun simctl shutdown "$duo" || true; xcrun simctl delete "$duo" || true' EXIT
       xcrun simctl bootstatus "$duo" -b
+      simulator_probe "Duo: device inventory" xcrun simctl list devices available -j
+      simulator_probe "Duo: SpringBoard" xcrun simctl spawn "$duo" launchctl print system/com.apple.SpringBoard
+      simulator_probe "Duo: CoreDevice displays" xcrun devicectl device info displays --device "$duo" --json-output -
+      export VENKY_QA_SIMULATOR="$duo"
       check live_duo_folds_shows_both_displays_and_taps_the_inner_one
       check live_duo_taps_by_label_and_point_on_the_inner_display
     else
-      echo "::warning::Duo device type or compatible runtime unavailable"
+      echo "::error::Duo device type or compatible runtime unavailable"
+      failed=1
     fi
   fi
 elif [[ $RUNNER_OS == Linux ]]; then
