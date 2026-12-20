@@ -36,7 +36,7 @@ print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS
   xcrun simctl bootstatus "$id" -b
   if [[ ${LAB:-} != xcode-rust ]]; then open -a Simulator --args -CurrentDeviceUDID "$id"; fi
   sleep 8
-  axe button home --udid "$id" || echo "::warning::AXe warmup unsuccessful"
+  cargo test --locked --manifest-path src-tauri/Cargo.toml --lib screen_dimensions_from_new_xcode_capabilities
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
   if [[ ${LAB:-} == xcode-rust ]]; then

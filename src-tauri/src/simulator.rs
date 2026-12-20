@@ -214,6 +214,20 @@ pub fn parse_screen(profile: &serde_json::Value) -> Option<Screen> {
     })
 }
 
+/// Xcode 27 stores the primary display dimensions in capabilities.plist.
+fn parse_screen_capabilities(caps: &serde_json::Value, profile: &serde_json::Value) -> Option<Screen> {
+    let dimensions = &caps["capabilities"]["ScreenDimensionsCapability"];
+    let positive = |key: &str| dimensions[key].as_f64().filter(|v| v.is_finite() && *v > 0.0);
+    let scale = positive("main-screen-scale")?;
+    Some(Screen {
+        width: (positive("main-screen-width")? / scale).round(),
+        height: (positive("main-screen-height")? / scale).round(),
+        scale,
+        home_button: profile["supportedFeatures"]["com.apple.pearl-id"].as_bool() != Some(true),
+        inner: None,
+    })
+}
+
 impl Simulators {
     pub fn selected(&self) -> Option<String> {
         self.selected.lock().ok().and_then(|s| s.clone())
@@ -268,8 +282,9 @@ impl Simulators {
             json(&checked(run_process(command, "plutil", OUTPUT_LIMIT, QUICK)?)?)
         };
         let profile = plist("profile.plist")?;
-        let caps = if device.duo { plist("capabilities.plist").ok() } else { None };
-        let cover = caps.as_ref().and_then(|caps| duo::parse_display(caps, duo::COVER)).map(|(size, scale)| Screen {
+        let legacy = parse_screen(&profile);
+        let caps = (device.duo || legacy.is_none()).then(|| plist("capabilities.plist").ok()).flatten();
+        let cover = caps.as_ref().filter(|_| device.duo).and_then(|caps| duo::parse_display(caps, duo::COVER)).map(|(size, scale)| Screen {
             width: size.width,
             height: size.height,
             scale,
@@ -277,8 +292,10 @@ impl Simulators {
             home_button: false,
             inner: None,
         });
-        let mut screen = parse_screen(&profile).or(cover).ok_or("The device profile has no screen size.")?;
-        screen.inner = caps.and_then(|caps| duo::parse_inner(&caps));
+        let mut screen = legacy.or(cover)
+            .or_else(|| caps.as_ref().and_then(|caps| parse_screen_capabilities(caps, &profile)))
+            .ok_or("The device profile has no screen size.")?;
+        screen.inner = caps.filter(|_| device.duo).and_then(|caps| duo::parse_inner(&caps));
         self.screens.lock().map_err(|e| e.to_string())?.insert(device.device_type.clone(), screen);
         Ok(screen)
     }
@@ -662,6 +679,18 @@ mod tests {
         assert_eq!(screen.shown(Some("primary-1")).width, 951.0);
         assert_eq!(screen.shown(Some("primary")), screen);
         assert_eq!(screen.shown(None), screen);
+    }
+
+    #[test]
+    fn screen_dimensions_from_new_xcode_capabilities() {
+        let capabilities = serde_json::json!({"capabilities": {"ScreenDimensionsCapability": {
+            "main-screen-scale": 3, "main-screen-width": 1206, "main-screen-height": 2622
+        }}});
+        let profile = serde_json::json!({"supportedFeatures": {"com.apple.pearl-id": true}});
+        assert_eq!(parse_screen_capabilities(&capabilities, &profile), Some(Screen {
+            width: 402.0, height: 874.0, scale: 3.0, home_button: false, inner: None,
+        }));
+        assert!(parse_screen_capabilities(&serde_json::json!({}), &profile).is_none());
     }
 
     #[test]
