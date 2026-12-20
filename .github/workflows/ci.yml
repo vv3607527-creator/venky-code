@@ -123,6 +123,7 @@ jobs:
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh
       - if: inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control'
+        timeout-minutes: ${{ (inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control') && 25 || 50 }}
         env:
           LAB: ${{ inputs.lab }}
           QA_SIM_CASE: ${{ matrix.sim_case }}
