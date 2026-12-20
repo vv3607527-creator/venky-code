@@ -400,7 +400,36 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
+      - name: Preview the Expo SDK 58 CLI repair
+        run: |
+          cd mobile
+          cp package-lock.json "$RUNNER_TEMP/mobile-lock-before.json"
+          npm update @expo/cli --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=commonjs <<'NODE'
+          const before = require(process.env.RUNNER_TEMP + '/mobile-lock-before.json')
+          const after = require('./package-lock.json')
+          const keys = p => Object.keys(p).filter(path => /(?:^|\\/)node_modules\\/zod$/.test(path))
+          for (const path of keys(after.packages)) {
+            if (after.packages[path].version !== before.packages[path]?.version) {
+              throw new Error('The preview changed the Zod version at ' + path)
+            }
+          }
+          for (const path of Object.keys(after.packages)) {
+            const value = after.packages[path]
+            if (JSON.stringify(before.packages[path]) !== JSON.stringify(value)) {
+              console.log('EXPO-PACKAGE ' + JSON.stringify([path, value]))
+            }
+          }
+          for (const path of Object.keys(before.packages)) {
+            if (!(path in after.packages)) console.log('EXPO-PACKAGE ' + JSON.stringify([path, null]))
+          }
+          console.log('EXPO-CLI ' + after.packages['node_modules/@expo/cli'].version)
+          console.log('EXPO-ZOD ' + keys(after.packages).join(' '))
+          NODE
+          npm audit --audit-level=high
+        if: inputs.locations == 'mobile'
       - name: Preview compatible lockfile repairs without lifecycle scripts
+        if: inputs.locations != 'mobile'
         run: |
           for root in . website mobile; do
             (
