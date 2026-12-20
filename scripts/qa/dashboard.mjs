@@ -27,7 +27,7 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','native','extras-rust','tools-rust','sim-rust','xcode-rust','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','candidate','desktop','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -74,7 +74,7 @@ for (const lane of lanes) {
     const mac = job.name.includes('verify (mac-');
     const limitedDesktop = mac || job.name.includes('platforms / verify');
     const noTests = job.name.startsWith('recheck') && !/Running \d+ tests? using/.test(log);
-    const partial = ['safari-pwa','sim-rust'].includes(lane) || noTests || limitedDesktop || job.name==='simulator' || job.name.startsWith('android');
+    const partial = ['safari-pwa','sim-rust','xcode-rust'].includes(lane) || noTests || limitedDesktop || job.name==='simulator' || job.name.startsWith('android');
     let state = !done ? 'PARTIAL' : job.conclusion==='success' ? partial ? 'PARTIAL':'PASS' : job.conclusion==='failure' ? 'FAIL':'BLOCKED';
     const counts = job.name==='visual' ? log.replace(/##\[group\]Run BASELINE=1[^]*?(?=##\[group\]Run npx playwright test)/,'').split(/##\[group\]Run npx playwright test -c scripts\/qa\/playwright.config.ts/).at(-1) : log;
     const good=totals(counts,'pass'), bad=totals(counts,'fail');
@@ -97,7 +97,7 @@ for (const lane of lanes) {
     if (perf!=='—') history.push(lane+' '+label+' '+link+' '+perf);
   }
   for (const a of active.filter(a=>a.workflow_run?.id===run.id)) links.push('['+clean(a.name)+']('+run.html_url+'/artifacts/'+a.id+')');
-  if (['desktop','candidate','visual','android','android-tablet'].includes(lane) && matches[1]) {
+  if (['desktop','candidate','visual','android','android-tablet','android-both'].includes(lane) && matches[1]) {
     for (const j of await jobs(matches[1])) {
       const previous = metric(strip(await api('actions/jobs/'+j.id+'/logs',true).catch(()=>'')));
       if (previous!=='—') history.push('Prior '+lane+' '+clean(j.name)+' ['+matches[1].head_sha.slice(0,7)+']('+j.html_url+') '+previous);
