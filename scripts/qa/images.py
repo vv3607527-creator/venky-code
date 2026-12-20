@@ -1,4 +1,4 @@
-"""Inspect only synthetic GitHub Actions images inside a disposable hosted runner."""
+"""Inspect only scoped fixture GitHub Actions images inside a disposable hosted runner."""
 import io
 import os
 import re
@@ -16,7 +16,8 @@ rows = ["|Image|Dimensions|Luma range|Text indicators|", "|---|---|---|---|"]
 # Only emit approved keywords. Never expose complete OCR output.
 tokens = ["venky", "github", "sign in", "settings", "download", "privacy", "projects",
           "chat", "connect", "computers", "tasks", "search", "build", "code", "great work",
-          "a calmer place", "inbox", "relay", "preferences", "continue", "configuration"]
+          "a calmer place", "inbox", "relay", "preferences", "continue", "configuration",
+          "general", "appearance", "task", "allow", "approval", "simplewebauthn", "demo", "sign", "agent", "home screen", "terminal"]
 for path in images:
     assert re.fullmatch(r"[A-Za-z0-9_.-]+", path.name)
     with Image.open(path) as image:
@@ -36,7 +37,7 @@ for path in images:
         detected = [key for key in tokens if key in words]
         if re.search(r"keeps stopping|has stopped|isn.t responding|application error|unhandled exception|safari cannot open|safari can.t open", words):
             failures.append(path.name+" shows a possible error screen")
-        rows.append(f"|{path.name}|{w}×{h}|{low}–{high}|{', '.join(detected) or 'No expected phrase recognized'}|")
+        rows.append(f"|{path.parent.name}/{path.name}|{w}×{h}|{low}–{high}|{', '.join(detected) or 'No expected phrase recognized'}|")
 report = "\n".join(rows)
 print(report)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:

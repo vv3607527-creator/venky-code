@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, inventory, companion, safari-pwa, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -82,12 +82,12 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
   native:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust')
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust' || inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust')
     name: Native library (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
+        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || inputs.lab == 'sim-rust' && '["macos-15"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -115,6 +115,9 @@ jobs:
       - name: Exercise opt-in fixtures on a disposable Linux runner
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh
+      - if: inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust'
+        run: bash scripts/qa/tool-tests.sh
+
   companion:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa')
     runs-on: ${{ inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
@@ -571,19 +574,27 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
-      - name: Select synthetic evidence on this branch
+      - name: Select QA evidence on this branch
         env:
           GH_TOKEN: ${{ github.token }}
           EVIDENCE_SHA: ${{ inputs.evidence_sha }}
         run: |
           set -euo pipefail
           [[ -z $EVIDENCE_SHA || $EVIDENCE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | sort_by(.created_at, .id) | reverse | .[] | select(.expired==false and .size_in_bytes<10000000 and (.name | startswith("synthetic-"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts | sort_by(.created_at, .id) | reverse | .[] | select(.expired==false and .size_in_bytes<10000000 and (.name | test("^(synthetic-|native-|companion-safari$)"))) | [.workflow_run.id,.name,.workflow_run.head_branch,.workflow_run.head_sha] | @tsv' > "$RUNNER_TEMP/index"
           declare -A seen
           while IFS=$'\t' read -r run name branch revision; do
             [[ -z $EVIDENCE_SHA || $revision == "$EVIDENCE_SHA" ]] || continue
-            [[ $branch == "$GITHUB_REF_NAME" && $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?|linux(-arm)?|windows(-arm)?)-[0-9]+$ ]] || continue
-            group=${BASH_REMATCH[1]}
+            [[ $branch == "$GITHUB_REF_NAME" ]] || continue
+            if [[ $name =~ ^synthetic-(visual|simulator|android(-phone|-tablet)?|linux(-arm)?|windows(-arm)?)-[0-9]+$ ]]; then
+              group=${BASH_REMATCH[1]}
+            elif [[ $name =~ ^(native-(linux(-arm)?|windows(-arm)?|debian|fedora))-[0-9]+$ ]]; then
+              group=${BASH_REMATCH[1]}
+            elif [[ $name == companion-safari ]]; then
+              group=$name
+            else
+              continue
+            fi
             # The legacy combined Android artifact predates the per-profile jobs.
             if [[ $group == android && -n ${seen[android-phone]:-} && -n ${seen[android-tablet]:-} ]]; then continue; fi
             [[ -z ${seen[$group]:-} ]] || continue
