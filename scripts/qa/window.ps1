@@ -26,7 +26,22 @@ public static class VenkyWindow {
         }
     }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    public static uint ForegroundProcess() {
+        GetWindowThreadProcessId(GetForegroundWindow(), out uint processId);
+        return processId;
+    }
+    public static void Focus(IntPtr window) {
+        if (SetForegroundWindow(window) || GetForegroundWindow() == window) return;
+        uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        uint calling = GetCurrentThreadId();
+        if (foreground == 0 || calling == foreground || !AttachThreadInput(calling, foreground, true)) return;
+        try { SetForegroundWindow(window); }
+        finally { AttachThreadInput(calling, foreground, false); }
+    }
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
@@ -56,14 +71,16 @@ try {
 } finally { $image.Dispose() }
 
 if ($env:QA_INTERACT -eq 'true') {
-    [VenkyWindow]::SetForegroundWindow($hwnd) | Out-Null
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.Application]::DoEvents()
+    [VenkyWindow]::Focus($hwnd)
     Start-Sleep -Seconds 1
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
-        Write-Output '::warning::Focus unavailable. No keyboard input sent.'
+        $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+        Write-Output "::warning::Focus unavailable. App session $($Application.SessionId), probe session $session, foreground PID $([VenkyWindow]::ForegroundProcess()). No keyboard input sent."
         if ($env:QA_WINDOWS_WORKSPACE -eq 'true') { throw 'Interactive Windows workspace checks require foreground focus' }
         return
     }
-    Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
