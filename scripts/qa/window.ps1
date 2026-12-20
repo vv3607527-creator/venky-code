@@ -103,7 +103,13 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
 `$ErrorActionPreference = 'Stop'
 `$fixturePath = '$fixtureLiteral'
 `$marker = Join-Path `$fixturePath '.git/qa-started'
-if ((Get-Location).ProviderPath -ine `$fixturePath) {
+`$observed = (Get-Location).ProviderPath
+`$observedGit = (git -C `$observed rev-parse HEAD 2>`$null | Select-Object -First 1)
+`$expectedGit = (git -C `$fixturePath rev-parse HEAD | Select-Object -First 1)
+`$observedLocation = `$observed.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
+`$expectedLocation = `$fixturePath.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
+if (`$observedLocation -ine `$expectedLocation -and
+    (!(`$observedGit -and `$observedGit -ceq `$expectedGit) -or (Split-Path -Leaf `$observedLocation) -ine (Split-Path -Leaf `$expectedLocation))) {
     Set-Content -LiteralPath `$marker -Value wrong-directory
     exit 1
 }
