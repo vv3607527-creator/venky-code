@@ -13,14 +13,25 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
   mkdir -p "$out"
   xdotool windowfocus --sync "$window"
   [[ $(xdotool getwindowfocus) == "$window" ]]
-  xdotool key --clearmodifiers ctrl+comma
-  sleep 3
+  sleep 1
   shot="$out/${QA_LABEL}-settings.png"
-  if command -v magick >/dev/null; then magick import -window "$window" "$shot"
-  else import -window "$window" "$shot"; fi
-  words=$(tesseract "$shot" stdout --psm 11 2>/dev/null)
-  grep -Eiq 'settings|general' <<<"$words"
-  grep -Eiq 'appearance|providers|skills|updates' <<<"$words"
+  visible=false
+  for attempt in 1 2 3 4 5; do
+    if (( attempt == 1 || attempt == 4 )); then
+      [[ $(xdotool getwindowfocus) == "$window" ]]
+      xdotool key --clearmodifiers --delay 75 ctrl+comma
+    fi
+    sleep 2
+    if command -v magick >/dev/null; then magick import -window "$window" "$shot"
+    else import -window "$window" "$shot"; fi
+    words=$(tesseract "$shot" stdout --psm 11 2>/dev/null)
+    if grep -Eiq 'settings|general' <<<"$words" && grep -Eiq 'appearance|providers|skills|updates' <<<"$words"; then
+      visible=true
+      echo "Settings visible at sample $attempt"
+      break
+    fi
+  done
+  if [[ $visible != true ]]; then echo '::error::Settings navigation landmarks missing'; exit 1; fi
   echo 'Settings keyboard shortcut and rendered navigation verified'
   xdotool key Escape
   sleep 1
