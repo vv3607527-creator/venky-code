@@ -38,7 +38,21 @@ $bytes = [IO.File]::ReadAllBytes($exe)
 $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4)
 if ($machine -ne @{ x64 = 0x8664; arm64 = 0xaa64 }[$arch]) { throw 'Wrong installed PE architecture' }
 Write-Output "Clean install verified. Native executable $exe"
-$app = Start-Process -FilePath $exe -PassThru
+# Only the hosted ARM64 interaction probe uses WebView2's loopback DevTools endpoint.
+# Restore the launch environment immediately. Shipping binaries and user settings are untouched.
+$previousArgs = $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+if ($env:QA_WINDOWS_WORKSPACE -eq 'true' -and $arch -eq 'arm64') {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $env:QA_WEBVIEW_PORT = [string]$listener.LocalEndpoint.Port
+    $listener.Stop()
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$env:QA_WEBVIEW_PORT"
+}
+try {
+    $app = Start-Process -FilePath $exe -PassThru
+} finally {
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArgs
+}
 try {
     foreach ($delay in 10,20) {
         Start-Sleep -Seconds $delay

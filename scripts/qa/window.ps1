@@ -70,7 +70,7 @@ try {
     Write-Output "Application capture $width x $height"
 } finally { $image.Dispose() }
 
-if ($env:QA_INTERACT -eq 'true') {
+if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.Application]::DoEvents()
     [VenkyWindow]::Focus($hwnd)
@@ -128,6 +128,22 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         $processes | Where-Object {
             $known.Contains([uint32]$_.ProcessId) -and $_.Name -in 'pwsh.exe','powershell.exe','cmd.exe'
         } | Select-Object -ExpandProperty ProcessId
+    }
+    if ($env:QA_WEBVIEW_PORT) {
+        $before = @(Get-AppShellIds)
+        $port = [int]$env:QA_WEBVIEW_PORT
+        $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)
+        if (!$listeners -or @($listeners | Where-Object { $_.LocalAddress -notin '127.0.0.1','::1' }).Count) {
+            throw 'The QA WebView2 DevTools endpoint did not bind exclusively to loopback'
+        }
+        Write-Output "Foreground PID $([VenkyWindow]::ForegroundProcess()); native WebView2 endpoint ready in app session $($Application.SessionId)"
+        node scripts/qa/windows-webview.mjs $fixture
+        if ($LASTEXITCODE -ne 0) { throw 'Native WebView2 interaction failed' }
+        if (!@(Get-AppShellIds | Where-Object { $_ -notin $before }).Count) {
+            throw 'No new application terminal process observed'
+        }
+        Write-Output 'Native workspace, terminal command, file write and Git status verified by the hosted WebView2 probe'
+        return
     }
     Send-VerifiedAppKeys '{ESC}'
     Send-VerifiedAppKeys '^k'

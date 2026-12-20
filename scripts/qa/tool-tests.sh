@@ -28,7 +28,85 @@ for line in s.split('panicked at')[-1].splitlines()[1:4]:
 PY
   fi
 }
-if [[ $RUNNER_OS == macOS ]]; then
+if [[ $RUNNER_OS == macOS && ${LAB:-} == sim-isolated ]]; then
+  # One case per new hosted runner and fresh simulator.
+  case "$QA_SIM_CASE" in
+    live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
+    live_duo_folds_shows_both_displays_and_taps_the_inner_one|live_duo_taps_by_label_and_point_on_the_inner_display) family=duo ;;
+    *) echo 'Unknown simulator case'; exit 2 ;;
+  esac
+  xcodebuild -version
+  sw_vers
+  uname -m
+  echo "Console user: $(stat -f %Su /dev/console), runner user: $(id -un)"
+  swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
+  axe --version
+  bounded() {
+    python3 - "$@" <<'PY'
+import subprocess,sys
+seconds,*args=sys.argv[1:]
+try:
+    sys.exit(subprocess.run(args,timeout=int(seconds)).returncode)
+except subprocess.TimeoutExpired:
+    print(f"Timed out after {seconds}s: {' '.join(args)}",file=sys.stderr)
+    sys.exit(124)
+PY
+  }
+  developer=${DEVELOPER_DIR:-$(xcode-select -p)}
+  version=$(xcodebuild -version | awk 'NR == 1 {split($2,v,"."); print v[1] "-" v[2]}')
+  bounded 45 xcrun simctl list -j >"$RUNNER_TEMP/sim-list.json"
+  selection=$(python3 - "$RUNNER_TEMP/sim-list.json" "$version" "$family" <<'PY'
+import json,sys
+data=json.load(open(sys.argv[1]))
+version,family=sys.argv[2:]
+runtime="com.apple.CoreSimulator.SimRuntime.iOS-"+version
+if family=="duo" and version!="27-1": runtime+="-iPhone19-4"
+available=[r["identifier"] for r in data["runtimes"] if r.get("isAvailable")]
+print("Available runtimes: "+", ".join(available),file=sys.stderr)
+if runtime not in available: sys.exit("Matching runtime unavailable: "+runtime)
+if family=="duo":
+    device_type="com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
+else:
+    phones=[d for d in data["devices"].get(runtime,[]) if d.get("isAvailable") and d["name"].startswith("iPhone") and "Duo" not in d["name"]]
+    if not phones: sys.exit("No supported phone type in matching runtime")
+    phone=next((d for d in phones if "17 Pro" in d["name"] and "Max" not in d["name"]),phones[0])
+    device_type=phone.get("deviceTypeIdentifier")
+if not device_type or not any(d["identifier"]==device_type for d in data["devicetypes"]): sys.exit("Device type unavailable")
+print(runtime,device_type)
+PY
+)
+  read -r runtime device_type <<<"$selection"
+  echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
+  id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
+  cleanup() {
+    # Fresh host, synthetic simulator data, bounded service log output.
+    bounded 45 log show --last 15m --style compact --info --predicate 'process == "CoreSimulatorService" OR process == "Simulator" OR process == "DeviceHub" OR process == "CoreDeviceService" OR subsystem BEGINSWITH "com.apple.CoreSimulator"' >"$RUNNER_TEMP/sim-services.log" 2>&1 || true
+    tail -n 100 "$RUNNER_TEMP/sim-services.log" || true
+    bounded 45 xcrun simctl shutdown "$id" || true
+    bounded 45 xcrun simctl delete "$id" || true
+  }
+  trap cleanup EXIT
+  if [[ $family == duo ]]; then
+    hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
+    [[ -d $hub ]] || { echo 'Device Hub unavailable'; exit 1; }
+    open "$hub"
+  fi
+  # Start Simulator in the console session before accessibility startup.
+  open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$id"
+  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
+  bounded 40 xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard >"$RUNNER_TEMP/springboard.log" 2>&1 || failed=1
+  tail -n 25 "$RUNNER_TEMP/springboard.log"
+  bounded 40 xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png" || failed=1
+  bounded 40 axe describe-ui --udid "$id" >"$RUNNER_TEMP/axe-readiness.log" 2>&1 || failed=1
+  tail -n 12 "$RUNNER_TEMP/axe-readiness.log"
+  if [[ $family == duo ]]; then
+    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - || failed=1
+  fi
+  export VENKY_QA_SIMULATOR="$id"
+  check "$QA_SIM_CASE"
+  exit "$failed"
+elif [[ $RUNNER_OS == macOS ]]; then
   if [[ ${LAB:-} == sim-rust ]]; then
     export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
     [[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
