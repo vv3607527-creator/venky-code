@@ -40,6 +40,18 @@ if [[ $RUNNER_OS == macOS ]]; then
   if [[ $(uname -m) != arm64 ]]; then exit "$failed"; fi
   HOMEBREW_NO_AUTO_UPDATE=1 brew install cameroncooke/axe/axe
   axe --version
+  simctl_setup() {
+    python3 - "$@" <<'PY'
+import subprocess, sys
+seconds, *args = sys.argv[1:]
+print("Xcode setup: simctl " + " ".join(args), file=sys.stderr, flush=True)
+try:
+    result = subprocess.run(["xcrun", "simctl", *args], timeout=int(seconds))
+except subprocess.TimeoutExpired:
+    sys.exit("Xcode setup timed out after " + seconds + "s: simctl " + " ".join(args))
+sys.exit(result.returncode)
+PY
+  }
   if [[ ${LAB:-} == xcode-rust ]]; then
     # Xcode 27 uses Device Hub. AXe's end-to-end runner starts it before
     # booting the simulator so the CoreDevice display and input host is ready.
@@ -53,7 +65,7 @@ if [[ $RUNNER_OS == macOS ]]; then
     done
     pgrep -x DeviceHub >/dev/null || { echo '::error::Xcode Device Hub did not start'; exit 1; }
     echo 'Xcode Device Hub started'
-    xcrun simctl runtime list
+    simctl_setup 45 runtime list
   fi
   simulator_probe() {
     python3 - "$@" <<'PY'
@@ -69,12 +81,10 @@ else:
     print(f"{label}: exit {result.returncode}, {len(result.stdout)} bytes, {time.monotonic() - start:.1f}s {error}")
 PY
   }
-  id=$(xcrun simctl list -j devices available | python3 -c '
+  id=$(simctl_setup 45 list -j devices available | python3 -c '
 import json, sys
 print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone") and "Duo" not in d["name"]][-1])')
-  xcrun simctl boot "$id"
-  xcrun simctl bootstatus "$id" -b
-  xcrun simctl ui "$id" appearance light
+  simctl_setup 240 bootstatus "$id" -b
   if [[ ${LAB:-} != xcode-rust ]]; then
     open -a Simulator --args -CurrentDeviceUDID "$id"
   else
@@ -87,15 +97,15 @@ print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
   if [[ ${LAB:-} == xcode-rust ]]; then
-    xcrun simctl shutdown "$id"
-    rt=$(xcrun simctl list runtimes -j | python3 -c '
+    simctl_setup 45 shutdown "$id"
+    rt=$(simctl_setup 45 list runtimes -j | python3 -c '
 import json, sys
 choices=[r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r["name"] and list(map(int,r["version"].split(".")[:2]))>=[27,1]]
 print(sorted(choices)[-1] if choices else "")')
-    if [[ -n $rt ]] && xcrun simctl list devicetypes | grep -F "SimDeviceType.iPhone-Duo"; then
-      duo=$(xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt")
-      trap 'xcrun simctl shutdown "$duo" || true; xcrun simctl delete "$duo" || true' EXIT
-      xcrun simctl bootstatus "$duo" -b
+    if [[ -n $rt ]] && simctl_setup 45 list devicetypes | grep -F "SimDeviceType.iPhone-Duo"; then
+      duo=$(simctl_setup 45 create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt")
+      trap 'simctl_setup 45 shutdown "$duo" || true; simctl_setup 45 delete "$duo" || true' EXIT
+      simctl_setup 240 bootstatus "$duo" -b
       simulator_probe "Duo: device inventory" xcrun simctl list devices available -j
       simulator_probe "Duo: SpringBoard" xcrun simctl spawn "$duo" launchctl print system/com.apple.SpringBoard
       simulator_probe "Duo: CoreDevice displays" xcrun devicectl device info displays --device "$duo" --json-output -
