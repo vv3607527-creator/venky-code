@@ -29,8 +29,8 @@ jobs:
             ['fedora','ubuntu-24.04','linux-x86_64','x86_64','fedora:44']
           ]
           const lane = process.env.LANE
-          const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui' && id.startsWith('windows')) || (lane === 'linux-ui-x64' && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || (lane === 'desktop' && !image))
-            .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='windows-ui'||lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
+          const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui' && id.startsWith('windows')) || (lane === 'linux-ui-x64' && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || (lane === 'desktop' && !image))
+            .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='windows-ui-x64'||lane==='windows-ui'||lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
           if (!include.length) throw Error('Unknown lane')
           require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'grid='+JSON.stringify({include})+'\n')
           NODE
@@ -46,7 +46,7 @@ jobs:
       RELEASE_TARGET: ${{ matrix.target }}
       QA_LABEL: ${{ matrix.id }}
       QA_INTERACT: ${{ matrix.reuse }}
-      QA_WINDOWS_WORKSPACE: ${{ inputs.lane == 'windows-ui' }}
+      QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') }}
       PUBLISHING: 'false'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -115,7 +115,7 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: bash scripts/qa/distro.sh
-      - if: runner.os != 'macOS'
+      - if: always() && runner.os != 'macOS' && hashFiles('qa-images/*.png') != ''
         name: Retain synthetic app window for one day
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

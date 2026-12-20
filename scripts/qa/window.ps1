@@ -97,15 +97,21 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
             $known.Contains([uint32]$_.ProcessId) -and $_.Name -in 'pwsh.exe','powershell.exe','cmd.exe'
         } | Select-Object -ExpandProperty ProcessId
     }
-    # The helper checks the shell's directory before it writes. Everything is disposable.
-    $scriptPath = Join-Path $fixture '.git/qa-write.ps1'
-    @'
-$ErrorActionPreference = 'Stop'
-$fixturePath = Split-Path -Parent $PSScriptRoot
-if ((Get-Location).ProviderPath -ine $fixturePath) { throw 'Terminal opened in a different folder' }
-Add-Content -LiteralPath (Join-Path $fixturePath 'fixture.txt') -Value native
-git status --porcelain | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'qa-result')
-'@ | Set-Content -LiteralPath $scriptPath
+    # Use an inline PowerShell command. Default execution policy may reject .ps1 files.
+    $fixtureLiteral = $fixture.Replace("'", "''")
+    $script = @"
+`$ErrorActionPreference = 'Stop'
+`$fixturePath = '$fixtureLiteral'
+`$marker = Join-Path `$fixturePath '.git/qa-started'
+if ((Get-Location).ProviderPath -ine `$fixturePath) {
+    Set-Content -LiteralPath `$marker -Value wrong-directory
+    exit 1
+}
+Set-Content -LiteralPath `$marker -Value correct-directory
+Add-Content -LiteralPath (Join-Path `$fixturePath 'fixture.txt') -Value native
+git status --porcelain | Set-Content -LiteralPath (Join-Path `$fixturePath '.git/qa-result')
+"@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     Send-VerifiedAppKeys '{ESC}'
     Send-VerifiedAppKeys '^k'
     Start-Sleep -Seconds 1
@@ -121,13 +127,19 @@ git status --porcelain | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'qa-r
         if (@(Get-AppShellIds | Where-Object { $_ -notin $before }).Count) { $created = $true; break }
     }
     if (!$created) { throw 'No new application terminal process observed' }
-    $command = 'powershell.exe -NoProfile -File "' + $scriptPath + '"'
+    Start-Sleep -Seconds 2
+    $command = 'powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ' + $encoded
     Send-VerifiedAppKeys ((ConvertTo-SendKeysLiteral $command) + '{ENTER}')
     $result = Join-Path $fixture '.git/qa-result'
     for ($attempt = 0; $attempt -lt 12 -and !(Test-Path -LiteralPath $result); $attempt++) { Start-Sleep -Seconds 1 }
     if (!(Test-Path -LiteralPath $result) -or (Get-Content -LiteralPath $result -Raw).TrimEnd() -cne ' M fixture.txt' -or
         'native' -cnotin @(Get-Content -LiteralPath (Join-Path $fixture 'fixture.txt'))) {
-        throw 'Terminal command or tracked file changes were unverified'
+        $marker = Join-Path $fixture '.git/qa-started'
+        if (!(Test-Path -LiteralPath $marker)) { throw 'The shell did not start the inline command' }
+        if ((Get-Content -LiteralPath $marker -Raw).Trim() -eq 'wrong-directory') {
+            throw 'The terminal did not open in the expected project folder'
+        }
+        throw 'The command started in the expected folder but the tracked edit was unverified'
     }
     Write-Output 'Native workspace, terminal command, file write and Git status verified'
 }
