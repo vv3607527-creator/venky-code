@@ -258,7 +258,15 @@ mod tests {
         assert!(tree.contains("Settings"), "{tree}");
         let after = control(&sims, &json!({"action":"tap_label","label":"Settings"})).unwrap();
         assert!(after["_venkyImage"]["text"].as_str().unwrap().contains("Now showing"));
-        assert!(super::super::describe(&device.udid, None, &[]).unwrap().contains("General"), "Settings opened");
+        let deadline = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            let tree = super::super::describe(&device.udid, None, &[]).unwrap();
+            if tree.contains("General") {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "Settings opened");
+            std::thread::sleep(Duration::from_millis(250));
+        }
         control(&sims, &json!({"action":"button","button":"home","screenshot":false})).unwrap();
     }
 

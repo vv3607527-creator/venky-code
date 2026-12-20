@@ -52,21 +52,19 @@ except subprocess.TimeoutExpired:
 sys.exit(result.returncode)
 PY
   }
-  if [[ ${LAB:-} == xcode-rust ]]; then
-    # Xcode 27 uses Device Hub. AXe's end-to-end runner starts it before
-    # booting the simulator so the CoreDevice display and input host is ready.
+  start_device_hub() {
+    # Use the Device Hub embedded in the selected Xcode for Duo display operations.
     developer=${DEVELOPER_DIR:-$(xcode-select -p)}
     hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
-    [[ -d $hub ]] || { echo '::error::Xcode Device Hub is unavailable'; exit 1; }
-    open -g "$hub"
+    [[ -d $hub ]] || { echo '::error::Xcode Device Hub is unavailable'; return 1; }
+    open -g "$hub" || return 1
     for attempt in {1..10}; do
       if pgrep -x DeviceHub >/dev/null; then break; fi
       sleep 1
     done
-    pgrep -x DeviceHub >/dev/null || { echo '::error::Xcode Device Hub did not start'; exit 1; }
+    pgrep -x DeviceHub >/dev/null || { echo '::error::Xcode Device Hub did not start'; return 1; }
     echo 'Xcode Device Hub started'
-    simctl_setup 45 runtime list
-  fi
+  }
   simulator_probe() {
     python3 - "$@" <<'PY'
 import subprocess, sys, time
@@ -98,10 +96,16 @@ print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS
   check live_agent_loop_sees_points_and_acts
   if [[ ${LAB:-} == xcode-rust ]]; then
     simctl_setup 45 shutdown "$id"
+    start_device_hub || failed=1
+    xcode_minor=$(xcodebuild -version | awk 'NR == 1 {split($2, version, "."); print version[1] "-" version[2]}')
     rt=$(simctl_setup 45 list runtimes -j | python3 -c '
 import json, sys
-choices=[r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r["name"] and list(map(int,r["version"].split(".")[:2]))>=[27,1]]
-print(sorted(choices)[-1] if choices else "")')
+version=sys.argv[1]
+runtime="com.apple.CoreSimulator.SimRuntime.iOS-"+version
+if version != "27-1":
+    runtime+="-iPhone19-4"
+print(next((r["identifier"] for r in json.load(sys.stdin)["runtimes"]
+    if r.get("isAvailable") and r["identifier"] == runtime), ""))' "$xcode_minor")
     if [[ -n $rt ]] && simctl_setup 45 list devicetypes | grep -F "SimDeviceType.iPhone-Duo"; then
       duo=$(simctl_setup 45 create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt")
       trap 'simctl_setup 45 shutdown "$duo" || true; simctl_setup 45 delete "$duo" || true' EXIT
