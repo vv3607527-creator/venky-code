@@ -9,7 +9,9 @@ const cookie=(key,value,age)=>'__Host-'+key+'='+encodeURIComponent(value)+'; Pat
 const denied=()=>json({error:'Unavailable'},403)
 export async function gateway(req,env,send=fetch){
   const url=new URL(req.url)
-  if(url.protocol!=='https:'||url.origin!==env.ORIGIN||!url.pathname.startsWith('/connect/'))return denied()
+  if(url.protocol!=='https:'||url.origin!==env.ORIGIN)return denied()
+  if(url.pathname==='/connect'&&req.method==='GET')return Response.redirect(new URL('/connect/',url),308)
+  if(!url.pathname.startsWith('/connect/'))return denied()
   if(!url.pathname.startsWith('/connect/api/')){
     if(req.method!=='GET')return denied()
     const res=await env.ASSETS.fetch(req)
@@ -17,6 +19,13 @@ export async function gateway(req,env,send=fetch){
     headers.set('Content-Security-Policy',"default-src 'self'; connect-src 'self' wss://"+url.host+"; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     headers.set('X-Content-Type-Options','nosniff')
     headers.set('Referrer-Policy','no-referrer')
+    if(res.ok){
+      if(['/connect/','/connect/index.html','/connect/sw.js','/connect/manifest.webmanifest'].includes(url.pathname)){
+        headers.set('Cache-Control','no-cache')
+      }
+      if(url.pathname==='/connect/sw.js')headers.set('Content-Type','text/javascript; charset=utf-8')
+      if(url.pathname==='/connect/manifest.webmanifest')headers.set('Content-Type','application/manifest+json')
+    }
     return new Response(res.body,{status:res.status,headers})
   }
   if(req.headers.get('Origin')!==url.origin||url.search)return denied()

@@ -3,7 +3,11 @@ import test from 'node:test'
 import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
 import {chromium,webkit} from 'playwright'
-import {readFileSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {createServer as createHttpsServer,get as httpsGet} from 'node:https'
+import {execFileSync} from 'node:child_process'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {gateway} from '../../mobile/pwa/gateway.mjs'
 import {decodeSecret,generateSecret,publicKey,uuid,pairKey,seal,open} from '../../mobile/src/connect/crypto.ts'
 const site='http://127.0.0.1:4173/connect/'
@@ -41,11 +45,68 @@ test('dedicated HTTPS origin, device flow, HttpOnly session, authenticated upgra
   assert.equal((await socket(ORIGIN,cookie)).status,200)
   assert.equal((await post('logout',cookie)).status,200)
 })
+test('built Connect assets and worker through the gateway over isolated HTTPS',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'venky-pwa-tls-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const key=join(dir,'key.pem'), cert=join(dir,'cert.pem')
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost',
+    '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'})
+  const ca=readFileSync(cert)
+  const assets={
+    '/connect/':['index.html','text/html'],
+    '/connect/sw.js':['sw.js','application/octet-stream'],
+    '/connect/manifest.webmanifest':['manifest.webmanifest','application/octet-stream']
+  }
+  const server=createHttpsServer({key:readFileSync(key),cert:ca},async(req,res)=>{
+    try {
+      const request=new Request(origin+req.url,{method:req.method})
+      const response=await gateway(request,{ORIGIN:origin,ASSETS:{fetch(asset){
+        const file=assets[new URL(asset.url).pathname]
+        return file ? new Response(readFileSync('mobile/pwa/dist/'+file[0]),{headers:{'Content-Type':file[1]}})
+          : new Response(null,{status:404})
+      }}})
+      res.writeHead(response.status,Object.fromEntries(response.headers))
+      res.end(Buffer.from(await response.arrayBuffer()))
+    } catch {
+      res.writeHead(500);res.end()
+    }
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>new Promise(resolve=>server.close(resolve)))
+  const origin='https://127.0.0.1:'+server.address().port
+  const get=url=>new Promise((resolve,reject)=>{
+    httpsGet(origin+url,{ca},async res=>{
+      try {
+        let body=''
+        for await(const chunk of res)body+=chunk
+        resolve({status:res.statusCode,headers:res.headers,body})
+      }catch(error){reject(error)}
+    }).on('error',reject)
+  })
+  const redirect=await get('/connect')
+  assert.equal(redirect.status,308)
+  assert.equal(redirect.headers.location,origin+'/connect/')
+  const entry=await get('/connect/')
+  assert.equal(entry.status,200)
+  assert.match(entry.body,/<link rel="manifest"/)
+  assert.match(entry.headers['content-security-policy'],/frame-ancestors 'none'/)
+  const worker=await get('/connect/sw.js')
+  assert.equal(worker.status,200)
+  assert.match(worker.headers['content-type'],/^text\/javascript/)
+  assert.equal(worker.headers['cache-control'],'no-cache')
+  assert.equal(worker.headers['x-content-type-options'],'nosniff')
+  assert.match(worker.body,/self.addEventListener\('install'/)
+  const manifest=await get('/connect/manifest.webmanifest')
+  assert.equal(manifest.status,200)
+  assert.equal(manifest.headers['content-type'],'application/manifest+json')
+  assert.equal(JSON.parse(manifest.body).display,'standalone')
+  assert.equal((await gateway(new Request('http://localhost/connect/'),{ORIGIN:origin})).status,403)
+})
 test('manifest and icon dimensions',async()=>{
   const root='mobile/pwa/dist/'
   const m=JSON.parse(readFileSync(root+'manifest.webmanifest'))
   assert.equal(m.display,'standalone')
-  assert.equal(new URL(m.start_url,site).href,site)
+  for(const url of [m.id,m.start_url,m.scope])assert.equal(new URL(url,site).href,site)
   for(const icon of m.icons.concat({src:'apple.png',sizes:'180x180'})){
     const png=readFileSync(root+icon.src)
     assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),icon.sizes)
@@ -58,6 +119,7 @@ for(const engine of [chromium,webkit]){
     const page=await browser.newPage({isMobile:true,hasTouch:true})
     await page.goto(site)
     await page.waitForSelector('#start:enabled')
+    await page.locator('#install').waitFor({state:'visible'})
     for(const [w,h] of [[375,667],[430,932],[768,1024],[1024,1366]]){
       for(const [width,height] of [[w,h],[h,w]]){
         await page.setViewportSize({width,height})
@@ -65,6 +127,10 @@ for(const engine of [chromium,webkit]){
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('#start').getBoundingClientRect().height>=44))
       }
     }
+    await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true,configurable:true}))
+    await page.reload()
+    await page.waitForSelector('#start:enabled')
+    await page.locator('#install').waitFor({state:'hidden'})
   })
   test(engine.name()+' service worker caches only the shell and opens offline',async t=>{
     const browser=await launch();t.after(()=>browser.close())

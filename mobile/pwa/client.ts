@@ -208,6 +208,7 @@ el('changes').onclick=async()=>{
 }
 window.addEventListener('online',()=>{clearTimeout(timer);connect()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active){if(Date.now()>=expires){logout();return}if(socket&&Date.now()-heard>75000)socket.close();else connect()}})
+if((navigator as Navigator & {standalone?: boolean}).standalone===true)el('install').hidden=true
 if(!isSecureContext)status('Open Connect over HTTPS.')
 else {
   status(navigator.onLine?'Ready to sign in':'Offline. Connect to sign in.')

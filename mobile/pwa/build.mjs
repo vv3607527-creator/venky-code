@@ -1,5 +1,5 @@
 import {build} from 'vite'
-import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
@@ -12,7 +12,10 @@ for(const size of [180,192,512]){
   if(process.platform==='darwin') execFileSync('sips',['-z',String(size),String(size),src,'--out',name])
   else execFileSync('convert',[src,'-resize',size+'x'+size+'!',name])
 }
-const files=readdirSync('.',{recursive:true}).filter(f=>f!=='assets').sort()
+const files=readdirSync('.',{recursive:true})
+  .filter(f=>statSync(f).isFile())
+  .map(f=>f.split('\\').join('/'))
+  .sort()
 const hash=createHash('sha256')
 for(const f of files)hash.update(f).update(readFileSync(f))
 const worker=readFileSync('../worker.js','utf8')
