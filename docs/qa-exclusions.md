@@ -77,6 +77,10 @@ The macOS library reported 60 ignores. The two additions sit outside the 58-row 
 - `local_signing::tests::signs_a_scratch_bundle` requires a temporary macOS keychain, test identity and disposable executable. Passed twice on Xcode 27.1. The fixture failed on both macOS 15 architectures. This fixture cannot establish trusted Developer ID distribution or notarization.
 - `usage_keychain::mac::tests::internal_helper` is a child-process entry point that depends on a parent request and controlled input. Running it by itself provides no meaningful assertion. Personal Keychain access remains outside this run.
 
+## New Windows-only opt-in
+
+`terminal::platform_tests::powershell_conpty_starts_in_the_workspace` was added after the original 58-test inventory. It needs a responsive ordinary PowerShell process and Windows ConPTY. The workflow creates and observes a disposable temporary directory. The [hosted rerun](https://github.com/vv3607527-creator/venky-code/actions/runs/50597758869) reached the assertion harness but timed out on ARM64. End-to-end shell working-directory verification remains open.
+
 ## WebKit skip
 
 The reduced-transparency emulation case needs Chromium’s DevTools protocol. The Chromium suite runs the check. WebKit has no equivalent here, so the skip stays explicit. Native macOS accessibility preference coverage remains open.

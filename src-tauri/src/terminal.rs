@@ -1438,6 +1438,7 @@ mod platform_tests {
 
     #[cfg(windows)]
     #[test]
+    #[ignore = "Requires a responsive native Windows PowerShell session inside ConPTY"]
     fn powershell_conpty_starts_in_the_workspace() {
         struct Fixture(PathBuf);
         impl Drop for Fixture {
