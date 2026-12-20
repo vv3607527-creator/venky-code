@@ -47,7 +47,7 @@ jobs:
       QA_LABEL: ${{ matrix.id }}
       QA_INTERACT: ${{ matrix.reuse || inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui') }}
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') || inputs.lane == 'desktop-final' && startsWith(matrix.id, 'windows') }}
-      QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && (inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui')) && '49220' || '' }}
+      QA_WEBVIEW_PORT: ''
       PUBLISHING: 'false'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -115,7 +115,7 @@ jobs:
         shell: pwsh
         env:
           QA_CAPTURE: 'true'
-        run: ./scripts/release/check-windows.ps1
+        run: ./scripts/qa/interactive-windows.ps1
       - if: inputs.lane == 'desktop-final' && matrix.id == 'windows-arm' && !cancelled() && steps.windows-build.conclusion == 'success'
         name: Verify foreground keyboard on installed ARM64 app
         shell: pwsh
