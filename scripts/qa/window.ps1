@@ -10,6 +10,8 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class VenkyWindow {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
@@ -37,3 +39,27 @@ try {
     $image.Save((Join-Path $dir.FullName "windows-$env:EXPECTED_ARCH.png"), [Drawing.Imaging.ImageFormat]::Png)
     Write-Output "Application capture $width x $height"
 } finally { $image.Dispose() }
+
+if ($env:QA_INTERACT -eq 'true') {
+    [VenkyWindow]::SetForegroundWindow($hwnd) | Out-Null
+    Start-Sleep -Seconds 1
+    if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+        Write-Output '::warning::Focus unavailable. No keyboard input sent.'
+        return
+    }
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.SendKeys]::SendWait('^,')
+    Start-Sleep -Seconds 3
+    if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
+    $second = [Drawing.Bitmap]::new($width,$height,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    try {
+        $graphics = [Drawing.Graphics]::FromImage($second)
+        try {
+            $dc = $graphics.GetHdc()
+            try {
+                if (![VenkyWindow]::PrintWindow($hwnd,$dc,2)) { throw 'Second capture unavailable' }
+            } finally { $graphics.ReleaseHdc($dc) }
+        } finally { $graphics.Dispose() }
+        $second.Save((Join-Path $dir.FullName "windows-$env:EXPECTED_ARCH-settings.png"), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $second.Dispose() }
+}

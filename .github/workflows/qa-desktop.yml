@@ -44,6 +44,8 @@ jobs:
     env:
       EXPECTED_ARCH: ${{ matrix.arch }}
       RELEASE_TARGET: ${{ matrix.target }}
+      QA_LABEL: ${{ matrix.id }}
+      QA_INTERACT: ${{ matrix.reuse }}
       PUBLISHING: 'false'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -78,7 +80,7 @@ jobs:
         name: Install Linux runtime and headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils imagemagick
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils imagemagick tesseract-ocr
       - if: "!matrix.reuse"
         name: Build development installer on target host
         shell: bash
@@ -92,7 +94,7 @@ jobs:
         name: Install, check responsiveness and uninstall in fresh VM
         shell: pwsh
         env:
-          QA_CAPTURE: ${{ !matrix.reuse }}
+          QA_CAPTURE: 'true'
         run: ./scripts/release/check-windows.ps1
       - if: runner.os == 'macOS' && !matrix.reuse
         name: Local development app window and normal quit
@@ -106,21 +108,20 @@ jobs:
         env:
           QA_CAPTURE: ${{ !matrix.reuse }}
         run: xvfb-run -a -s '-screen 0 1440x940x24' dbus-run-session -- bash scripts/qa/linux.sh
-      - if: "!matrix.reuse && runner.os != 'macOS'"
-        name: Retain synthetic app window for one day
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: synthetic-${{ matrix.id }}-${{ github.run_attempt }}
-          path: qa-images/*.png
-          retention-days: 1
-          if-no-files-found: error
       - if: matrix.image != ''
         timeout-minutes: 12
         name: Distribution container under Xvfb
         env:
           IMAGE: ${{ matrix.image }}
         run: bash scripts/qa/distro.sh
+      - if: runner.os != 'macOS'
+        name: Retain synthetic app window for one day
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.reuse && 'native' || 'synthetic' }}-${{ matrix.id }}-${{ github.run_attempt }}
+          path: qa-images/*.png
+          retention-days: 1
+          if-no-files-found: error
       - if: always()
         shell: bash
         run: echo "Host $RUNNER_OS $RUNNER_ARCH • ${{ matrix.id }} • ${{ job.status }} • ${{ matrix.image }}" >> "$GITHUB_STEP_SUMMARY"
-
