@@ -1,4 +1,8 @@
-# VENKY Code verification report
+# VENKY Code verification
+
+See the [20 December verification report](qa-phase2.md) for the current platform matrix, [advisory review](qa-security.md), [opt-in coverage](qa-exclusions.md) and [visual evidence](qa-images.md). The older installation blocker below predates the new [web companion entry](qa-companion.md).
+
+## Historical baseline
 
 19 December 2026 UTC · Desktop 0.3.52 · Companion 1.0.0
 
