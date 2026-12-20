@@ -25,7 +25,13 @@ document.querySelectorAll('[data-show-scene]').forEach(button => button.addEvent
   manualUntil = Infinity;
   setScene(button.dataset.showScene);
 }));
-const resumeScroll = () => { manualUntil = 0; };
+// WebKit may deliver the passive wheel event after the corresponding scroll
+// frame has already been processed. Reconcile once when manual mode ends.
+const resumeScroll = () => {
+  if (!manualUntil) return;
+  manualUntil = 0;
+  onScroll();
+};
 window.addEventListener('wheel', resumeScroll, {passive: true});
 window.addEventListener('touchmove', resumeScroll, {passive: true});
 window.addEventListener('keydown', event => {

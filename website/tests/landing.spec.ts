@@ -282,7 +282,13 @@ test('scroll follows all four story chapters and manual controls remain selected
     // Playwright mobile WebKit has no wheel/swipe API or native keyboard scrolling.
     await page.locator('body').dispatchEvent('touchmove');
     await page.evaluate(() => window.scrollBy({ top: 20, behavior: 'instant' }));
-  } else await page.mouse.wheel(0, 20);
+  } else {
+    // Aim the wheel at the page, away from the nested preview's scrollable controls.
+    const before = await page.evaluate(() => scrollY);
+    await page.mouse.move(24, Math.round((page.viewportSize()?.height ?? 720) / 2));
+    await page.mouse.wheel(0, 20);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before);
+  }
   await expect(page.locator('#story-demo .app-window')).toHaveAttribute('data-current-scene', 'review');
   if (!(browserName === 'webkit' && info.project.use.isMobile)) {
     await page.locator('.story-step[data-scene="board"]').scrollIntoViewIfNeeded();
