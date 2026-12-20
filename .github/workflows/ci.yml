@@ -558,14 +558,22 @@ jobs:
           config=playwright.config.ts
           if [[ "$LANE" == diagnose-webkit ]]; then
             npx playwright install --with-deps webkit
-            config=playwright.webkit.config.ts
+            # Explicitly requested locations must not be dropped by the normal
+            # WebKit title and file subset. Keep the browser and all assertions.
+            config=playwright.qa-targets.config.ts
+            printf '%s\n' "import base from './playwright.webkit.config';" \
+              "export default { ...base, grep: /.*/, testMatch: '**/*.spec.ts', retries: 0 };" > "$config"
           else
             export VENKYCODE_TEST_CHROME="$(command -v google-chrome)"
           fi
           repeats=1
           if [[ "$CASES" == *tests/simulator.spec.ts:* ]]; then export PW_WORKERS=1; fi
           if (( ${#cases[@]} == 1 )); then repeats=3; export PW_WORKERS=1; fi
-          npx playwright test --reporter=dot -c "$config" --repeat-each="$repeats" "${cases[@]}"
+          set -o pipefail
+          npx playwright test --reporter=dot -c "$config" --retries=0 --repeat-each="$repeats" "${cases[@]}" | tee "$RUNNER_TEMP/diagnostic.txt"
+          expected=$(( ${#cases[@]} * repeats ))
+          passed=$(awk '/^[[:space:]]*[0-9]+ passed/{print $1}' "$RUNNER_TEMP/diagnostic.txt")
+          [[ ${passed:-0} -ge $expected ]] || { echo "::error::Fewer passing executions than requested locations"; exit 1; }
       - if: failure()
         name: Summarize synthetic page landmarks without traces
         run: |
