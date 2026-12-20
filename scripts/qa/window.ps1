@@ -9,7 +9,22 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 public static class VenkyWindow {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint capacity, uint flags);
+    public static string CanonicalDirectory(string directory) {
+        using (var handle = CreateFile(directory, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+            if (handle.IsInvalid) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            var path = new StringBuilder(32768);
+            var length = GetFinalPathNameByHandle(handle, path, (uint)path.Capacity, 0);
+            if (length == 0 || length >= path.Capacity) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            return path.ToString();
+        }
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [StructLayout(LayoutKind.Sequential)]
@@ -130,9 +145,9 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     Send-ShellCommand $readCwd
     for ($attempt = 0; $attempt -lt 10 -and !(Test-Path -LiteralPath $marker); $attempt++) { Start-Sleep -Seconds 1 }
     if (!(Test-Path -LiteralPath $marker)) { throw 'The shell did not record its working directory' }
-    $expectedLocation = $fixture.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
-    $observed = (Get-Content -LiteralPath $marker -Raw).Trim().Replace('\\?\','').Replace('/', '\').TrimEnd('\')
-    if ($observed -ine $expectedLocation) {
+    $observed = (Get-Content -LiteralPath $marker -Raw).Trim()
+    $expectedLocation = [VenkyWindow]::CanonicalDirectory($fixture)
+    if (![IO.Directory]::Exists($observed) -or [VenkyWindow]::CanonicalDirectory($observed) -ine $expectedLocation) {
         $kind = if ($observed -ieq $env:USERPROFILE) { 'home' } elseif ($observed -like ($env:SystemRoot + '\*')) { 'system' }
             elseif ((Split-Path -Leaf $observed) -eq 'VENKY installation test') { 'installation' } else { 'other' }
         throw "Terminal used a different folder ($kind): expected '$expectedLocation', received '$observed'"

@@ -1582,8 +1582,10 @@ mod platform_tests {
             configure_terminal_command(&mut command, &root).unwrap();
             let cwd = Path::new(command.get_cwd().unwrap());
             assert_eq!(cwd.canonicalize().unwrap(), root);
-            if fixture.0.as_os_str().to_string_lossy().len() < 260 {
-                assert_eq!(cwd, fixture.0);
+            // The runner can give us an 8.3 alias for its temporary directory.
+            // The canonical identity must match even when its spelling changed.
+            if root.as_os_str().to_string_lossy().len() < 264 {
+                assert!(!cwd.as_os_str().to_string_lossy().starts_with(r"\\?\"));
             }
             assert!(configure_terminal_command(&mut command, &root.join("missing")).is_err());
         }
