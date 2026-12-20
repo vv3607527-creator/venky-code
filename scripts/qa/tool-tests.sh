@@ -29,6 +29,10 @@ PY
   fi
 }
 if [[ $RUNNER_OS == macOS ]]; then
+  if [[ ${LAB:-} == sim-rust ]]; then
+    export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+    [[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
+  fi
   swift -e 'import CoreGraphics; print("Screen capture permission:", CGPreflightScreenCaptureAccess())'
   if [[ ${LAB:-} != xcode-rust ]]; then bash scripts/qa/mac-window.sh || failed=1; fi
   xcodebuild -version
@@ -80,11 +84,19 @@ else:
 PY
   }
   id=$(simctl_setup 45 list -j devices available | python3 -c '
-import json, sys
-print([d["udid"] for k, group in json.load(sys.stdin)["devices"].items() if "iOS" in k for d in group if d["name"].startswith("iPhone") and "Duo" not in d["name"]][-1])')
+import json, os, sys
+devices=json.load(sys.stdin)["devices"]
+if os.environ.get("LAB") == "sim-rust":
+    devices={"iOS-26-2": devices.get("com.apple.CoreSimulator.SimRuntime.iOS-26-2", [])}
+phones=[d for k, group in devices.items() if "iOS" in k
+    for d in group if d["name"].startswith("iPhone") and "Duo" not in d["name"]]
+if not phones:
+    sys.exit("No supported phone simulator on this runner")
+print(phones[-1]["name"], file=sys.stderr)
+print(phones[-1]["udid"])')
   simctl_setup 240 bootstatus "$id" -b
   if [[ ${LAB:-} != xcode-rust ]]; then
-    open -a Simulator --args -CurrentDeviceUDID "$id"
+    open -a "${DEVELOPER_DIR:-$(xcode-select -p)}/Applications/Simulator.app" --args -CurrentDeviceUDID "$id"
   else
     simulator_probe "Phone: SpringBoard" xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
     simulator_probe "Phone: accessibility" axe describe-ui --udid "$id"
