@@ -97,27 +97,6 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
             $known.Contains([uint32]$_.ProcessId) -and $_.Name -in 'pwsh.exe','powershell.exe','cmd.exe'
         } | Select-Object -ExpandProperty ProcessId
     }
-    # Use an inline PowerShell command. Default execution policy may reject .ps1 files.
-    $fixtureLiteral = $fixture.Replace("'", "''")
-    $script = @"
-`$ErrorActionPreference = 'Stop'
-`$fixturePath = '$fixtureLiteral'
-`$marker = Join-Path `$fixturePath '.git/qa-started'
-`$observed = (Get-Location).ProviderPath
-`$observedLocation = `$observed.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
-`$expectedLocation = `$fixturePath.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
-`$observedKind = 'other'
-if (`$observedLocation -ieq `$expectedLocation) { `$observedKind = 'correct-directory' }
-elseif (`$observedLocation -ieq `$env:USERPROFILE) { `$observedKind = 'home' }
-elseif (`$observedLocation -like (`$env:SystemRoot + '\*')) { `$observedKind = 'system' }
-elseif ((Split-Path -Leaf `$observedLocation) -like 'OrbitFixture*') { `$observedKind = 'other-fixture' }
-elseif ((Split-Path -Leaf `$observedLocation) -eq 'VENKY installation test') { `$observedKind = 'installation' }
-Set-Content -LiteralPath `$marker -Value `$observedKind
-if (`$observedKind -ne 'correct-directory') { exit 1 }
-Add-Content -LiteralPath (Join-Path `$fixturePath 'fixture.txt') -Value native
-git status --porcelain | Set-Content -LiteralPath (Join-Path `$fixturePath '.git/qa-result')
-"@
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
     Send-VerifiedAppKeys '{ESC}'
     Send-VerifiedAppKeys '^k'
     Start-Sleep -Seconds 1
@@ -134,17 +113,34 @@ git status --porcelain | Set-Content -LiteralPath (Join-Path `$fixturePath '.git
     }
     if (!$created) { throw 'No new application terminal process observed' }
     Start-Sleep -Seconds 2
-    $command = 'powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ' + $encoded
-    Send-VerifiedAppKeys ((ConvertTo-SendKeysLiteral $command) + '{ENTER}')
+    $marker = Join-Path $fixture '.git/qa-cwd'
     $result = Join-Path $fixture '.git/qa-result'
-    for ($attempt = 0; $attempt -lt 12 -and !(Test-Path -LiteralPath $result); $attempt++) { Start-Sleep -Seconds 1 }
+    function Send-ShellCommand([string]$Command) {
+        # Send complete logical chunks so a software renderer can catch up.
+        for ($offset = 0; $offset -lt $Command.Length; $offset += 16) {
+            $length = [Math]::Min(16, $Command.Length - $offset)
+            Send-VerifiedAppKeys (ConvertTo-SendKeysLiteral $Command.Substring($offset,$length))
+            Start-Sleep -Milliseconds 120
+        }
+        Send-VerifiedAppKeys '{ENTER}'
+    }
+    $readCwd = 'Set-Content "' + $marker + '" $pwd.Path'
+    Send-ShellCommand $readCwd
+    for ($attempt = 0; $attempt -lt 10 -and !(Test-Path -LiteralPath $marker); $attempt++) { Start-Sleep -Seconds 1 }
+    if (!(Test-Path -LiteralPath $marker)) { throw 'The shell did not record its working directory' }
+    $expectedLocation = $fixture.Replace('\\?\','').Replace('/', '\').TrimEnd('\')
+    $observed = (Get-Content -LiteralPath $marker -Raw).Trim().Replace('\\?\','').Replace('/', '\').TrimEnd('\')
+    if ($observed -ine $expectedLocation) {
+        $kind = if ($observed -ieq $env:USERPROFILE) { 'home' } elseif ($observed -like ($env:SystemRoot + '\*')) { 'system' }
+            elseif ((Split-Path -Leaf $observed) -eq 'VENKY installation test') { 'installation' } else { 'other' }
+        throw "Terminal used a different folder ($kind)"
+    }
+    Send-ShellCommand 'Add-Content fixture.txt native'
+    Send-ShellCommand 'git status --porcelain > .git/qa-result'
+    for ($attempt = 0; $attempt -lt 10 -and !(Test-Path -LiteralPath $result); $attempt++) { Start-Sleep -Seconds 1 }
     if (!(Test-Path -LiteralPath $result) -or (Get-Content -LiteralPath $result -Raw).TrimEnd() -cne ' M fixture.txt' -or
         'native' -cnotin @(Get-Content -LiteralPath (Join-Path $fixture 'fixture.txt'))) {
-        $marker = Join-Path $fixture '.git/qa-started'
-        if (!(Test-Path -LiteralPath $marker)) { throw 'The shell did not start the inline command' }
-        $observedKind = (Get-Content -LiteralPath $marker -Raw).Trim()
-        if ($observedKind -ne 'correct-directory') { throw "Terminal used a different folder ($observedKind)" }
-        throw 'The command started in the expected folder but the tracked edit was unverified'
+        throw 'The terminal opened in the expected folder, but the tracked edit was unverified'
     }
     Write-Output 'Native workspace, terminal command, file write and Git status verified'
 }
