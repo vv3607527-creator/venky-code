@@ -88,3 +88,24 @@ The six visual comparisons ran once each in WebKit; baseline generation for the 
 | `scripts/qa/surfaces.spec.ts` | website only, touch WebKit 1024x1366 | 1 |
 
 **Total omitted measured executions: 150.** No source test restoration is needed for these cases. The workflow condition is the coverage fix.
+
+## Phase 4 results
+
+The [restored strict regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50639198563) at `45fd1b8` completed all 12 jobs: **1,720 first-attempt passes, one expected skip, zero failures, zero retries, zero flaky cases**. All eight desktop shards emitted actual per-test JSON identities. Chromium passed 914, WebKit passed 656 with one skip, website Chrome and WebKit passed 48 each, sanitizer passed 48, and the six visual comparisons passed. The two reference-generation checks also passed separately and are excluded from the denominator.
+
+The first run used relative output names for the extras reports, which resulted in those inventory-print steps being skipped despite successful test runs. The [extras-only retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50639527517) at `505a99f` uses absolute runner-temp JSON paths. All four jobs passed again and printed the 150 exact identities with one attempt per execution. These repeats are evidence for inventory completeness and are not added to the 1,720 aggregate.
+
+The [execution ledger](qa-browser-inventory.tsv) contains 1,721 unique browser/project/file/title combinations. Phase 4 columns are from actual Playwright reports and job logs. Earlier desktop columns are reconstructed from the unchanged test discovery configs, source-level test declaration comparison, and published shard totals because the historical dot reporter did not retain per-case identities. The historical extras set is verified from the exact website source/profile matrix and sanitizer and visual job logs. The two new test definitions are marked as undiscovered in the baseline. The ledger reconciles 1,716 historical passes, one skip, 1,570 Phase 3 passes and one skip, and 1,720 Phase 4 passes and one skip.
+
+| Scope | Baseline passed | Phase 3 passed | Phase 4 passed |
+| --- | ---: | ---: | ---: |
+| Desktop Chromium | 912 | 914 | 914 |
+| Desktop WebKit | 654 | 656 | 656 |
+| Website Chrome | 48 | 0 | 48 |
+| Website WebKit | 48 | 0 | 48 |
+| Sanitizer (both engines) | 48 | 0 | 48 |
+| Candidate visual/mobile comparison | 6 | 0 | 6 |
+| Total | 1,716 | 1,570 | 1,720 |
+| Expected WebKit skip | 1 | 1 | 1 |
+
+No source test was removed to achieve this result. The strict workflow now prints the actual execution inventory and validates its count against the Playwright totals, in addition to enforcing the normal test exit status.
