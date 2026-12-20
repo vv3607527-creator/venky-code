@@ -433,7 +433,7 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: '1'
           ASTRO_TELEMETRY_DISABLED: '1'
-        run: bash scripts/qa/phase5-security-preview.sh
+        run: bash scripts/qa/phase5-compatible-preview.sh
 
   dashboard:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && inputs.lab == 'dashboard'
