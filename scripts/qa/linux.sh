@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Source the release check so the validated process is still alive for sampling.
+# A virtual X display has no DMA-BUF target on the Ubuntu x64 host.
+if [[ ${QA_LABEL:-} == linux && ${QA_INTERACT:-false} == true ]]; then
+  export WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
 source scripts/release/check-linux.sh
 ps -p "$pid" -o pid,comm,etime,%cpu,rss | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 if [[ ${QA_CAPTURE:-false} == true ]]; then
@@ -13,6 +17,7 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
   mkdir -p "$out"
   xdotool windowfocus --sync "$window"
   [[ $(xdotool getwindowfocus) == "$window" ]]
+  xdotool key --clearmodifiers Escape
   sleep 1
   shot="$out/${QA_LABEL}-settings.png"
   visible=false
@@ -25,6 +30,12 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     if command -v magick >/dev/null; then magick import -window "$window" "$shot"
     else import -window "$window" "$shot"; fi
     words=$(tesseract "$shot" stdout --psm 11 2>/dev/null)
+    if [[ $attempt == 2 || $attempt == 5 ]]; then
+      identify -format 'Window %wx%h range %[min]-%[max] stddev %[standard-deviation]\\n' "$shot" || true
+      for token in venky project settings appearance general update task welcome keyboard preferences new chat provider agent; do
+        if grep -iq "$token" <<<"$words"; then echo "Visible landmark $token"; fi
+      done
+    fi
     if grep -Eiq 'settings|general' <<<"$words" && grep -Eiq 'appearance|providers|skills|updates' <<<"$words"; then
       visible=true
       echo "Settings visible at sample $attempt"
