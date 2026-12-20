@@ -14,7 +14,7 @@ cache=$(gh api "repos/$repo/actions/cache/usage" --jq .active_caches_size_in_byt
 echo "QA $repo $ref $1 • cache $cache bytes"
 gh api "repos/$repo/actions/artifacts?per_page=100" --jq '"Active bytes in last 100 artifacts: " + (([.artifacts[]|select(.expired==false)|.size_in_bytes]|add // 0)|tostring)'
 case "${2:---check}" in
-  --check) exit 0;;
+  --check) exit 0 ;;
   --dispatch)
     params=()
     case "$1" in

@@ -1,6 +1,6 @@
 # Screenshot review · 20 December 2026 UTC
 
-[The hosted evidence check](https://github.com/vv3607527-creator/venky-code/actions/runs/50595660871) inspected **37 images** from 17 groups on this branch. Files stayed on hosted runners and in short-lived GitHub storage. These tables retain the measurements, recognized keywords and provenance after the images expire. No raw OCR text, tokens, binaries or authenticated screen data is included.
+[The hosted evidence check](https://github.com/vv3607527-creator/venky-code/actions/runs/50596344755) inspected **37 images** from 17 groups on this branch. Files stayed on hosted runners and in short-lived GitHub storage. These tables retain the measurements, recognized keywords and provenance after the images expire. No raw OCR text, tokens, binaries or authenticated screen data is included.
 
 **Reading the results.** Dimensions, grayscale spread, blank-image detection and a short allowlist of OCR terms help identify missing or wrong pages. They cannot prove pixel-perfect layouts, contrast compliance or human usability. WebKit baseline comparison is separate. Only the native groups show scoped desktop application windows from the new jobs. Unprefixed Linux and Windows groups are older development launches. The simulator group is the marketing site. The companion-safari group is the web companion. Android images are native UI with offline demo content.
 
@@ -8,6 +8,8 @@
 
 | Group | Source run and QA revision | Temporary evidence and expiry |
 |---|---|---|
+| native-windows | [50595976091](https://github.com/vv3607527-creator/venky-code/actions/runs/50595976091) · [`302acb8`](https://github.com/vv3607527-creator/venky-code/commit/302acb8188c5ad284ba405b18b6f30c8ae1b7e38) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50595976091/artifacts/17353189674) · 2026-12-21 07:23:38 UTC |
+| native-linux | [50595519176](https://github.com/vv3607527-creator/venky-code/actions/runs/50595519176) · [`039e253`](https://github.com/vv3607527-creator/venky-code/commit/039e25378885aa9cab3933e62d99eb7219e11b9e) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50595519176/artifacts/17353402785) · 2026-12-21 07:18:45 UTC |
 | native-macos-15-intel | [50593415268](https://github.com/vv3607527-creator/venky-code/actions/runs/50593415268) · [`9954ed8`](https://github.com/vv3607527-creator/venky-code/commit/9954ed8732a9f60b37d5036785bf24bea3a0a73a) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50593415268/artifacts/17353741136) · 2026-12-21 07:15:08 UTC |
 | native-linux-arm | [50595009577](https://github.com/vv3607527-creator/venky-code/actions/runs/50595009577) · [`cb0c1a4`](https://github.com/vv3607527-creator/venky-code/commit/cb0c1a4777c77c4f7c507426f8dfed704ce9eed1) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50595009577/artifacts/17353292650) · 2026-12-21 07:13:13 UTC |
 | native-fedora | [50595009577](https://github.com/vv3607527-creator/venky-code/actions/runs/50595009577) · [`cb0c1a4`](https://github.com/vv3607527-creator/venky-code/commit/cb0c1a4777c77c4f7c507426f8dfed704ce9eed1) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50595009577/artifacts/17353213227) · 2026-12-21 07:13:09 UTC |
@@ -18,8 +20,6 @@
 | companion-safari | [50593117304](https://github.com/vv3607527-creator/venky-code/actions/runs/50593117304) · [`49cadb0`](https://github.com/vv3607527-creator/venky-code/commit/49cadb0d927246ecfa781ed403e649ecc6c9b872) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50593117304/artifacts/17353190638) · 2026-12-21 06:56:51 UTC |
 | visual | [50593567879](https://github.com/vv3607527-creator/venky-code/actions/runs/50593567879) · [`9253b89`](https://github.com/vv3607527-creator/venky-code/commit/9253b89b9caf3b66798fe95f2a2b8ef768124022) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50593567879/artifacts/17352887392) · 2026-12-21 06:56:33 UTC |
 | native-windows-arm | [50588381747](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747) · [`4c843e8`](https://github.com/vv3607527-creator/venky-code/commit/4c843e840837772623ced0b21f40fe5683ffbc06) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747/artifacts/17350248832) · 2026-12-21 05:57:04 UTC |
-| native-linux | [50588381747](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747) · [`4c843e8`](https://github.com/vv3607527-creator/venky-code/commit/4c843e840837772623ced0b21f40fe5683ffbc06) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747/artifacts/17351130288) · 2026-12-21 05:56:51 UTC |
-| native-windows | [50588381747](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747) · [`4c843e8`](https://github.com/vv3607527-creator/venky-code/commit/4c843e840837772623ced0b21f40fe5683ffbc06) | [Scoped capture](https://github.com/vv3607527-creator/venky-code/actions/runs/50588381747/artifacts/17350567924) · 2026-12-21 05:56:50 UTC |
 | windows | [50474033331](https://github.com/vv3607527-creator/venky-code/actions/runs/50474033331) | Historical evidence |
 | windows-arm | [50474033331](https://github.com/vv3607527-creator/venky-code/actions/runs/50474033331) | Historical evidence |
 | linux-arm | [50474033331](https://github.com/vv3607527-creator/venky-code/actions/runs/50474033331) | Historical evidence |
@@ -44,7 +44,7 @@
 |linux-arm/linux-aarch64.png|1440×940|22–241|venky, projects, chat, search, code, task|
 |native-debian/debian-settings.png|1440×940|28–255|github, settings, projects, tasks, general, appearance, task, agent|
 |native-fedora/fedora-settings.png|1440×940|28–255|github, settings, projects, general, appearance, agent|
-|native-linux/linux-settings.png|1440×940|23–255|github, settings, projects, tasks, general, appearance, task, agent|
+|native-linux/linux-settings.png|1440×940|28–255|github, settings, projects, tasks, general, appearance, task, agent|
 |native-linux-arm/linux-arm-settings.png|1440×940|28–255|github, settings, projects, general, appearance, agent|
 |native-macos-15/mac-arm64.png|1024×681|0–241|projects, chat, search, task|
 |native-macos-15-intel/mac-x86_64.png|1440×940|0–241|venky, projects, chat, search, code, task|
