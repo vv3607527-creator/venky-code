@@ -15,6 +15,9 @@ import re,sys
 s=open(sys.argv[1]).read()
 terms=['timed out','timeout','not found','failed','unavailable','missing','invalid','not signed in','permission','denied','untrusted','security','keychain','codesign','openssl','import','certificate','identity','passphrase','mac verification','axe','button','home','simulator','device','argument','usage','settings','model','no models','no available','catalog','connection','process','exit','killed','terminated','authentication','sign in','login','parse','decode','command','empty','config','stream','service','xpc','transport','unknown']
 for line in s.split('panicked at')[-1].splitlines()[1:4]:
+    if 'Err' in line and 'panicked' not in line:
+        for hint in ['Pi exited','Pi sent','Pi closed','Pi model','Pi discovery','OpenCode model','did not','CLI','unavailable','empty','no models','error']:
+            if hint in line: print('Known error indicator:',hint)
     print('Diagnostic terms:',*re.findall(r'\b(?:'+'|'.join(terms)+r')\b',line.lower())[:18])
 PY
   fi
@@ -63,7 +66,7 @@ PY
   export DISABLE_TELEMETRY=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 OPENCODE_DISABLE_AUTOUPDATE=1
   mkdir "$VENKYCODE_SMOKE_CWD"
   npm install --prefix "$RUNNER_TEMP/providers" --no-fund --no-audit --ignore-scripts \
-    @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.353 opencode-ai@1.19.6 @mariozechner/pi-coding-agent@0.73.1
+    @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.353 opencode-ai@1.19.6 @earendil-works/pi-coding-agent@1.10.0
   export PATH="$RUNNER_TEMP/providers/node_modules/.bin:$PATH"
   (cd "$RUNNER_TEMP/providers/node_modules/@anthropic-ai/claude-code" && node install.cjs)
   (cd "$RUNNER_TEMP/providers/node_modules/opencode-ai" && node postinstall.mjs)
@@ -77,14 +80,29 @@ PY
   mkdir "$PI_CODING_AGENT_DIR"
   echo '{"providers":{"fixture":{"baseUrl":"http://127.0.0.1:1/v1","api":"openai-completions","apiKey":"fixture","models":[{"id":"offline","name":"Fixture"}]}}}' > "$PI_CODING_AGENT_DIR/models.json"
   check installed_pi_lists_models_without_prompting
-  check installed_opencode_catalog_smoke
+  # Prime discovery before the two simultaneous reads to avoid comparing two upstream snapshots.
   export VENKYCODE_OPENCODE_SMOKE_MODEL=$(opencode models | awk '/^opencode\// && !choice { choice=$0 } END {print choice}')
+  check installed_opencode_catalog_smoke
   if [[ -n $VENKYCODE_OPENCODE_SMOKE_MODEL ]]; then
     check installed_opencode_negotiates_selected_model_without_prompt
   else
     echo '::warning::No public model metadata for OpenCode ACP negotiation'
   fi
   check live_installed_agent_update_checks
+  # Additional metadata-only tools are isolated from the core checks above.
+  extra="$RUNNER_TEMP/other-clis"
+  mkdir "$extra"
+  export PATH="$extra/node_modules/.bin:$PATH"
+  npm install --prefix "$extra" --ignore-scripts --no-fund --no-audit @moonshot-ai/kimi-code@2.10.1 @kilocode/cli@7.10.0 @deepseek-ai/dsh@0.3.0-rc.4 @oven/bun-linux-x64@1.5.0 @oh-my-pi/pi-coding-agent@19.8.6
+  ln -s "$extra/node_modules/@oven/bun-linux-x64/bin/bun" "$RUNNER_TEMP/bin/bun"
+  if [[ -f "$extra/node_modules/@kilocode/cli/postinstall.mjs" ]]; then
+    (cd "$extra/node_modules/@kilocode/cli" && node postinstall.mjs)
+  fi
+  export KILO_DISABLE_AUTOUPDATE=true
+  check live_kilo_lists_models
+  check live_dsh_lists_models
+  check installed_kimi_catalog
+  check installed_omp_lists_models_without_prompting
 else
   exit 2
 fi
