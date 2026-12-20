@@ -87,13 +87,26 @@ PY
     bounded 45 xcrun simctl delete "$id" || true
   }
   trap cleanup EXIT
-  if [[ $family == duo ]]; then
-    hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
-    [[ -d $hub ]] || { echo 'Device Hub unavailable'; exit 1; }
-    open "$hub"
+  # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
+  # Launch the UI that is actually installed and preserve the real simctl test
+  # even when GUI activation is unavailable.
+  hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
+  simulator="$developer/Applications/Simulator.app"
+  if [[ -d $hub ]]; then
+    open "$hub" || failed=1
+    for attempt in {1..10}; do
+      if pgrep -x DeviceHub >/dev/null; then break; fi
+      sleep 1
+    done
+    pgrep -x DeviceHub >/dev/null || failed=1
+    echo 'Using installed Xcode Device Hub'
+  elif [[ -d $simulator ]]; then
+    open -a "$simulator" --args -CurrentDeviceUDID "$id" || failed=1
+    echo 'Using installed Simulator application'
+  else
+    echo '::warning::No bundled simulator GUI application; proceeding with simctl'
+    failed=1
   fi
-  # Start Simulator in the console session before accessibility startup.
-  open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$id"
   bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
   bounded 40 xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard >"$RUNNER_TEMP/springboard.log" 2>&1 || failed=1
   tail -n 25 "$RUNNER_TEMP/springboard.log"
