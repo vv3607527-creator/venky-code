@@ -38,29 +38,8 @@ $bytes = [IO.File]::ReadAllBytes($exe)
 $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4)
 if ($machine -ne @{ x64 = 0x8664; arm64 = 0xaa64 }[$arch]) { throw 'Wrong installed PE architecture' }
 Write-Output "Clean install verified. Native executable $exe"
-# Only the hosted ARM64 interaction probe uses WebView2's loopback DevTools endpoint.
-# Restore the launch environment immediately. Shipping binaries and user settings are untouched.
-$previousArgs = $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
-$debugPolicy = $null
-if ($env:QA_WINDOWS_WORKSPACE -eq 'true' -and $arch -eq 'arm64') {
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    $env:QA_WEBVIEW_PORT = [string]$listener.LocalEndpoint.Port
-    $listener.Stop()
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$env:QA_WEBVIEW_PORT"
-    # WebView2 also supports an app-specific policy, useful when the hosted
-    # runner's WebView2 broker does not inherit the process environment.
-    $debugPolicy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-    New-Item -Path $debugPolicy -Force | Out-Null
-    if (Get-ItemProperty -Path $debugPolicy -Name 'venky.exe' -ErrorAction SilentlyContinue) {
-        throw 'Unexpected preexisting WebView2 policy for the synthetic QA application'
-    }
-    New-ItemProperty -Path $debugPolicy -Name 'venky.exe' -Value $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -PropertyType String | Out-Null
-}
-$app = $null
+$app = Start-Process -FilePath $exe -PassThru
 try {
-    $app = Start-Process -FilePath $exe -PassThru
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArgs
     foreach ($delay in 10,20) {
         Start-Sleep -Seconds $delay
         $app.Refresh()
@@ -71,9 +50,7 @@ try {
     }
     if ($env:QA_CAPTURE -eq 'true') { & "$PSScriptRoot/../qa/window.ps1" -Application $app }
 } finally {
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArgs
-    if ($app -and !$app.HasExited) { $app.Kill($true); $app.WaitForExit(10000) | Out-Null }
-    if ($debugPolicy) { Remove-ItemProperty -Path $debugPolicy -Name 'venky.exe' -ErrorAction Stop }
+    if (!$app.HasExited) { $app.Kill($true); $app.WaitForExit(10000) | Out-Null }
     Invoke-Setup $remove '/S'
     # NSIS may relaunch from TEMP so its own executable can be removed.
     for ($i = 0; $i -lt 60; $i++) {

@@ -47,6 +47,7 @@ jobs:
       QA_LABEL: ${{ matrix.id }}
       QA_INTERACT: ${{ matrix.reuse || startsWith(inputs.lane, 'windows-ui') }}
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') }}
+      QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && startsWith(inputs.lane, 'windows-ui') && '49220' || '' }}
       PUBLISHING: 'false'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.
       CARGO_PROFILE_RELEASE_LTO: 'false'
@@ -88,6 +89,23 @@ jobs:
         run: |
           npm ci --no-audit
           npm run test:release
+          if [[ -n "$QA_WEBVIEW_PORT" ]]; then
+            # The installed-app automation lane embeds loopback debugging only
+            # in this disposable build. The release config in git stays intact.
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const file='src-tauri/tauri.conf.json';
+          const config=JSON.parse(readFileSync(file,'utf8'));
+          const port=Number(process.env.QA_WEBVIEW_PORT);
+          if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.PUBLISHING !== 'false' ||
+              process.env.EXPECTED_ARCH !== 'arm64' || port !== 49220) throw Error('Unexpected hosted QA context');
+          Object.assign(config.app.windows[0],{
+            devtools:true,
+            additionalBrowserArgs:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port
+          });
+          writeFileSync(file,JSON.stringify(config,null,2)+'\n');
+          NODE
+          fi
           node scripts/release/build.mjs
           mkdir assets
           cp release/${{ steps.version.outputs.version }}/* assets/
