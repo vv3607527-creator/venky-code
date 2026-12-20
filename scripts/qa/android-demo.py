@@ -39,3 +39,9 @@ adb('shell','input','keyevent','HOME')
 adb('shell','am','start','-W','-n','com.aicodeking.venky/.MainActivity')
 find('simplewebauthn')
 print('Native demo task retained across background and resume')
+
+# Demo host replies locally. Verify a denied tool request clears without running it.
+find('Deny',True)
+find('nothing ran')
+capture('response')
+print('Native demo denial reached the simulated reply')
