@@ -24,15 +24,57 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
   echo 'Settings keyboard shortcut and rendered navigation verified'
   xdotool key Escape
   sleep 1
+  # "Open a project before starting a terminal" also contains "terminal".
+  # Prove the shell's working directory and side effect in an empty runner project.
+  fixture=$(mktemp -d /tmp/OrbitFixtureXXXXXX)
+  git init -q "$fixture"
+  echo baseline > "$fixture/fixture.txt"
+  git -C "$fixture" add fixture.txt
+  git -C "$fixture" -c user.name=Fixture -c user.email=qa@example.invalid commit -qm baseline
+  focus() {
+    [[ $(xdotool getwindowfocus) == "$window" && $(xdotool getwindowpid "$window") == "$pid" ]]
+  }
+  read_window() {
+    local temp
+    temp=$(mktemp --suffix=.png)
+    if command -v magick >/dev/null; then magick import -window "$window" "$temp"
+    else import -window "$window" "$temp"; fi
+    tesseract "$temp" stdout --psm 11 2>/dev/null
+  }
+  focus
+  xdotool key --clearmodifiers ctrl+k
+  sleep 1
+  xdotool type --delay 55 'Open project'
+  xdotool key Return
+  sleep 1
+  focus
+  words=$(read_window)
+  grep -Eiq 'project folder|open project|browse' <<<"$words" || { echo '::error::Open project dialog missing'; exit 1; }
+  xdotool type --delay 45 "$fixture"
+  xdotool key Return
+  sleep 4
+  focus
+  words=$(read_window)
+  for token in orbit fixture project terminal chat task agent choose; do
+    if grep -iq "$token" <<<"$words"; then echo "Workspace landmark $token"; fi
+  done
   xdotool key --clearmodifiers ctrl+j
-  sleep 3
-  temp=$(mktemp --suffix=.png)
-  if command -v magick >/dev/null; then magick import -window "$window" "$temp"
-  else import -window "$window" "$temp"; fi
-  if tesseract "$temp" stdout --psm 11 2>/dev/null | grep -Ei 'terminal|bash|zsh' >/dev/null; then
-    echo 'Terminal drawer text detected'
-  else
-    echo '::warning::Terminal drawer could not be confirmed by OCR'
+  sleep 4
+  focus
+  # The command cannot write outside the fixture if the shell starts elsewhere.
+  xdotool type --delay 35 "cd . && test \"\$PWD\" = '$fixture' && echo native >> fixture.txt && git status --porcelain > .git/qa-result"
+  xdotool key Return
+  for n in {1..14}; do [[ -s $fixture/.git/qa-result ]] && break; sleep 1; done
+  if [[ ! -s $fixture/.git/qa-result ]]; then
+    words=$(read_window)
+    for token in orbit fixture project terminal bash command open agent chat starting; do
+      if grep -iq "$token" <<<"$words"; then echo "Terminal landmark $token"; fi
+    done
+    echo "::error::No terminal marker in fixture"
+    exit 1
   fi
+  grep -Fxq ' M fixture.txt' "$fixture/.git/qa-result"
+  grep -Fxq native "$fixture/fixture.txt"
+  echo 'Native workspace, terminal command, file write and Git status verified'
   kill -0 "$pid"
 fi
