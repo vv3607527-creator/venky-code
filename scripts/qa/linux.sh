@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+qa_script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Source the release check so the validated process is still alive for sampling.
 # A virtual X display has no DMA-BUF target on the Ubuntu x64 host.
 if [[ ${QA_LABEL:-} == linux && ${QA_INTERACT:-false} == true ]]; then
@@ -96,7 +97,7 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     fi
     focus
     xdotool key --clearmodifiers Escape
-    timeout 18 /usr/bin/python3 scripts/qa/linux-accessibility.py
+    timeout 18 /usr/bin/python3 "$qa_script_dir/linux-accessibility.py"
     focus
   fi
   xdotool type --delay 45 "$fixture"
