@@ -3448,6 +3448,12 @@ test('Go to anything keeps the project dialog plate visible after switching from
   await page.keyboard.press('Escape');
   await expect(settingsPage(page)).toBeHidden();
 
+  // The first Escape may arrive while the lazy Settings module is still loading.
+  await page.keyboard.press('ControlOrMeta+,');
+  await expect(settingsPage(page).getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settingsPage(page)).toBeHidden();
+
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.locator('#dialog');
   await dialog.getByRole('textbox', { name: 'Search tasks and commands' }).fill('Open project');
