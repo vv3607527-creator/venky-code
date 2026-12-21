@@ -107,6 +107,17 @@ PY
   read -r runtime device_type <<<"$selection"
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+  if [[ $family == duo && ${LAB:-} == sim-duo-headless ]]; then
+    # Compile the real helper before boot to distinguish a toolchain failure from
+    # the simulator's CPU load. Rust still builds and signs its own helper.
+    helper_status=0
+    started=$SECONDS
+    bounded 120 xcrun --sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 \
+      -mios-simulator-version-min=17.0 -framework Foundation -framework IOKit \
+      src-tauri/src/simulator/duo_helper.m -o "$RUNNER_TEMP/qa-duo-helper" || helper_status=$?
+    printf 'SIMULATOR_PROBE clang-before-boot exit=%s duration=%ss\n' "$helper_status" "$((SECONDS - started))"
+    if (( helper_status != 0 )); then failed=1; fi
+  fi
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
     # Fresh host, synthetic simulator data, bounded service log output.
