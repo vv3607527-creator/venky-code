@@ -125,3 +125,19 @@ The [strict candidate run](https://github.com/vv3607527-creator/venky-code/actio
 | **Total** | **1,720** | **0** | **1** | **0 / 0** |
 
 The unchanged WebKit skip is the native appearance/reduced-transparency case requiring the Chromium DevTools Protocol. The [execution ledger](qa-browser-inventory.tsv) now records the Phase 5 result alongside the earlier three inventories. Later Phase 5 commits update hosted diagnostics only and do not change browser suites, application source, manifests or dependency resolution.
+
+## Phase 5 follow-up
+
+The [strict browser regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50739892566) at [9ae2f15](https://github.com/vv3607527-creator/venky-code/commit/9ae2f15dbaa31913bca81d6d862104722f69c778) completed all 12 jobs. The ledger matches the identities and outcomes of all 1,721 Phase 5 records. The only additions are `tests/ui.spec.ts` — “Go to anything keeps the project dialog plate visible after switching from the command palette” in Chromium and WebKit. The two visual reference-generation tests passed outside these candidate counts.
+
+| Scope | Phase 5 passes | Follow-up passes | Follow-up expected skips |
+| --- | ---: | ---: | ---: |
+| Desktop Chromium | 914 | 915 | 0 |
+| Desktop WebKit | 656 | 657 | 1 |
+| Website Chrome | 48 | 48 | 0 |
+| Website WebKit | 48 | 48 | 0 |
+| Sanitizer | 48 | 48 | 0 |
+| Candidate visual and responsive comparisons | 6 | 6 | 0 |
+| **Total** | **1,720** | **1,722** | **1** |
+
+The [preceding strict run](https://github.com/vv3607527-creator/venky-code/actions/runs/50737840115) reported 1,721 passes, one failed WebKit tool-activity test, and the expected skip. The clock setup tried to pause at a virtual timestamp that had already elapsed by the time the command ran. The test now schedules that target 30 virtual seconds ahead before starting any tool activity. All assertions stayed intact and the [focused WebKit check](https://github.com/vv3607527-creator/venky-code/actions/runs/50739892565) passed three repetitions. The full rerun finished with zero failures, retries or flaky cases. [Updated execution ledger](qa-browser-inventory.tsv)

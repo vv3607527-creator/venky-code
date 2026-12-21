@@ -102,3 +102,7 @@ KaTeX changed independently in [ee2125e](https://github.com/vv3607527-creator/ve
 | Website `astro@7.4.7` | Inherits SVGO only after the direct remediation. The site's tested configuration emits static pages. The residual dependency is used in the site build. |
 
 The owner selected the supported parent ranges for the remaining advisories. No out-of-range overrides or force fixes were applied. Verify the next supported parent releases against this table. Build inputs that reach matcher or SVG transformations remain the relevant exposure for the residual findings.
+
+### Follow-up audit
+
+The [follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094) confirmed four moderate mobile entries and four moderate website entries, with zero findings in desktop and relay. Zod 4.6.7 is still confined to the mobile development graph, and Expo CLI 58.1.18 has no Zod edge. All supported ranges and dependency lockfiles match the Phase 5 candidate. No force fix or override was applied.
