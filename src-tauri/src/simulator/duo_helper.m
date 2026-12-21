@@ -327,7 +327,7 @@ static CGPoint uiToNative(CGPoint p, int rotation, double width, double height) 
     }
 }
 static int listElements(unsigned display, double width, double height, int rotation) {
-    enum { kLabel = 2001, kFrame = 2003, kLimit = 400 };
+    enum { kLabel = 2001, kFrame = 2003, kTraits = 2004, kLimit = 400 };
     if (!dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime", RTLD_NOW)) return 1;
     Class element = NSClassFromString(@"AXUIElement");
     if (!element) return 1;
@@ -363,7 +363,14 @@ static int listElements(unsigned display, double width, double height, int rotat
                 same = again && ([again isEqual:item] || [axString(again, kLabel) isEqualToString:label]);
             }
             if (!same) continue;
-            [found addObject:@{ @"label": label, @"frame": @[ @(frame.origin.x), @(frame.origin.y), @(frame.size.width), @(frame.size.height) ], @"ui": ui ? @YES : @NO }];
+            // Preserve a control's native button or launch-icon trait when AXe misses it.
+            // AXRuntime trait bits are documented in idb's AXTraits.h.
+            NSNumber *traits = [item respondsToSelector:@selector(numberWithAXAttribute:)]
+                ? ((id (*)(id, SEL, long))objc_msgSend)(item, @selector(numberWithAXAttribute:), kTraits)
+                : nil;
+            BOOL isButton = [traits isKindOfClass:[NSNumber class]] &&
+                (traits.unsignedLongLongValue & ((1ULL << 0) | (1ULL << 22))) != 0;
+            [found addObject:@{ @"label": label, @"frame": @[ @(frame.origin.x), @(frame.origin.y), @(frame.size.width), @(frame.size.height) ], @"ui": ui ? @YES : @NO, @"button": @(isButton) }];
             break;
         }
     }

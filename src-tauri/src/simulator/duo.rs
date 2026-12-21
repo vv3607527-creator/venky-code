@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{json, parse_devices, valid_udid, xcrun, Size, QUICK};
+use super::{json, parse_devices, tree::DisplayElement, valid_udid, xcrun, Size, QUICK};
 use crate::workspace::{checked, run_process};
 
 const MIN_RUNTIME: [u64; 2] = [27, 1];
@@ -258,12 +258,12 @@ pub fn helper(udid: &str, args: &[String]) -> Result<String, String> {
 /// simulator: AXe frames SpringBoard's icon list on the inner display in the list's own
 /// space (the inner Settings icon came back at the cover's 22.7, 52) and misses most of
 /// an app's elements there.
-pub fn elements(udid: &str, display: &Display) -> Result<Vec<(String, [f64; 4])>, String> {
+pub(super) fn elements(udid: &str, display: &Display) -> Result<Vec<DisplayElement>, String> {
     let _hinge = HINGE.lock().unwrap_or_else(PoisonError::into_inner);
     let (w, h) = display.native;
     parse_elements(&helper(udid, &["elements".into(), display.id.to_string(), w.to_string(), h.to_string(), display.rotation.to_string()])?, display)
 }
-fn parse_elements(output: &str, display: &Display) -> Result<Vec<(String, [f64; 4])>, String> {
+fn parse_elements(output: &str, display: &Display) -> Result<Vec<DisplayElement>, String> {
     Ok(serde_json::from_str::<Vec<Value>>(output.trim())
         .map_err(|e| format!("The iPhone Duo helper returned unreadable elements: {e}"))?
         .iter()
@@ -271,7 +271,11 @@ fn parse_elements(output: &str, display: &Display) -> Result<Vec<(String, [f64; 
             let f = e["frame"].as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?;
             let frame = f.try_into().ok()?;
             // SpringBoard answers in native points, apps in interface points.
-            Some((e["label"].as_str()?.to_string(), if e["ui"] == true { frame } else { rect_to_ui(display.rotation, display.native, frame) }))
+            Some(DisplayElement {
+                label: e["label"].as_str()?.to_string(),
+                frame: if e["ui"] == true { frame } else { rect_to_ui(display.rotation, display.native, frame) },
+                is_button: e["button"] == true,
+            })
         })
         .collect())
 }
@@ -447,8 +451,11 @@ mod tests {
         }
         assert_eq!(rect_to_ui(90, (669.0, 951.0), [52.0, 417.0, 86.0, 68.0]), [466.0, 52.0, 68.0, 86.0]);
         // The helper's `elements` output (live, open home screen) lands in interface points.
-        let found = parse_elements(r#"[{"label":"Settings","frame":[52,417,86,68],"ui":false},{"label":"About","frame":[340,303.5,527,52],"ui":true},{"label":"x","frame":[1,2]}]"#, &inner).unwrap();
-        assert_eq!(found, [("Settings".to_string(), [466.0, 52.0, 68.0, 86.0]), ("About".to_string(), [340.0, 303.5, 527.0, 52.0])]);
+        let found = parse_elements(r#"[{"label":"Settings","frame":[52,417,86,68],"ui":false,"button":true},{"label":"About","frame":[340,303.5,527,52],"ui":true},{"label":"x","frame":[1,2]}]"#, &inner).unwrap();
+        assert_eq!(found, [
+            DisplayElement { label: "Settings".into(), frame: [466.0, 52.0, 68.0, 86.0], is_button: true },
+            DisplayElement { label: "About".into(), frame: [340.0, 303.5, 527.0, 52.0], is_button: false },
+        ]);
         assert!(parse_elements("duoctl-helper: oops", &inner).is_err());
     }
     #[test]
