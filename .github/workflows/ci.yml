@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -82,13 +82,13 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
   native:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust' || inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control' || inputs.lab == 'windows-pty')
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'native' || inputs.lab == 'extras-rust' || inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-headless' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control' || inputs.lab == 'windows-pty')
     name: Native library (${{ matrix.os }}${{ matrix.sim_case && format(', {0}', matrix.sim_case) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || inputs.lab == 'windows-pty' && '["windows-2022","windows-11-arm"]' || (inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated') && '["xcode-27"]' || inputs.lab == 'sim-host-control' && '["macos-26"]' || inputs.lab == 'sim-rust' && '["macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
-        sim_case: ${{ fromJSON(inputs.lab == 'sim-isolated' && '["live_booted_simulator_answers_every_call","live_agent_loop_sees_points_and_acts","live_duo_folds_shows_both_displays_and_taps_the_inner_one","live_duo_taps_by_label_and_point_on_the_inner_display"]' || (inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control') && '["live_booted_simulator_answers_every_call","live_agent_loop_sees_points_and_acts"]' || '[""]') }}
+        os: ${{ fromJSON(inputs.lab == 'native' && '["ubuntu-22.04","ubuntu-24.04-arm","windows-2022","windows-11-arm","macos-15","macos-15-intel"]' || inputs.lab == 'windows-pty' && '["windows-2022","windows-11-arm"]' || (inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-headless' || inputs.lab == 'sim-phone-isolated') && '["xcode-27"]' || inputs.lab == 'sim-host-control' && '["macos-26"]' || inputs.lab == 'sim-rust' && '["macos-15","macos-15-intel"]' || '["ubuntu-22.04"]') }}
+        sim_case: ${{ fromJSON((inputs.lab == 'sim-isolated' || inputs.lab == 'sim-headless') && '["live_booted_simulator_answers_every_call","live_agent_loop_sees_points_and_acts","live_duo_folds_shows_both_displays_and_taps_the_inner_one","live_duo_taps_by_label_and_point_on_the_inner_display"]' || (inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control') && '["live_booted_simulator_answers_every_call","live_agent_loop_sees_points_and_acts"]' || '[""]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -122,8 +122,8 @@ jobs:
       - name: Exercise opt-in fixtures on a disposable Linux runner
         if: inputs.lab == 'extras-rust'
         run: bash scripts/qa/opt-in.sh
-      - if: inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control'
-        timeout-minutes: ${{ (inputs.lab == 'sim-isolated' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control') && 25 || 50 }}
+      - if: inputs.lab == 'tools-rust' || inputs.lab == 'sim-rust' || inputs.lab == 'xcode-rust' || inputs.lab == 'sim-isolated' || inputs.lab == 'sim-headless' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control'
+        timeout-minutes: ${{ (inputs.lab == 'sim-isolated' || inputs.lab == 'sim-headless' || inputs.lab == 'sim-phone-isolated' || inputs.lab == 'sim-host-control') && 25 || 50 }}
         env:
           LAB: ${{ inputs.lab }}
           QA_SIM_CASE: ${{ matrix.sim_case }}
