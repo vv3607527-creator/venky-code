@@ -49,12 +49,18 @@ if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone
   axe --version
   bounded() {
     python3 - "$@" <<'PY'
-import subprocess,sys
+import os,signal,subprocess,sys
 seconds,*args=sys.argv[1:]
+process=subprocess.Popen(args,start_new_session=True)
 try:
-    sys.exit(subprocess.run(args,timeout=int(seconds)).returncode)
+    sys.exit(process.wait(timeout=int(seconds)))
 except subprocess.TimeoutExpired:
-    print(f"Timed out after {seconds}s: {' '.join(args)}",file=sys.stderr)
+    print(f"Timed out after {seconds}s: {' '.join(args)}",file=sys.stderr,flush=True)
+    try:
+        os.killpg(process.pid,signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
     sys.exit(124)
 PY
   }
@@ -93,6 +99,7 @@ PY
 )
   read -r runtime device_type <<<"$selection"
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
+  cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
     # Fresh host, synthetic simulator data, bounded service log output.
@@ -102,7 +109,8 @@ PY
     bounded 45 xcrun simctl delete "$id" || true
   }
   trap cleanup EXIT
-  cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+  # Boot before displaying the device, so GUI launch does not race CoreSimulator boot.
+  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
   # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
   # Launch the UI that is actually installed and preserve the real simctl test
   # even when GUI activation is unavailable.
@@ -123,7 +131,6 @@ PY
     echo '::warning::No bundled simulator GUI application; proceeding with simctl'
     failed=1
   fi
-  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
   probe() {
     local label=$1
     shift
@@ -138,6 +145,11 @@ PY
   probe inventory xcrun simctl list devices booted -j
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
   probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
+  if [[ $family == phone ]]; then
+    probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
+    probe settings-accessibility axe describe-ui --udid "$id"
+    probe home-button axe button home --udid "$id"
+  fi
   probe accessibility axe describe-ui --udid "$id"
   if [[ $family == duo ]]; then
     probe displays xcrun devicectl device info displays --device "$id" --json-output -
@@ -145,7 +157,10 @@ PY
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
   export VENKY_QA_SIMULATOR="$id"
-  check "$QA_SIM_CASE"
+  # Stream only the exact synthetic simulator case and enforce a process-group deadline.
+  echo "Starting native Rust case $QA_SIM_CASE"
+  bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  grep -Eq '^test result: ok\. 1 passed' "$RUNNER_TEMP/sim-case.log" || failed=1
   exit "$failed"
 elif [[ $RUNNER_OS == macOS ]]; then
   if [[ ${LAB:-} == sim-rust ]]; then

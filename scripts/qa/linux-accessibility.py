@@ -20,11 +20,20 @@ def descendants(root):
 desktop = pyatspi.Registry.getDesktop(0)
 deadline = time.monotonic() + 12
 launched = False
+reported = False
 while time.monotonic() < deadline:
     windows = [
         node for node in descendants(desktop)
         if node.getRole() == pyatspi.ROLE_FRAME and node.name == "VENKY Code"
     ]
+    if not reported:
+        print("AT-SPI applications:", [(n.name, n.getRoleName()) for n in desktop], flush=True)
+        print("AT-SPI frames:", [n.name for n in descendants(desktop) if n.getRole() == pyatspi.ROLE_FRAME], flush=True)
+        if len(windows) == 1:
+            for n in descendants(windows[0]):
+                if n.getState().contains(pyatspi.STATE_SHOWING):
+                    print("AT-SPI visible:", n.getRoleName(), repr(n.name)[:120], flush=True)
+        reported = True
     if len(windows) != 1:
         time.sleep(0.5)
         continue

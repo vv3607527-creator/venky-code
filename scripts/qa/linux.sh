@@ -49,7 +49,7 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
   done
   if [[ $visible != true ]]; then echo '::error::Settings navigation landmarks missing'; exit 1; fi
   echo 'Settings keyboard shortcut and rendered navigation verified'
-  xdotool key Escape
+  xdotool key --clearmodifiers Escape
   sleep 1
   # "Open a project before starting a terminal" also contains "terminal".
   # Prove the shell's working directory and side effect in an empty runner project.
@@ -67,7 +67,21 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     if command -v magick >/dev/null; then magick import -window "$window" "$temp"
     else import -window "$window" "$temp"; fi
     tesseract "$temp" stdout --psm 11 2>/dev/null
+    if [[ $QA_LABEL == linux ]]; then
+      convert "$temp" -colorspace Gray -negate -resize 200% -contrast-stretch 1%x1% png:- | tesseract stdin stdout --psm 6 2>/dev/null
+    fi
+    rm -f "$temp"
   }
+  observe() {
+    local stage=$1 words
+    words=$(read_window)
+    echo "Stage $stage:" >&2
+    for token in "go to anything" "search tasks" "new task" "open project" "project folder" "browse" "settings" "appearance" "keyboard shortcuts" "no matching"; do
+      if grep -iq "$token" <<<"$words"; then echo "  $token" >&2; fi
+    done
+    printf "%s\n" "$words"
+  }
+  observe settings-dismissed >/dev/null
   project_dialog=false
   for attempt in 1 2 3; do
     focus
@@ -76,14 +90,16 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     focus
     xdotool key --clearmodifiers ctrl+k
     sleep 2
+    observe "palette-$attempt" >/dev/null
     xdotool type --delay 80 'Open project'
     sleep 1
+    observe "filtered-$attempt" >/dev/null
     xdotool key Return
     for probe in 1 2 3; do
       sleep 1
       focus
-      words=$(read_window)
-      if grep -Eiq 'project folder|open project|browse' <<<"$words"; then
+      words=$(observe "project-form-$attempt-$probe")
+      if grep -Eiq 'project folder|browse' <<<"$words"; then
         project_dialog=true
         echo "Open project dialog visible on attempt $attempt"
         break 2
@@ -97,7 +113,7 @@ if [[ ${QA_INTERACT:-false} == true ]]; then
     fi
     focus
     xdotool key --clearmodifiers Escape
-    timeout 18 /usr/bin/python3 "$qa_script_dir/linux-accessibility.py"
+    timeout 25 /usr/bin/python3 "$qa_script_dir/linux-accessibility.py"
     focus
   fi
   xdotool type --delay 45 "$fixture"
