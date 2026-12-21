@@ -36,3 +36,24 @@ GitHub Actions job timestamps through the final verification runs on 20 December
 The repository reported **8,583,864,058 bytes in 29 caches** and **558,157,608 bytes in 74 active artifacts**. Six active Phase 4 artifacts total 5,425,160 bytes and contain synthetic visuals. This is current repository metadata, separate from account storage accrual. The account billing usage endpoint returned HTTP 404 and reported the missing OAuth `user` scope. No billing access was added, so an itemized invoice or net account charge could not be inspected.
 
 Additional authorized expenditure was **₹0**. The runner evidence uses public standard GitHub-hosted compute. No larger runners, paid device farms, signing purchases, deployments or billing-limit changes were used. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [Standard runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [Repository Actions history](https://github.com/vv3607527-creator/venky-code/actions)
+
+## Phase 5 usage
+
+Phase 5 used **428.4 elapsed job-minutes** across **76 completed jobs in 35 runs**, including the recorded cancelled and failed attempts. These totals add job start-to-completion intervals from GitHub Actions metadata on standard public runners, count parallel jobs separately and exclude skipped jobs and reporting-only work after the measurement. The cancelled Xcode case ran 40 minutes and one second before completion.
+
+| Standard runner | Completed jobs | Elapsed job-minutes |
+| --- | ---: | ---: |
+| `macos-15` | 7 | 40.6 |
+| `macos-15-intel` | 2 | 19.0 |
+| `macos-26` | 6 | 48.9 |
+| `ubuntu-22.04` | 14 | 54.9 |
+| `ubuntu-24.04` | 27 | 137.7 |
+| `ubuntu-24.04-arm` | 1 | 7.0 |
+| `ubuntu-latest` | 10 | 6.3 |
+| `windows-11-arm` | 3 | 18.6 |
+| `windows-2022` | 2 | 10.8 |
+| `xcode-27` | 4 | 84.8 |
+
+The closing verification snapshot recorded **8,772,138,036 bytes in 31 repository caches**, **573,661,824 bytes in 89 active repository artifacts** and **15,504,216 bytes in 15 Phase 5 synthetic artifacts**. Artifacts had one-day retention. These values are timestamped repository metadata, distinct from account accrual. The account billing endpoint returned HTTP 404 and the authenticated CLI reported missing `user` scope. No change was made to the credential or billing scopes, so the account invoice could not be verified.
+
+**₹0 in new purchases or paid services.** GitHub documents that public standard runner compute is free. No larger runners, paid device accounts, Apple membership, production services or billing limit changes were used. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [Standard runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [Repository runs](https://github.com/vv3607527-creator/venky-code/actions)

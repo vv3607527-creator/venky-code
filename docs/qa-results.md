@@ -1,5 +1,21 @@
 # VENKY Code verification
 
+## Phase 5
+
+**Release readiness remains BLOCKED.** Zod 4.6.7, KaTeX 0.18.2 and Astro 7.4.7 cleared the high Zod, low KaTeX and direct Astro advisories. The final four-area audit reports eight moderate package entries and zero low, high or critical. The supported parent ranges were kept at the owner's direction. [Audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538179) · [Security disposition](qa-security.md#phase-5-disposition)
+
+| Area | Result |
+| --- | --- |
+| Browser | All 12 jobs passed. 1,720 first-attempt passes, one expected skip, zero failures, retries or flaky results. Exact 1,721-record match to Phase 4. [Run](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538099) · [Inventory](qa-browser-inventory.md#phase-5-candidate) |
+| CI, mobile and relay | 169 Node, 57 release-tool, 1,418 Rust, 141 mobile and 17 relay passes. Rust's 58 default ignores are explicit. Lint, typechecks, Expo config and Metro export passed. [CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50646684595) · [Mobile and relay](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538361) |
+| Android and companion | Both Android emulator profiles passed a cold restart into persisted demo mode and uninstall. The first tablet build failed before test and the targeted retry passed. All 10 isolated PWA cases and both branded iOS 26.4 Safari companion profiles passed. [Phone](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538140/job/156272035615) · [Tablet](https://github.com/vv3607527-creator/venky-code/actions/runs/50644739387) · [Fixtures](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538291) · [Safari](https://github.com/vv3607527-creator/venky-code/actions/runs/50646683000) |
+| Windows | x64 foreground workflow passed. ARM64 passed native workspace, shell, file and Git via WebView2. Its direct and interactive-task keyboard paths were infrastructure blocked. Eight ConPTY checks passed. [Desktop](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538170) · [Keyboard control](https://github.com/vv3607527-creator/venky-code/actions/runs/50645580273) · [PTY](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538132) |
+| Linux | Ubuntu ARM64, Fedora and Debian passed the fresh candidate workspace workflow. Ubuntu x64 built and launched, then failed project-dialog checks on the native 22.04 host. [Matrix](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538170) · [Ubuntu x64 retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50647412432) |
+| macOS | Fresh Intel and Apple Silicon packages passed ad-hoc signature, architecture, entitlements inspection, launch and normal quit. Gatekeeper rejected both packages for distribution. [Apple Silicon](https://github.com/vv3607527-creator/venky-code/actions/runs/50645698099) · [Intel](https://github.com/vv3607527-creator/venky-code/actions/runs/50645698224) |
+| Native Xcode | Three Xcode 27 cases failed and the fourth job stalled and was cancelled. The fourth original test failed on both alternate AXe controls. Native automation remains infrastructure blocked. [Per-case evidence](qa-phase5.md#native-xcode-cases) |
+
+[Phase 5 report and owner verification procedures](qa-phase5.md) · [Platform matrix](platform-support.md#hosted-compatibility-matrix--phase-5) · [Cloud usage](qa-cost.md#phase-5-usage) · [Reusable QA skill](../.agents/skills/venky-cross-platform-qa/SKILL.md)
+
 ## Phase 4
 
 20 December 2026 UTC · Desktop 0.3.52 · Companion 1.0.0 · [PR #3](https://github.com/vv3607527-creator/venky-code/pull/3)
