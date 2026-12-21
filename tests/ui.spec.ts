@@ -1707,7 +1707,9 @@ test('expands saved tool commands and file contents after reloading the conversa
 });
 
 test('coalesces live tool updates while preserving expansion and saves their details', { tag: '@preview-clock' }, async ({ page }) => {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  // Leave enough virtual time for this separate clock RPC on a busy hosted runner.
+  // The test starts its tool activity after the clock is paused.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 30_000));
   await page.locator('.new-task-button').click();
   await expect(newTaskHeading(page)).toBeVisible();
   const sessionId = await draftTaskId(page);
