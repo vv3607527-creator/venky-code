@@ -107,7 +107,7 @@ PY
   read -r runtime device_type <<<"$selection"
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
-  if [[ $family == duo && ${LAB:-} == sim-duo-headless ]]; then
+  if [[ $family == duo ]]; then
     # Compile the real helper before boot to distinguish a toolchain failure from
     # the simulator's CPU load. Rust still builds and signs its own helper.
     helper_status=0
@@ -116,7 +116,11 @@ PY
       -mios-simulator-version-min=17.0 -framework Foundation -framework IOKit \
       src-tauri/src/simulator/duo_helper.m -o "$RUNNER_TEMP/qa-duo-helper" || helper_status=$?
     printf 'SIMULATOR_PROBE clang-before-boot exit=%s duration=%ss\n' "$helper_status" "$((SECONDS - started))"
-    if (( helper_status != 0 )); then failed=1; fi
+    if (( helper_status == 0 )); then
+      bounded 40 codesign -f -s - "$RUNNER_TEMP/qa-duo-helper" || failed=1
+    else
+      failed=1
+    fi
   fi
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
@@ -167,9 +171,19 @@ PY
   if [[ $family == duo ]]; then
     # Duo exposes two display targets. A bare screenshot is rejected as ambiguous.
     probe screenshot-cover xcrun simctl io "$id" screenshot --display=primary "$RUNNER_TEMP/readiness-cover.png"
+    [[ -s "$RUNNER_TEMP/readiness-cover.png" ]] || failed=1
     probe displays xcrun devicectl device info displays --device "$id" --json-output -
+    if [[ -x "$RUNNER_TEMP/qa-duo-helper" ]]; then
+      probe native-touchscreens xcrun simctl spawn "$id" "$RUNNER_TEMP/qa-duo-helper" touchscreens
+      if ! grep -Eq "[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}" "$RUNNER_TEMP/native-touchscreens.log"; then
+        echo "::error::Native touchscreen inventory is empty"
+        failed=1
+      fi
+      probe native-home xcrun simctl spawn "$id" "$RUNNER_TEMP/qa-duo-helper" home
+    fi
   else
     probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
+    [[ -s "$RUNNER_TEMP/readiness.png" ]] || failed=1
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
@@ -177,6 +191,10 @@ PY
   probe accessibility axe describe-ui --udid "$id"
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
+  if (( failed != 0 )); then
+    echo "::error::Simulator readiness failed; original application assertion not executed"
+    exit 1
+  fi
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
   echo "Starting native Rust case $QA_SIM_CASE"

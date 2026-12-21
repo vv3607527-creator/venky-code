@@ -74,3 +74,20 @@ From 05:37 through 06:57 UTC on 21 December, GitHub Actions reported **555.1 ela
 The repository metadata reported **8,772,138,036 bytes in 31 active caches** and **570,572,319 bytes in 80 active artifacts**. This snapshot measures repository storage, while account billing records accrual. The billing usage endpoint returned HTTP 404 and the credential lacked the `user` scope. No account invoice was available.
 
 Additional purchases and paid services were **₹0**. The public repository used standard GitHub-hosted runners only. All local work was limited to reading metadata and sending GitHub API requests. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [Standard runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories) · [Actions evidence](https://github.com/vv3607527-creator/venky-code/actions)
+
+## Phase 6 usage
+
+Measured at closure of the package and regression runs on 21 December 2026 (07:30–07:46 UTC). Four runs ([packages](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023), [strict regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50751907841), [intermediate cancelled CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50751828894), [completed PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50752159860)) consumed **158.23 elapsed job-minutes across 24 jobs**. Count all published start-to-completion intervals including cancelled work and parallel jobs; exclude skipped jobs. Reporting-commit PR CI and final dashboard are outside this measurement.
+
+| Standard hosted label | Jobs | Job-minutes |
+| --- | ---: | ---: |
+| macos-15 | 2 | 9.55 |
+| macos-15-intel | 1 | 11.40 |
+| ubuntu-22.04 | 3 | 10.98 |
+| ubuntu-24.04 | 13 | 106.42 |
+| ubuntu-24.04-arm | 1 | 6.30 |
+| ubuntu-latest | 2 | 1.32 |
+| windows-11-arm | 1 | 6.83 |
+| windows-2022 | 1 | 5.43 |
+
+Repository cache usage reported 31 caches totaling 8,772,138,036 bytes, below the existing 10 GB preflight. Actions artifacts API returned 76 active artifacts, 871,775,119 bytes of active storage, including 313,633,582 bytes of Phase 6 package ZIPs. Package retention is five days; synthetic screenshot retention one day. No previous artifact was deleted or extended. The repository is public; standard GitHub-hosted runners are free for public repositories. Billing account access was previously denied (missing user scope), so the exact account invoice was not independently inspected. **Additional purchases and paid services: ₹0.** No payment, bigger runner, device farm, membership, credential, or production deployment was requested. [Billing rules](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [Exact artifact table](qa-phase6.md#physical-device-qa-packages).

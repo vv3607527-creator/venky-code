@@ -1,6 +1,23 @@
-# Dependency review · 20 December 2026 UTC
+# Dependency review — current Phase 6 disposition
 
-**Release blocked.** Phase 3 cleared the Expo CLI finding. The current audit still reports one high-severity Zod finding in the mobile development toolchain. [Baseline inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/50587764923) reported 16 affected package entries. [A fresh registry inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/50593415305) found **11 entries** after the lock repair and QR dependencies. Desktop has one low, mobile has two high and four moderate, website has four moderate and relay has zero. The [high-severity gate](https://github.com/vv3607527-creator/venky-code/actions/runs/50593025866) failed as intended. The totals include parents that inherit a child's advisory. They do not represent 11 independent vulnerabilities.
+**High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
+
+| Remaining npm entry | Constraint and observed exposure |
+| --- | --- |
+| Mobile glob 13.0.7 | Expo CLI/Metro/fingerprint use glob 13; patches start in 14.0.6. Build and project discovery inputs reaching ignore-pattern processing can trigger the advisory. |
+| Mobile minimatch 10.2.6 | Glob and fingerprint require 10.x; patches start at 11.0.1 and 11.0.8. Malformed or expansive patterns are relevant to build tooling. |
+| Mobile @expo/fingerprint 0.21.6 | Inherited minimatch; 0.21.10 removed one glob edge but retained the affected minimatch and cleared no audit rows. |
+| Mobile expo 58.0.19 | Inherited fingerprint. Retain SDK 58 and CLI 58.1.18. |
+| Website css-what 7.0.0 | CSS selector parsing and depth/escaping advisories require 8.1.0; current parents constrain 7.x. |
+| Website css-select 6.0.0 | Inherited css-what. |
+| Website svgo 4.1.0 | Inherits selector dependencies. SVG processing during the website build is the relevant input surface. |
+| Website astro 7.4.7 | Inherits SVGO. Tested website emits static output. |
+
+The four mobile moderate entries remain in the production npm classification as well; this classification alone does not prove the vulnerable build and fingerprint code is shipped or reachable in the Android runtime. No live exploit or runtime path was demonstrated. The website emits static pages, so the recorded exposure is build-time SVG/CSS transformation; runtime server rendering is not part of the tested website. Desktop and relay npm audits were clean, with zero high or critical across all four areas. Zod 4.6.7 is development-only, KaTeX and direct Astro findings remain cleared. Any changes beyond approved parent ranges require owner review and requalification. The detailed historical advisory links and experiments follow.
+
+## Historical Phase 3 review (20 December 2026 UTC)
+
+**At this historical checkpoint, release was blocked.** Phase 3 cleared the Expo CLI finding. That audit reported one high-severity Zod finding in the mobile development toolchain. [Baseline inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/50587764923) reported 16 affected package entries. [A fresh registry inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/50593415305) found **11 entries** after the lock repair and QR dependencies. Desktop has one low, mobile has two high and four moderate, website has four moderate and relay has zero. The [high-severity gate](https://github.com/vv3607527-creator/venky-code/actions/runs/50593025866) failed as intended. The totals include parents that inherit a child's advisory. They do not represent 11 independent vulnerabilities.
 
 [Approved mobile lock repair](https://github.com/vv3607527-creator/venky-code/commit/609a3dab8f9f581e6467782f246d5f7c24a303c8) moved TypeScript ESLint from 8.72.0 to 8.76.0. Only the parser subtree gained minimatch 11.0.19. Existing minimatch 10.2.6 and Zod 3.25.76 stayed in place. Glob 13.0.7 removed the cancellation advisory. Five moderate entries disappeared. [Mobile and relay regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50588454121) and [post-QR mobile tests](https://github.com/vv3607527-creator/venky-code/actions/runs/50593117136) passed. No force fix, global override or severity threshold change was used.
 

@@ -141,3 +141,19 @@ The [strict browser regression](https://github.com/vv3607527-creator/venky-code/
 | **Total** | **1,720** | **1,722** | **1** |
 
 The [preceding strict run](https://github.com/vv3607527-creator/venky-code/actions/runs/50737840115) reported 1,721 passes, one failed WebKit tool-activity test, and the expected skip. The clock setup tried to pause at a virtual timestamp that had already elapsed by the time the command ran. The test now schedules that target 30 virtual seconds ahead before starting any tool activity. All assertions stayed intact and the [focused WebKit check](https://github.com/vv3607527-creator/venky-code/actions/runs/50739892565) passed three repetitions. The full rerun finished with zero failures, retries or flaky cases. [Updated execution ledger](qa-browser-inventory.tsv)
+
+## Phase 6 final candidate
+
+The [complete strict final regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50751907841) at workflow commit `260919131df509f769c03ba7ad455225075a4728` tested application source `df8e00bad371766f406dfee0e5782ca33601894f`. All 12 jobs passed. The actual TEST_INVENTORY records were keyed by lane, project, repository-relative file and ordered title; TEST_TOTAL matched the inventory in each job. Comparison to the 1,723 Phase 5 follow-up identities found zero additions, removals, duplicate keys or outcome differences. All passing tests passed on their first attempt. The unchanged appearance/reduced transparency case requiring Chromium DevTools remained the single expected WebKit skip.
+
+| Job/lane | Pass | Expected skip | Fail | Retried/flaky |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop Chromium | 915 | 0 | 0 | 0 |
+| Desktop WebKit | 657 | 1 | 0 | 0 |
+| Website Chromium | 48 | 0 | 0 | 0 |
+| Website WebKit | 48 | 0 | 0 | 0 |
+| Sanitizer both engines | 48 | 0 | 0 | 0 |
+| Candidate visual | 6 | 0 | 0 | 0 |
+| **Total** | **1,722** | **1** | **0** | **0** |
+
+The two reference images were generated separately from pinned reference source and excluded from the candidate denominator. The execution ledger adds the observed Phase 6 result column to all 1,723 historical identities. [Ledger](qa-browser-inventory.tsv) · [Phase 6 report](qa-phase6.md)

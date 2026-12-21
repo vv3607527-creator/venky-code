@@ -1,5 +1,14 @@
 # VENKY Code verification
 
+## Phase 6 final verification
+
+**Release readiness: BLOCKED.** All seven requested development packages built and verified their checksums on standard public runners. The strict final 12-job regression reported **1,722 first-attempt passes, one expected WebKit skip, zero failures, retries or flaky cases** and exact agreement with the prior 1,723-record ledger. PR CI passed typecheck, build, unit and release tests, Rust tests and Clippy. The remaining native simulator input/frame assertions are infrastructure blocked or partially verified, and Windows ARM64 actual foreground keyboard remains unverified. Physical Windows 11 x64, Android ARM64, actual iPhone/iPad Home Screen installation, staging authentication and signed distribution require owner verification or approval.
+
+- [Phase 6 report with exact download links, SHA-256, file sizes, source and expiry](qa-phase6.md)
+- [Physical-device manual testing and distribution kit](qa-phase6-manual.md)
+- [Full regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50751907841) · [PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50752159860) · [Packages](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023)
+- [Known platform limits](platform-support.md#phase-6-current-readiness) · [Security](qa-security.md) · [Cloud usage](qa-cost.md#phase-6-usage)
+
 ## Phase 5 follow-up
 
 **Ubuntu x64 functional testing passed. Release readiness remains blocked by native simulator reliability and the platform and distribution limits in the compatibility matrix.**

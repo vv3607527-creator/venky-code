@@ -1,6 +1,22 @@
 # Desktop platform support
 
-VENKY Code is built for three targets. Each [GitHub Release](https://github.com/aicodeking/pandacode/releases)
+## Phase 6 current readiness
+
+Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. All six desktop packages and one Android ARM64 package are available for five days from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023). All are development packages; download the exact matching platform only. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).
+
+| Platform | Phase 6 package | Functional evidence and remaining limit |
+| --- | --- | --- |
+| Windows Server 2022 x64 | PASS unsigned NSIS, fresh install/responsive window/uninstall | Prior native foreground workspace workflow passed. Windows 11 x64 physical laptop untested. |
+| Windows 11 ARM64 | PASS unsigned NSIS, fresh install/responsive window/uninstall | Prior ConPTY and loopback native workspace/edit/Git passed. Foreground HWND blocked in hosted session 2; actual physical keyboard, shortcuts and UI unverified. |
+| Ubuntu 22.04 x64 / Ubuntu 24.04 ARM64 | PASS unsigned AppImages, Xvfb launch | Native project, terminal and Git prior runs passed, Ubuntu x64 corrected dialog fix. Physical X11/XWayland and native Wayland limits below. |
+| Fedora 44 / Debian 13 x64 | Earlier AppImage container workflow passed | Bare-metal desktop and system portals untested. |
+| macOS Intel / Apple Silicon | PASS ad-hoc DMG integrity, architecture, development launch and normal quit | Gatekeeper rejected each; no Developer ID or staple. Native Xcode Duo role/tap, stable input and frame checks remain blocked pending healthy interactive host; four-second assertion intact. |
+| Android ARM64 phone/tablet | PASS build, app ABI and APK v2 debug signature | One package supports both form factors. Earlier x86_64 emulator demo passes are separate. Physical Vivo Android 14 and tablet installation, auth/resume and actual pairing untested. |
+| iPhone / iPad Safari PWA | Prior synthetic gateway, offline shell and branded Safari passed | Actual physical standalone install/cold restart and approved staging live auth untested; no deployed public URL. |
+
+All release claims remain blocked by the remaining physical/native and signing requirements. [Manual kit](qa-phase6-manual.md) includes exact device checklists and owner approval boundaries.
+
+VENKY Code has six desktop architecture targets across three operating systems. Each [GitHub Release](https://github.com/aicodeking/pandacode/releases)
 carries one installer per target, built by `.github/workflows/release.yml`
 (see [releasing](releasing.md)). Windows and Linux builds are still previews:
 CI builds them and checks that the packaged app starts, but interactive desktop
