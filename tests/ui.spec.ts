@@ -3442,6 +3442,31 @@ test('keeps the worktree terminal open when the previous checkout terminal fails
   await expect.poll(() => page.evaluate(() => (window as any).__venkyWorktreeCalls.filter((call: any) => call.command === 'close_terminal').length)).toBe(1);
 });
 
+test('keeps the project dialog plate visible after switching from the command palette', async ({ page }) => {
+  await page.keyboard.press('ControlOrMeta+,');
+  await expect(settingsPage(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settingsPage(page)).toBeHidden();
+
+  await page.keyboard.press('ControlOrMeta+k');
+  const dialog = page.locator('#dialog');
+  await dialog.getByRole('textbox', { name: 'Search tasks and commands' }).fill('Open project');
+  await dialog.evaluate(element => {
+    element.addEventListener('close', () => {
+      element.setAttribute('data-qa-close-observed', 'true');
+    }, { once: true });
+  });
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveAttribute('data-qa-close-observed', 'true');
+  await expect(dialog.getByRole('heading', { name: 'Open project', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Project folder' })).toBeFocused();
+  await expect(page.locator('.dialog-plate')).toBeVisible();
+  await expect(page.locator('.dialog-scrim')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.dialog-plate')).toBeHidden();
+});
+
 test('the interface is instant: no transitions, no entrance motion, and presses keep a button in place', async ({ page }) => {
   await page.locator('.sidebar-projects').getByRole('button', { name: 'Open project', exact: true }).click();
   await expect(page.locator('#dialog')).toBeVisible();
