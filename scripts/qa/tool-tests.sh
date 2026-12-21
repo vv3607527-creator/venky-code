@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $RUNNER_ENVIRONMENT == github-hosted && -n $RUNNER_TEMP ]]
-if [[ ${LAB:-} != sim-isolated && ${LAB:-} != sim-phone-isolated && ${LAB:-} != sim-host-control && ${LAB:-} != sim-headless ]]; then
+if [[ ${LAB:-} != sim-isolated && ${LAB:-} != sim-phone-isolated && ${LAB:-} != sim-host-control && ${LAB:-} != sim-headless && ${LAB:-} != sim-duo-headless ]]; then
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
 fi
 failed=0
@@ -30,7 +30,7 @@ for line in s.split('panicked at')[-1].splitlines()[1:4]:
 PY
   fi
 }
-if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated || ${LAB:-} == sim-host-control || ${LAB:-} == sim-headless ) ]]; then
+if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated || ${LAB:-} == sim-host-control || ${LAB:-} == sim-headless || ${LAB:-} == sim-duo-headless ) ]]; then
   # One case per new hosted runner and fresh simulator.
   case "$QA_SIM_CASE" in
     live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
@@ -67,7 +67,7 @@ PY
   developer=${DEVELOPER_DIR:-$(xcode-select -p)}
   version=$(xcodebuild -version | awk 'NR == 1 {split($2,v,"."); print v[1] "-" v[2]}')
   if ! bounded 45 xcrun simctl list -j >"$RUNNER_TEMP/sim-list.json"; then
-    if [[ ${LAB:-} != sim-headless ]]; then exit 1; fi
+    if [[ ${LAB:-} != sim-headless && ${LAB:-} != sim-duo-headless ]]; then exit 1; fi
     # On this fresh hosted machine only, recover a stalled user-owned service once.
     echo 'Initial inventory failed; restarting the runner user CoreSimulatorService'
     pkill -TERM -u "$(id -u)" -x CoreSimulatorService || true
@@ -123,7 +123,7 @@ PY
   # even when GUI activation is unavailable.
   hub="${developer%/Contents/Developer}/Contents/Applications/DeviceHub.app"
   simulator="$developer/Applications/Simulator.app"
-  if [[ ${LAB:-} == sim-headless ]]; then
+  if [[ ${LAB:-} == sim-headless || ${LAB:-} == sim-duo-headless ]]; then
     echo "Headless simulator control: no Device Hub or Simulator UI opened"
   elif [[ -d $hub ]]; then
     open "$hub" || failed=1

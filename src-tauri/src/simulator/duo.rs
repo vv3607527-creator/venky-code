@@ -519,6 +519,8 @@ mod tests {
         };
         for by_label in [true, false] {
             xcrun(&["simctl", "terminate", udid, "com.apple.Preferences"], QUICK).ok();
+            // SpringBoard can return to the Today View after opening the inner screen.
+            input(udid, sims.shown(&device).unwrap(), &sims.duo(udid), &Input::Button { button: "home".into() }).unwrap();
             std::thread::sleep(Duration::from_secs(2));
             let (x, y) = settings_center();
             eprintln!("Settings on the inner display at ({x}, {y})");
@@ -578,6 +580,9 @@ mod tests {
         let screen = sims.shown(&device).unwrap();
         assert_eq!((screen.width, screen.height), (951.0, 669.0));
         let duo = sims.duo(udid);
+        // Return from the widgets page before looking for a home-screen icon.
+        input(udid, screen, &duo, &Input::Button { button: "home".into() }).unwrap();
+        std::thread::sleep(Duration::from_secs(2));
         let tree = describe(udid, None, &duo).unwrap();
         assert!(tree.contains("Screen 951×669"), "{tree}");
         let line = tree.lines().find(|l| l.contains("Button \"Settings\"")).unwrap_or_else(|| panic!("{tree}"));
