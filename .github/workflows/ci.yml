@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, qa-packages, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -230,6 +230,57 @@ jobs:
           path: qa-images/*.png
           retention-days: 1
           if-no-files-found: warn
+  android-package:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'qa-packages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      SOURCE_COMMIT: df8e00bad371766f406dfee0e5782ca33601894f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: df8e00bad371766f406dfee0e5782ca33601894f
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build ARM64 development APK with embedded JS
+        working-directory: mobile
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          npm ci --no-audit
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon --console=plain
+      - name: Verify package signature, ABI and digest
+        run: |
+          set -euo pipefail
+          mkdir qa-package
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk qa-package/VENKY-Android-arm64-development.apk
+          cd qa-package
+          apk=VENKY-Android-arm64-development.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          test -x "$tools"
+          "$tools" verify --verbose --print-certs "$apk"
+          python3 - "$apk" <<'PY'
+          import sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              abis={name.split('/')[1] for name in archive.namelist() if name.startswith('lib/') and name.endswith('.so')}
+              assert abis=={'arm64-v8a'}, abis
+              print('Native ABI:', ','.join(abis))
+          PY
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          printf 'source_commit=%s\nabi=arm64-v8a\nsigning=generated development key\n' "$SOURCE_COMMIT" > provenance.txt
+          { cat provenance.txt; cat "$apk.sha256"; wc -c "$apk"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-package-android-arm64
+          path: qa-package/
+          retention-days: 5
+          if-no-files-found: error
+
   mobile:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["mobile","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
@@ -331,7 +382,7 @@ jobs:
           require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n')
           NODE
   platforms:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["linux-ui-x64","linux-x64-final","linux-ui","windows-ui","windows-ui-x64","windows-ui-arm","candidate","desktop","desktop-final","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["linux-ui-x64","linux-x64-final","linux-ui","windows-ui","windows-ui-x64","windows-ui-arm","candidate","desktop","desktop-final","qa-packages","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
     permissions:
       contents: read
       actions: read

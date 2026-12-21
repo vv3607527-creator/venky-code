@@ -29,7 +29,7 @@ jobs:
             ['fedora','ubuntu-24.04','linux-x86_64','x86_64','fedora:44']
           ]
           const lane = process.env.LANE
-          const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui-arm' && id === 'windows-arm') || (lane === 'windows-ui' && id.startsWith('windows')) || ((lane === 'linux-ui-x64' || lane === 'linux-x64-final') && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || ((lane === 'desktop' || lane === 'desktop-final') && !image))
+          const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui-arm' && id === 'windows-arm') || (lane === 'windows-ui' && id.startsWith('windows')) || ((lane === 'linux-ui-x64' || lane === 'linux-x64-final') && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || ((lane === 'desktop' || lane === 'desktop-final' || lane === 'qa-packages') && !image))
             .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
           if (!include.length) throw Error('Unknown lane')
           require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'grid='+JSON.stringify({include})+'\n')
@@ -56,7 +56,9 @@ jobs:
       CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.lane == 'qa-packages' && 'df8e00bad371766f406dfee0e5782ca33601894f' || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
       - name: Resolve candidate or build version
@@ -112,6 +114,27 @@ jobs:
           node scripts/release/build.mjs
           mkdir assets
           cp release/${{ steps.version.outputs.version }}/* assets/
+      - if: inputs.lane == 'qa-packages'
+        name: Verify and retain development package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = df8e00bad371766f406dfee0e5782ca33601894f
+          cd assets
+          shopt -s nullglob
+          manifests=(*.sha256)
+          test "${#manifests[@]}" = 1
+          sha256sum -c "${manifests[0]}"
+          file="${manifests[0]%.sha256}"
+          printf 'source_commit=%s\ntarget=%s\nsigning=development (unsigned or macOS ad-hoc)\n' "$(git rev-parse HEAD)" "$RELEASE_TARGET" > provenance.txt
+          { cat provenance.txt; cat "${manifests[0]}"; wc -c "$file"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: inputs.lane == 'qa-packages'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-package-${{ matrix.target }}
+          path: assets/
+          retention-days: 5
+          if-no-files-found: error
       - if: runner.os == 'Windows'
         name: Install, check responsiveness and uninstall in fresh VM
         shell: pwsh
