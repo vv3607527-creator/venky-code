@@ -3442,7 +3442,7 @@ test('keeps the worktree terminal open when the previous checkout terminal fails
   await expect.poll(() => page.evaluate(() => (window as any).__venkyWorktreeCalls.filter((call: any) => call.command === 'close_terminal').length)).toBe(1);
 });
 
-test('keeps the project dialog plate visible after switching from the command palette', async ({ page }) => {
+test('Go to anything keeps the project dialog plate visible after switching from the command palette', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+,');
   await expect(settingsPage(page)).toBeVisible();
   await page.keyboard.press('Escape');
