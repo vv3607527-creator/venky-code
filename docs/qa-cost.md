@@ -57,3 +57,20 @@ Phase 5 used **428.4 elapsed job-minutes** across **76 completed jobs in 35 runs
 The closing verification snapshot recorded **8,772,138,036 bytes in 31 repository caches**, **573,661,824 bytes in 89 active repository artifacts** and **15,504,216 bytes in 15 Phase 5 synthetic artifacts**. Artifacts had one-day retention. These values are timestamped repository metadata, distinct from account accrual. The account billing endpoint returned HTTP 404 and the authenticated CLI reported missing `user` scope. No change was made to the credential or billing scopes, so the account invoice could not be verified.
 
 **₹0 in new purchases or paid services.** GitHub documents that public standard runner compute is free. No larger runners, paid device accounts, Apple membership, production services or billing limit changes were used. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [Standard runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [Repository runs](https://github.com/vv3607527-creator/venky-code/actions)
+
+## Phase 5 follow-up usage
+
+From 05:37 through 06:57 UTC on 21 December, GitHub Actions reported **555.1 elapsed job-minutes across 92 jobs in 32 runs**. The calculation sums start-to-completion intervals, includes the failed and cancelled jobs with published timestamps, counts parallel jobs individually and excludes skipped jobs. The final documentation commit and regenerated dashboard are outside this measurement.
+
+| Standard runner | Completed jobs | Elapsed job-minutes |
+| --- | ---: | ---: |
+| `macos-15` | 3 | 11.2 |
+| `macos-26` | 2 | 12.2 |
+| `ubuntu-22.04` | 16 | 57.4 |
+| `ubuntu-24.04` | 42 | 232.3 |
+| `ubuntu-latest` | 13 | 7.8 |
+| `xcode-27` | 16 | 234.3 |
+
+The repository metadata reported **8,772,138,036 bytes in 31 active caches** and **570,572,319 bytes in 80 active artifacts**. This snapshot measures repository storage, while account billing records accrual. The billing usage endpoint returned HTTP 404 and the credential lacked the `user` scope. No account invoice was available.
+
+Additional purchases and paid services were **₹0**. The public repository used standard GitHub-hosted runners only. All local work was limited to reading metadata and sending GitHub API requests. [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [Standard runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories) · [Actions evidence](https://github.com/vv3607527-creator/venky-code/actions)
