@@ -1,5 +1,19 @@
 # VENKY Code verification
 
+## Phase 5 follow-up
+
+**Ubuntu x64 functional testing passed. Release readiness remains blocked by native simulator reliability and the platform and distribution limits in the compatibility matrix.**
+
+| Area | Result |
+| --- | --- |
+| Ubuntu 22.04 x64 | Passed. Two fresh AppImages opened the native project form on the first attempt. The terminal verified its working directory, edited a tracked file and checked Git status. [First pass](https://github.com/vv3607527-creator/venky-code/actions/runs/50737139453) · [Retest](https://github.com/vv3607527-creator/venky-code/actions/runs/50738067158) |
+| Strict browser regression | Passed. All twelve jobs reported 1,722 first-attempt passes, one expected WebKit skip, zero failures, retries or flaky executions. Two executions were added for the project-dialog sequence. All 1,721 earlier identities and outcomes were preserved. [Run](https://github.com/vv3607527-creator/venky-code/actions/runs/50739892566) · [Inventory](qa-browser-inventory.md#phase-5-follow-up) |
+| Native Xcode | Infrastructure blocked for stable verification. The original ordinary-phone smoke passed once headless while independent readiness probes failed. [Detailed outcomes](qa-phase5.md#native-xcode-follow-up) |
+| Source CI | Passed with 169 Node tests, 57 release-tool tests, 1,418 Rust passes and 58 Rust opt-in ignores. [Candidate CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50743318841) |
+| Security | Eight moderate entries across mobile and website. Desktop and relay reported zero. Supported ranges and lockfiles were kept, and the previous Expo CLI Zod finding remains cleared. [Audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094) · [Security review](qa-security.md#follow-up-audit) |
+
+[Review summary and reproduction](qa-phase5.md#native-platform-follow-up--21-december-2026) · [Compatibility matrix](platform-support.md#hosted-compatibility-matrix--phase-5) · [Cloud usage](qa-cost.md#phase-5-follow-up-usage)
+
 ## Phase 5
 
 **Release readiness remains BLOCKED.** Zod 4.6.7, KaTeX 0.18.2 and Astro 7.4.7 cleared the high Zod, low KaTeX and direct Astro advisories. The final four-area audit reports eight moderate package entries and zero low, high or critical. The supported parent ranges were kept at the owner's direction. [Audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50644538179) · [Security disposition](qa-security.md#phase-5-disposition)

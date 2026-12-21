@@ -107,3 +107,7 @@ The reduced-transparency emulation case needs Chromium’s DevTools protocol. Th
 ## Phase 4 isolated native retest
 
 The four registered cases remain opt-in and ran with their original assertions. Both Duo cases failed in the [isolated Duo jobs](https://github.com/vv3607527-creator/venky-code/actions/runs/50639999540), and both ordinary-phone cases failed in the [compatible-runtime iPhone jobs](https://github.com/vv3607527-creator/venky-code/actions/runs/50641206964). Independent CoreSimulator command timeouts reproduced after boot. See the [per-case diagnostics](qa-results.md#simulator-cases). The browser inventory still records the single Chromium CDP-dependent WebKit skip. The final Linux CI run reported 58 default Rust ignores. [PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50642027340)
+
+## Phase 5 follow-up
+
+The original four Xcode cases stay opt-in. One ordinary-phone smoke test passed on the headless Xcode 27.1 runner even though the same job failed readiness probes. The original four-second fold-to-first-frame assertions passed in both directions on one headless Duo run. Later accessibility or display-switch failures prevented a full Duo pass in that run. The historical outcomes and latest targeted results are recorded per case. [Native Xcode follow-up](qa-phase5.md#native-xcode-follow-up)
