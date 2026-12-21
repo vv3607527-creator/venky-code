@@ -153,16 +153,17 @@ PY
   }
   probe inventory xcrun simctl list devices booted -j
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
-  probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
-  if [[ $family == phone ]]; then
+  if [[ $family == duo ]]; then
+    # Duo exposes two display targets. A bare screenshot is rejected as ambiguous.
+    probe screenshot-cover xcrun simctl io "$id" screenshot --display=primary "$RUNNER_TEMP/readiness-cover.png"
+    probe displays xcrun devicectl device info displays --device "$id" --json-output -
+  else
+    probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
   fi
   probe accessibility axe describe-ui --udid "$id"
-  if [[ $family == duo ]]; then
-    probe displays xcrun devicectl device info displays --device "$id" --json-output -
-  fi
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
   export VENKY_QA_SIMULATOR="$id"
