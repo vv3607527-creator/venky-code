@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AgentEvent, TaskSummary } from '../src/connect/types.ts';
-import { demoTeam } from '../src/demo-team.ts';
+import { sampleTeam } from './team-fixture.ts';
 import { glanceOf, inboxSections, type InboxInput } from '../src/store/inbox.ts';
 import { applyEvent, ended, fromList, fromSubscribe, idleLive, type Live } from '../src/store/reduce.ts';
 import { applyTeamEvent, decodeTeam, decodeTeamRun, teamRun, waitingOn } from '../src/store/team.ts';
@@ -30,7 +30,7 @@ test('team runs decode from rows and team events; junk is ignored', () => {
   assert.equal(waitingOn(1), 'Waiting on 1 worker');
   assert.equal(waitingOn(3), 'Waiting on 3 workers');
   // A loaded task.team (older hosts): busy while active with a working worker.
-  const team = decodeTeam(demoTeam(NOW));
+  const team = decodeTeam(sampleTeam(NOW));
   assert.deepEqual(teamRun(team), { status: 'running', activeWorkers: 1 });
   assert.equal(teamRun(applyTeamEvent(team, { teamStatus: 'paused', activeWorkers: 0 }))?.status, 'paused');
   assert.equal(teamRun('outdated'), undefined);
@@ -40,10 +40,10 @@ test('an idle architect with an active team is Working; older hosts use the load
   const rows = [task('t', { team: busy }), task('plain'), task('old')];
   let inbox = inboxSections(input(rows));
   assert.deepEqual(inbox.running.map(r => [r.task.sessionId, r.badge, r.run.activity]), [['t', 'working', 'Waiting on 2 workers']]);
-  inbox = inboxSections(input(rows, { teams: { 'mac/old': decodeTeam(demoTeam(NOW)) } }));
+  inbox = inboxSections(input(rows, { teams: { 'mac/old': decodeTeam(sampleTeam(NOW)) } }));
   assert.deepEqual(inbox.running.map(r => r.task.sessionId).sort(), ['old', 't']);
   // A settled team doesn't; the row's own team wins over a stale loaded one.
-  inbox = inboxSections(input([task('t', { team: { status: 'completed', activeWorkers: 0 } })], { teams: { 'mac/t': decodeTeam(demoTeam(NOW)) } }));
+  inbox = inboxSections(input([task('t', { team: { status: 'completed', activeWorkers: 0 } })], { teams: { 'mac/t': decodeTeam(sampleTeam(NOW)) } }));
   assert.equal(inbox.running.length, 0);
   // Subagents still running keep it working too, and show their current tool.
   const live = { ...idleLive(), subagents: [agent('a', 'running', 1, [{ id: 'x', name: 'Bash', status: 'running', input: '{"command":"npm test"}', output: '' }])] } as Live;

@@ -130,8 +130,7 @@ eas env:list --environment production
 Both values end up inside the app bundle, so they are not secrets: `plaintext` is correct.
 The relay URL must be `https://host` with no path or trailing slash.
 
-Never set `EXPO_PUBLIC_VENKYCODE_DEMO` in the production environment: it skips sign-in. The
-reviewer demo is a button on the sign-in screen and needs no variable.
+Demo mode has been removed from mobile builds: reviewers need either a live test desktop/account or a reinstated review mode before store submission (see section 2.1 below).
 
 ## 6. Build
 
@@ -284,9 +283,9 @@ Risk: the app is useless without a VENKY Code desktop computer signed in to the 
 the reviewer has none. That reads as "can't access content" and is the most common rejection
 for companion apps.
 
-Done: **Explore the demo** on the sign-in screen opens the full app with sample computers and
-tasks, no account, no network. The review notes give steps through it and offer a live call.
-Never submit a build where the demo is missing or broken; check it in step 9.
+Note: **Explore the demo** has been removed from mobile builds per project request. Before
+submitting to App Review or Google Play, supply a live review account/paired desktop or reinstate
+a reviewer demo mode so reviewers can access the app.
 
 ### 4.8 Login services: GitHub sign-in without Sign in with Apple
 

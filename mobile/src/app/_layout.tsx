@@ -18,7 +18,7 @@ import { useColors } from '../ui/theme.ts';
 
 // A task opened from a deep link still has the tabs under it to go back to.
 // Every guard names its redirect: the default is this anchor, `/(tabs)`, which is `/` and has no
-// index in the group, so a guard flip (sign-in, entering or leaving the demo) hit Unmatched Route.
+// index in the group, so a guard flip (sign-in or sign-out) hit Unmatched Route.
 export const unstable_settings = { anchor: '(tabs)' };
 
 // While the wallpaper shows, screens draw no background of their own so it reaches every pane.
@@ -45,7 +45,7 @@ export default function RootLayout() {
   const sidebar = split && !collapsed;
   useEffect(() => {
     void loadAppearance();
-    void connect.init(); // or demo mode (src/demo.ts)
+    void connect.init();
   }, []);
   useOutboxFlusher();
   if (!ready) return null;

@@ -9,7 +9,7 @@ import { useBackdrop } from '../../../ui/Backdrop.tsx';
 const Row = memo(function Row({ device }: { device: DeviceRow }) {
   const colors = useBackdrop();
   const open = device.host;
-  const { demo, connected } = useStatus();
+  const { connected } = useStatus();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -38,7 +38,7 @@ const Row = memo(function Row({ device }: { device: DeviceRow }) {
         {!device.host && <Text style={[styles.detail, { color: colors.orange }]}>Remote control is off on this computer. Turn on Allow remote control in Settings → Remote access.</Text>}
       </View>
     </Pressable>
-    {!demo && connected && open && device.online && <View>
+    {connected && open && device.online && <View>
       <View style={styles.row}>
         <TextInput style={[styles.main, styles.name, { color: colors.text }]}
           value={code} onChangeText={text => setCode(text.replace(/\D/g, '').slice(0, 6))}

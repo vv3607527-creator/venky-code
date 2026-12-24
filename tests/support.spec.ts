@@ -94,7 +94,7 @@ test('preview opens the GitHub issue tracker without sending customer or workspa
   await open(page, 'preview');
   await support(page).click();
   await expect.poll(() => page.evaluate(() => (window as any).__supportFixture.opened)).toEqual([
-    ['https://github.com/aicodeking/pandacode/issues', '_blank', 'noopener,noreferrer'],
+    ['https://github.com/vv3607527-creator/venky-code/issues', '_blank', 'noopener,noreferrer'],
   ]);
 });
 

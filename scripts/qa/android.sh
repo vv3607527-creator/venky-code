@@ -61,7 +61,7 @@ adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActi
 adb shell dumpsys meminfo "$pkg" | grep 'TOTAL'
 mkdir -p qa-images
 adb exec-out screencap -p > "qa-images/$PROFILE.png"
-python3 scripts/qa/android-demo.py
+python3 scripts/qa/android-smoke.py
 adb uninstall "$pkg" | grep -Fx Success
 if adb shell pm path "$pkg" | grep -q "^package:"; then
   echo "::error::Android package is still registered after uninstall"
@@ -70,4 +70,4 @@ fi
 observed=$(node -e 'const png=require("node:fs").readFileSync(process.argv[1]); console.log(png.readUInt32BE(16)+"x"+png.readUInt32BE(20))' "qa-images/$PROFILE.png")
 echo "Android API $api $PROFILE requested $size and captured $observed."
 if [[ $observed != "$size" ]]; then echo "::error::Emulator capture differs from requested size ($observed vs $size)"; exit 1; fi
-echo "Android API $api x86_64 virtual device passed install, launch, resume, cold restart of the synthetic workspace, and uninstall. Requested $size and captured $observed." >> "$GITHUB_STEP_SUMMARY"
+echo "Android API $api x86_64 virtual device passed install, launch, Sign In (no demo mode), resume, cold restart, and uninstall. Requested $size and captured $observed." >> "$GITHUB_STEP_SUMMARY"

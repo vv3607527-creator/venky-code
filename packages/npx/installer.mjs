@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 // plugins.updater.pubkey from src-tauri/tauri.conf.json (a test keeps them equal).
 export const PUBKEY = 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3OEQ0RkYwQ0I4QzRGODEKUldTQlQ0ekw4RStOTnhNYW9jL1pTZENocVU3TGNPeVVxcDdzdkN4d0s3R2lPekxGRitGLzVwM3oK';
-export const BASE = 'https://github.com/aicodeking/pandacode/releases/latest/download';
+export const BASE = 'https://github.com/vv3607527-creator/venky-code/releases/latest/download';
 export const ASSETS = {
   'darwin-arm64': 'VENKY-macOS-arm64.app.tar.gz',
   'darwin-x64': 'VENKY-macOS-x64.app.tar.gz',

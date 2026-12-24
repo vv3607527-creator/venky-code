@@ -19,13 +19,13 @@ embedded editor engine.
 
 <p align="center">
   <b>Download:</b>
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-arm64.dmg">macOS (Apple silicon)</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-x64.dmg">macOS (Intel)</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-x64-setup.exe">Windows x64</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-arm64-setup.exe">Windows arm64</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-x86_64.AppImage">Linux x64</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-aarch64.AppImage">Linux arm64</a> ·
-  <a href="https://github.com/aicodeking/pandacode/releases">All releases</a>
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-macOS-arm64.dmg">macOS (Apple silicon)</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-macOS-x64.dmg">macOS (Intel)</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-x64-setup.exe">Windows x64</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-arm64-setup.exe">Windows arm64</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-x86_64.AppImage">Linux x64</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-aarch64.AppImage">Linux arm64</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases">All releases</a>
 </p>
 
 <p align="center">
@@ -150,16 +150,16 @@ information:
 ## Install
 
 Download the latest build from
-[GitHub Releases](https://github.com/aicodeking/pandacode/releases/latest):
+[GitHub Releases](https://github.com/vv3607527-creator/venky-code/releases/latest):
 
 | Platform | File | Requirements |
 | --- | --- | --- |
-| macOS (Apple silicon) | [`VENKY-macOS-arm64.dmg`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-arm64.dmg) | macOS 12+ |
-| macOS (Intel) | [`VENKY-macOS-x64.dmg`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-macOS-x64.dmg) | macOS 12+ |
-| Windows x64 | [`VENKY-Windows-x64-setup.exe`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-x64-setup.exe) | Windows 10 1809+ or Windows 11 |
-| Windows arm64 | [`VENKY-Windows-arm64-setup.exe`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Windows-arm64-setup.exe) | Windows 11 on ARM (Snapdragon X and similar) |
-| Linux x64 | [`VENKY-Linux-x86_64.AppImage`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-x86_64.AppImage) | Ubuntu 22.04+ or compatible, X11 or XWayland |
-| Linux arm64 | [`VENKY-Linux-aarch64.AppImage`](https://github.com/aicodeking/pandacode/releases/latest/download/VENKY-Linux-aarch64.AppImage) | Ubuntu 24.04+ aarch64 or compatible, X11 or XWayland |
+| macOS (Apple silicon) | [`VENKY-macOS-arm64.dmg`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-macOS-arm64.dmg) | macOS 12+ |
+| macOS (Intel) | [`VENKY-macOS-x64.dmg`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-macOS-x64.dmg) | macOS 12+ |
+| Windows x64 | [`VENKY-Windows-x64-setup.exe`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-x64-setup.exe) | Windows 10 1809+ or Windows 11 |
+| Windows arm64 | [`VENKY-Windows-arm64-setup.exe`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-arm64-setup.exe) | Windows 11 on ARM (Snapdragon X and similar) |
+| Linux x64 | [`VENKY-Linux-x86_64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-x86_64.AppImage) | Ubuntu 22.04+ or compatible, X11 or XWayland |
+| Linux arm64 | [`VENKY-Linux-aarch64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-aarch64.AppImage) | Ubuntu 24.04+ aarch64 or compatible, X11 or XWayland |
 
 Or from a terminal: `npx venky` downloads the latest build, verifies its
 signature and installs it (on macOS it is signed locally for you, so no
@@ -217,8 +217,8 @@ You need Node.js 22, stable Rust, and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
 ```sh
-git clone https://github.com/aicodeking/pandacode.git
-cd venky
+git clone https://github.com/vv3607527-creator/venky-code.git
+cd venky-code
 npm ci
 npm run desktop        # same as: npm run tauri dev
 ```
@@ -321,7 +321,7 @@ Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and
 the pull request process, and [AGENTS.md](AGENTS.md) for code conventions. Please
 follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security issues
 privately as described in [SECURITY.md](SECURITY.md). Bugs and ideas go in
-[GitHub issues](https://github.com/aicodeking/pandacode/issues).
+[GitHub issues](https://github.com/vv3607527-creator/venky-code/issues).
 
 Architecture notes: [design](docs/design.md), [native IPC](docs/ipc.md),
 [research](docs/research.md). Provider protocols live in

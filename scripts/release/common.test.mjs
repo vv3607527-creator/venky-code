@@ -58,5 +58,13 @@ test('the updater manifest points every signed platform at its release asset', a
   assert.throws(() => updaterManifest('0.3.1', '', { 'windows-x86_64': ' ' }), /Missing updater signature/);
   const fork = updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig-win' }, '2026-10-18T00:00:00Z', 'someone/venky');
   assert.equal(fork.platforms['windows-x86_64'].url, 'https://github.com/someone/venky/releases/download/v0.3.1/VENKY-Windows-x64-setup.exe');
+  const prevRepo = process.env.GITHUB_REPOSITORY;
+  delete process.env.GITHUB_REPOSITORY;
+  try {
+    const defaultManifest = updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig-win' }, '2026-10-18T00:00:00Z');
+    assert.equal(defaultManifest.platforms['windows-x86_64'].url, 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-Windows-x64-setup.exe');
+  } finally {
+    if (prevRepo !== undefined) process.env.GITHUB_REPOSITORY = prevRepo;
+  }
   assert.throws(() => updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig' }, undefined, 'evil.example/x?y'), /Not a GitHub repository/);
 });

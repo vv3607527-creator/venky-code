@@ -204,6 +204,8 @@ jobs:
       EXPO_NO_TELEMETRY: '1'
       CI: '1'
       PROFILE: ${{ matrix.profile }}
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -237,11 +239,12 @@ jobs:
     env:
       EXPO_NO_TELEMETRY: '1'
       CI: '1'
-      SOURCE_COMMIT: df8e00bad371766f406dfee0e5782ca33601894f
+      SOURCE_COMMIT: ${{ github.sha }}
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: df8e00bad371766f406dfee0e5782ca33601894f
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }

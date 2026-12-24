@@ -16,7 +16,7 @@ Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df50
 
 All release claims remain blocked by the remaining physical/native and signing requirements. [Manual kit](qa-phase6-manual.md) includes exact device checklists and owner approval boundaries.
 
-VENKY Code has six desktop architecture targets across three operating systems. Each [GitHub Release](https://github.com/aicodeking/pandacode/releases)
+VENKY Code has six desktop architecture targets across three operating systems. Each [GitHub Release](https://github.com/vv3607527-creator/venky-code/releases)
 carries one installer per target, built by `.github/workflows/release.yml`
 (see [releasing](releasing.md)). Windows and Linux builds are still previews:
 CI builds them and checks that the packaged app starts, but interactive desktop
@@ -210,4 +210,4 @@ a Windows Server runner, or Linux desktop behavior from Xvfb.
 Record unrun native checks and known limitations alongside each preview's
 results, even if CI packaging succeeds. Complete these checks before claiming
 stable support. Reports from real machines are welcome as
-[GitHub issues](https://github.com/aicodeking/pandacode/issues).
+[GitHub issues](https://github.com/vv3607527-creator/venky-code/issues).

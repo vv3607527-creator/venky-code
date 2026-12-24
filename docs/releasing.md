@@ -1,7 +1,7 @@
 # Releasing VENKY Code
 
 VENKY Code releases are GitHub Releases on
-[aicodeking/pandacode](https://github.com/aicodeking/pandacode/releases). There
+[vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code/releases). There
 are no private servers: pushing a `vX.Y.Z` tag runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds
 the desktop installers on GitHub-hosted runners and attaches them to a
@@ -15,7 +15,7 @@ uncommitted work.
 
 | Target | Runner / Rust target | Asset |
 | --- | --- | --- |
-| `darwin-aarch64` | `macos-latest` / `aarch64-apple-darwin` | `VENKY-macOS-arm64.dmg` |
+| `darwin-aarch64` | `macos-15` / `aarch64-apple-darwin` | `VENKY-macOS-arm64.dmg` |
 | `darwin-x86_64` | `macos-15-intel` / `x86_64-apple-darwin` | `VENKY-macOS-x64.dmg` |
 | `windows-x86_64` | `windows-2022` / `x86_64-pc-windows-msvc` | `VENKY-Windows-x64-setup.exe` |
 | `windows-aarch64` | `windows-11-arm` / `aarch64-pc-windows-msvc` | `VENKY-Windows-arm64-setup.exe` |
@@ -24,7 +24,7 @@ uncommitted work.
 
 Each asset has a `NAME.sha256` file beside it (`sha256sum` format). Asset names
 do not contain the version, so
-`https://github.com/aicodeking/pandacode/releases/latest/download/<asset>`
+`https://github.com/vv3607527-creator/venky-code/releases/latest/download/<asset>`
 always serves the newest build. There is no Windows ARM release target. The Intel Mac build runs natively on
 `macos-15-intel` because `build.mjs` refuses to cross-build.
 
