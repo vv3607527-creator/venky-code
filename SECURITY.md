@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the [latest release](https://github.com/aicodeking/pandacode/releases/latest)
+Only the [latest release](https://github.com/vv3607527-creator/venky-code/releases/latest)
 receives security fixes. Please update before reporting.
 
 ## Reporting a vulnerability
@@ -10,7 +10,7 @@ receives security fixes. Please update before reporting.
 Please do **not** open a public issue for security problems.
 
 Report it privately through GitHub Security Advisories: open the repository's
-[Security tab](https://github.com/aicodeking/pandacode/security) and click
+[Security tab](https://github.com/vv3607527-creator/venky-code/security) and click
 **Report a vulnerability**. Include:
 
 - the VENKY Code version, OS and architecture (Settings → About can copy these),

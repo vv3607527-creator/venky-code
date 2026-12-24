@@ -3,7 +3,7 @@
 A first submission, start to finish. You need an Apple Developer Program membership (paid,
 active) and admin access to it, a Mac with Node 22, and this repository.
 
-The app: `mobile/`, Expo SDK 58, bundle ID `com.aicodeking.venky`, iPhone only. It is a viewer
+The app: `mobile/`, Expo SDK 58, bundle ID `ai.venky.mobile`, iPhone only. It is a viewer
 and controller for tasks running in the VENKY Code desktop app, over VENKY Code Connect
 ([docs/remote-access.md](../remote-access.md)). It never runs or downloads code.
 
@@ -12,16 +12,15 @@ captions: [screenshots.md](screenshots.md).
 
 ## 0. Set your domain (done)
 
-The store needs a privacy policy URL and a support URL that open. The site is live at
-https://venky.bambooed.ai, served by the `venky-site-bambooed` Worker
-(`website/wrangler.bambooed.jsonc`, custom domain `venky.bambooed.ai`):
+The store needs a privacy policy URL and a support URL that open. The site is live at https://venky-code.vercel.app:
 
-- Privacy policy: https://venky.bambooed.ai/privacy/
-- Support: https://venky.bambooed.ai/support/
+- Privacy policy: https://venky-code.vercel.app/privacy/
+- Support: https://venky-code.vercel.app/support/
 
-To redeploy after a change: `cd website && npm ci && ASTRO_TELEMETRY_DISABLED=1 npm run build && npx wrangler deploy -c wrangler.bambooed.jsonc`.
-Open both pages in a browser before you submit. The app's own Privacy Policy link is the `SITE`
-constant in `mobile/src/app/(tabs)/settings/index.tsx`; it is set to `https://venky.bambooed.ai`.
+To rebuild after a change: `cd website && npm ci && ASTRO_TELEMETRY_DISABLED=1 npm run build`,
+then deploy through your Vercel project. Open both pages in a browser before you submit. The
+app's own Privacy Policy link is the `SITE` constant in
+`mobile/src/app/(tabs)/settings/index.tsx`; it is set to `https://venky-code.vercel.app`.
 
 ## 0b. Deploy the relay's account deletion
 
@@ -33,7 +32,7 @@ signed-in devices stay signed in):
 cd relay && npm ci && npm test && npx wrangler deploy
 ```
 
-Then check it answers: `curl -i -X DELETE https://relay.bambooed.ai/v1/account` should return
+Then check it answers: `curl -i -X DELETE <RELAY_URL>/v1/account` should return
 `401` (no token), not `404`.
 
 ## 1. Find your Team ID
@@ -49,12 +48,12 @@ EAS can do this for you at the first build. To do it by hand:
 
 1. <https://developer.apple.com/account/resources/identifiers/list> → **+**.
 2. Choose **App IDs** → Continue → **App** → Continue.
-3. Description: `VENKY Code`. Bundle ID: **Explicit**, `com.aicodeking.venky`.
+3. Description: `VENKY Code`. Bundle ID: **Explicit**, `ai.venky.mobile`.
 4. Capabilities: tick **App Groups** only (the Live Activity extension reads the shared panda mark
-   from `group.com.aicodeking.venky`). The app uses no push, iCloud or Sign in with Apple.
+   from `group.ai.venky.mobile`). The app uses no push, iCloud or Sign in with Apple.
 5. Continue → Register.
-6. The Live Activity extension has its own App ID, `com.aicodeking.venky.LiveActivity`, with
-   the same App Group, and the group itself is `group.com.aicodeking.venky`. EAS creates all
+6. The Live Activity extension has its own App ID, `ai.venky.mobile.LiveActivity`, with
+   the same App Group, and the group itself is `group.ai.venky.mobile`. EAS creates all
    three at the first build after Live Activities were added (`expo-widgets` in `app.json`, see
    [live-activities.md](live-activities.md)).
 
@@ -68,7 +67,7 @@ EAS can do this for you at the first build. To do it by hand:
    | Platforms | **iOS** |
    | Name | `VENKY Code` (if taken: `VENKY Code Connect`) |
    | Primary Language | **English (U.S.)** |
-   | Bundle ID | `com.aicodeking.venky` (pick it from the list; it appears after step 2 or the first EAS build) |
+   | Bundle ID | `ai.venky.mobile` (pick it from the list; it appears after step 2 or the first EAS build) |
    | SKU | `venky-ios` (any unique string you won't reuse; never shown to users) |
    | User Access | **Full Access** |
 
@@ -91,17 +90,21 @@ eas init             # creates the EAS project and writes extra.eas.projectId in
 `eas init` writes the project id. `app.config.ts` spreads the config from `app.json`, so commit
 whatever file it changes.
 
-`mobile/eas.json` already has the production profile. Replace the two placeholders
-(`ASC_APP_ID`, `APPLE_TEAM_ID`) with your ids; the parts that matter:
+`mobile/app.json` leaves `owner` and `extra.eas.projectId` unset until you run `eas init`, and
+`mobile/eas.json` ships with empty `submit.production.ios` / `submit.production.android` objects
+(plus `build.preview.android.buildType: "apk"` for internal APK testing). Fill in your own iOS
+`ascAppId` and `appleTeamId` (and Android service account config when ready):
 
 ```json
 {
   "build": {
+    "preview": { "distribution": "internal", "environment": "preview", "android": { "buildType": "apk" } },
     "production": { "environment": "production", "autoIncrement": true }
   },
   "submit": {
     "production": {
-      "ios": { "ascAppId": "6741234567", "appleTeamId": "AB12CD34EF" }
+      "ios": { "ascAppId": "6741234567", "appleTeamId": "AB12CD34EF" },
+      "android": {}
     }
   }
 }
@@ -116,12 +119,12 @@ The app reads the relay URL and the GitHub OAuth client ID at build time (`app.c
 App Review will reject a build that can't sign in.
 
 Use the same values as the desktop release build (`VENKYCODE_RELAY_URL`,
-`VENKYCODE_GITHUB_CLIENT_ID`). The relay is `https://relay.bambooed.ai` unless you run your own
+`VENKYCODE_GITHUB_CLIENT_ID`). Deploy your own relay (`<RELAY_URL>`) following
 (`relay/README.md`). The client ID is the GitHub OAuth App's, with **Enable Device Flow** on.
 
 ```sh
 eas env:create --environment production --visibility plaintext \
-  --name EXPO_PUBLIC_VENKYCODE_RELAY_URL --value https://relay.bambooed.ai
+  --name EXPO_PUBLIC_VENKYCODE_RELAY_URL --value <RELAY_URL>
 eas env:create --environment production --visibility plaintext \
   --name EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID --value <your OAuth App client ID>
 eas env:list --environment production
@@ -142,13 +145,15 @@ The first time, EAS asks to sign in to your Apple account and offers to create t
 distribution certificate and provisioning profile. Answer **Yes**.
 
 The first build with Live Activities also lists a second target, `ExpoWidgetsTarget`
-(`com.aicodeking.venky.LiveActivity`), and asks to register its App ID, the App Group
-`group.com.aicodeking.venky` and a provisioning profile for it. Accept each prompt; a build
+(`ai.venky.mobile.LiveActivity`), and asks to register its App ID, the App Group
+`group.ai.venky.mobile` and a provisioning profile for it. Accept each prompt; a build
 from an older binary's credentials fails to sign the extension otherwise. When it's done it prints a
 link to the build on expo.dev; the `.ipa` stays there.
 
 EAS keeps the build number (`appVersionSource: remote`) and raises it each build
 (`autoIncrement`). The version shown in the store is `version` in `app.json` (`1.0.0`).
+`mobile/assets/images/icon.png` is flattened to 1024 × 1024 RGB (no alpha channel) to satisfy
+App Store Connect icon validation.
 
 ## 7. Upload to App Store Connect
 
@@ -189,7 +194,7 @@ Test on a real iPhone before you submit.
 3. Add the build to the group. Paste the What to Test text from [metadata.md](metadata.md).
 4. Install **TestFlight** on the phone, accept the invite, install VENKY Code.
 5. Check, on the phone:
-   - [ ] **Explore the demo** works with Wi-Fi and cellular off, and leaves cleanly.
+   - [ ] Sign-in screen opens cleanly with no demo controls (demo mode has been removed).
    - [ ] Sign in with GitHub. The computer you signed in to on the desktop (same GitHub account,
      Settings → Remote access → **Allow remote control** on) shows under Computers.
    - [ ] Its tasks show in the Inbox. A running task streams. An approval can be answered.
@@ -220,7 +225,7 @@ Every field, where it lives, and what to put. Values are in [metadata.md](metada
 
 | Field | Value |
 |---|---|
-| Privacy Policy URL | `https://venky.bambooed.ai/privacy/` |
+| Privacy Policy URL | `https://venky-code.vercel.app/privacy/` |
 | Data collection | metadata.md → App Privacy. Click **Publish** when done; it is separate from the version. |
 
 **Monetization → Pricing and Availability**
@@ -239,14 +244,14 @@ Every field, where it lives, and what to put. Values are in [metadata.md](metada
 | iPhone 6.9" Display screenshots | `docs/app-store/screenshots/iphone-6.9/`, same six, same order |
 | iPhone Duo screenshots (optional; badge) | outer display: `iphone-duo-outer/01` … `04`; inner display: `iphone-duo-inner/01` … `05` |
 | Promotional Text, Description, Keywords | metadata.md |
-| Support URL | `https://venky.bambooed.ai/support/` |
-| Marketing URL | `https://venky.bambooed.ai/` |
+| Support URL | `https://venky-code.vercel.app/support/` |
+| Marketing URL | `https://venky-code.vercel.app/` |
 | Version | `1.0.0` |
 | Copyright | `2026 VENKY Code contributors` |
 | Routing App Coverage File | none |
 | Build | **+** → pick the TestFlight build |
 | Game Center | off |
-| App Review Information → Sign-in required | **unticked** (the demo needs no account) |
+| App Review Information → Sign-in required | **ticked** (demo mode has been removed; reviewers need a live test account and paired desktop — see section 2.1) |
 | App Review Information → Contact, Notes | metadata.md |
 | Attachment | optional: a 30 s screen recording of a real sign-in and an approval helps 4.8/2.1 questions |
 | App Store Version Release | **Manually release this version** (you choose the day) |
@@ -283,7 +288,7 @@ Risk: the app is useless without a VENKY Code desktop computer signed in to the 
 the reviewer has none. That reads as "can't access content" and is the most common rejection
 for companion apps.
 
-Note: **Explore the demo** has been removed from mobile builds per project request. Before
+Note: Demo mode has been removed from mobile builds per project request. Before
 submitting to App Review or Google Play, supply a live review account/paired desktop or reinstate
 a reviewer demo mode so reviewers can access the app.
 
@@ -335,11 +340,10 @@ the notes; the "never runs code" line is in the description too.
 Risk: "just a web view" or "a thin remote". Done: native screens throughout (native tab bar,
 headers, sheets, Liquid Glass), an inbox across computers, live streaming, approvals,
 questions, steering, new tasks, an offline outbox, and per-task model and permission settings.
-The demo shows all of it.
 
 ### 2.3 Accurate metadata
 
-Screenshots are the real app in demo mode. The description says what it needs (the desktop app
+Screenshots must show the real app UI from a live test account/paired desktop (demo mode has been removed). The description says what it needs (the desktop app
 and a GitHub account). Keywords hold no other companies' trademarks.
 
 ### 5.1.1 Privacy policy and data
@@ -374,21 +378,22 @@ encryption algorithms** (step 8).
 
 ## Android and Google Play (brief)
 
-Same app, package `com.aicodeking.venky`.
+Same app, package `ai.venky.mobile`.
 
 1. Play Console → **Create app**: name VENKY Code, App, Free, accept the declarations.
 2. The two variables from step 5 already apply: EAS environments are shared across
    platforms.
-3. `eas build -p android --profile production` makes an `.aab`. Upload the first one by hand
-   (Testing → Internal testing → Create release), because Play needs one manual upload before
-   the API works. Later: `eas submit -p android` with a Google service account key
-   (Play Console → Setup → API access).
-4. **App content**: Privacy policy `https://venky.bambooed.ai/privacy/`; Ads: No; App access: choose
-   **All or some functionality is restricted** and give the demo steps (Explore the demo, no
-   credentials); Data safety: the same data as the
+3. `npm run build:android` (`eas build -p android --profile production`) makes an `.aab`;
+   `eas build -p android --profile preview` makes an installable internal APK (`buildType: "apk"`).
+   Upload the first `.aab` by hand (Testing → Internal testing → Create release), because Play
+   needs one manual upload before the API works. Later: `npm run submit:android`
+   (`eas submit -p android --latest`) with a Google service account key (Play Console → Setup → API access).
+4. **App content**: Privacy policy `https://venky-code.vercel.app/privacy/`; Ads: No; App access: choose
+   **All or some functionality is restricted** and provide a live test account paired to a desktop
+   running VENKY Code (demo mode has been removed); Data safety: the same data as the
    App Privacy table (User IDs, Device or other IDs; collected, not shared, encrypted in
    transit, deletable in the app); Account deletion: in-app path plus the URL
-   `https://venky.bambooed.ai/support/#delete` for the web form question; Target audience: 18+, not for
+   `https://venky-code.vercel.app/support/#delete` for the web form question; Target audience: 18+, not for
    children.
 5. New personal developer accounts must run a **closed test with at least 12 testers for 14
    days** before production access. Start that early.

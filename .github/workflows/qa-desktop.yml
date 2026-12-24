@@ -59,11 +59,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        # Keep in sync with ci.yml QA lanes (release.yml builds on Node 22).
         with: { node-version: '24' }
       - name: Resolve candidate or build version
         id: version
         shell: bash
         run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+      # Reuse lanes intentionally pin the verified 0.3.52 release run (d6bc940);
+      # update run-id, SHA and artifact prefix when refreshing the baseline or
+      # after the 14-day artifact retention window expires.
       - if: matrix.reuse
         name: Check trusted candidate provenance
         shell: bash

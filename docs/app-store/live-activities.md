@@ -3,7 +3,7 @@
 VENKY Code for iPhone shows one Live Activity that sums up every computer's running and waiting
 tasks: on the Lock Screen, in Notification Center and in the Dynamic Island.
 
-![Lock Screen Live Activity, demo data](live-activity-lock-screen.png)
+![Lock Screen Live Activity, sample data](live-activity-lock-screen.png)
 
 - **Lock Screen card:** the panda mark, `3 active agents · 2 need attention`, and up to four rows of
   task title, project and status (Approval yellow, Input purple, Working blue, Done green, Failed
@@ -30,7 +30,7 @@ tasks: on the Lock Screen, in Notification Center and in the Dynamic Island.
 - Off on Android (the module is excluded from Android autolinking), on binaries built without the
   module, and whenever ActivityKit refuses (Live Activities turned off in Settings).
 - `app.json`: `NSSupportsLiveActivities`, extension bundle ID
-  `com.aicodeking.venky.LiveActivity`, App Group `group.com.aicodeking.venky`. These need a
+  `ai.venky.mobile.LiveActivity`, App Group `group.ai.venky.mobile`. These need a
   new native build (`eas build`); an OTA update alone does nothing on older binaries. EAS registers
   the extension's App ID and the App Group at that build ([SUBMITTING.md](SUBMITTING.md) step 6).
 
@@ -56,7 +56,7 @@ Keeping the activity live while the app is closed needs ActivityKit push updates
    old one when it rotates and deleting it when the activity ends.
 3. **Relay sender.** The relay already sees, per account, when a host pushes events to a
    subscribed phone. It would send `apns-push-type: liveactivity` requests to
-   `api.push.apple.com` with topic `com.aicodeking.venky.push-type.liveactivity`, an
+   `api.push.apple.com` with topic `ai.venky.mobile.push-type.liveactivity`, an
    `event` of `update` or `end`, a `timestamp`, a fresh `stale-date`, and `content-state`
    matching the activity's `ContentState` (`{ name: "PandaActivity", props: "<LiveSummary JSON>" }`).
    Apple budgets these; use `apns-priority: 5` for routine changes and 10 only for "needs you".

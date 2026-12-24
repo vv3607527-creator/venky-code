@@ -30,21 +30,28 @@ validation is incomplete.
 | `windows-aarch64` | Windows 11 on ARM (arm64) | `VENKY-Windows-arm64-setup.exe` (current-user NSIS installer, native arm64) |
 | `linux-x86_64` | x64 Ubuntu 22.04 or a compatible newer distribution, glibc 2.35+, graphical X11 or XWayland session | `VENKY-Linux-x86_64.AppImage` built on Ubuntu 22.04 |
 | `linux-aarch64` | arm64 Ubuntu 24.04 or a compatible newer distribution, glibc 2.39+, graphical X11 or XWayland session | `VENKY-Linux-aarch64.AppImage` built on Ubuntu 24.04 |
+| `android-arm64` | Android ARM64 (`arm64-v8a`, package ID `ai.venky.mobile`) | `VENKY-Android-arm64.apk` (companion preview APK; demo mode removed) |
 
 Other architectures are not release targets, but you can try building them
-from source with `npm run tauri build`.
+from source with `npm run tauri build`. On iOS, there is no App Store release yet:
+use TestFlight/EAS/Xcode (once configured with Apple credentials) or the companion
+PWA (`mobile/pwa/`). Demo mode has been removed on Android and iOS; connecting
+requires a configured Connect relay and GitHub OAuth app.
 
 ## Unsigned builds
 
-Release builds are unsigned unless the maintainers configure signing secrets
-(see [releasing](releasing.md#optional-signing)).
+Preview release builds are unsigned or ad-hoc signed until the maintainers configure
+platform signing secrets (see [releasing](releasing.md#distribution-signing)):
 
-- **macOS:** an unsigned build has an ad-hoc signature. The first time you open
-  it, macOS may say it cannot verify the app. Open **System Settings → Privacy &
-  Security** and choose **Open Anyway**.
-- **Windows:** SmartScreen may show an unknown-publisher warning. Choose
-  **More info → Run anyway**.
+- **macOS:** an unsigned preview build has an ad-hoc signature and is not notarized.
+  If macOS refuses to open it, run `xattr -dr com.apple.quarantine "/Applications/VENKY Code.app"`
+  once, or open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **Windows:** without Authenticode signing secrets, SmartScreen may show an
+  unknown-publisher warning. Choose **More info → Run anyway**.
 - **Linux:** mark the AppImage executable (see below).
+- **Android:** without release keystore secrets, `VENKY-Android-arm64.apk` is signed
+  with a generated debug/development key for preview sideloading only (it cannot
+  upgrade in place once a release keystore is adopted).
 
 Each asset has a `.sha256` file beside it so you can check the download.
 
@@ -67,10 +74,14 @@ bootstrapper only if the runtime is missing, which requires internet access; it
 does not bundle a fixed WebView2 runtime. The integrated terminal uses ConPTY,
 which sets the Windows 10 version 1809 minimum.
 
-The Linux AppImage's GTK launch hook selects the X11 backend. A graphical X11
-session or XWayland within a Wayland desktop is required; native Wayland without
-XWayland is unsupported. Core GTK/WebKit libraries are bundled and do not require
-a separate manual install for the AppImage.
+`scripts/release/appimage.mjs` strips the Ubuntu build host's bundled Wayland
+libraries from the AppImage so newer host Mesa EGL stacks can load. On older Tauri
+AppImages whose GTK hook forces `export GDK_BACKEND=x11`, the script rewrites it to
+`export GDK_BACKEND="${GDK_BACKEND:-x11}"` so users can override it; on Tauri CLI
+2.12 builds, the hook leaves `GDK_BACKEND` commented out and is kept unchanged so
+GTK selects the backend natively. X11 or XWayland remains the validated session;
+native Wayland without XWayland has not been validated yet. Core GTK/WebKit
+libraries are bundled and do not require a separate manual install for the AppImage.
 
 Mark the downloaded AppImage executable before opening it. Some distributions
 also require FUSE 2 (`libfuse2` on Ubuntu 22.04). Where FUSE is unavailable,

@@ -10,6 +10,18 @@ $installer = (Resolve-Path -LiteralPath "assets/$asset").Path
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
 if ((Get-Content -LiteralPath "$installer.sha256" -Raw).Trim() -cne "$hash  $asset") { throw 'Checksum mismatch' }
 Write-Output "Testing $asset SHA256 $hash on $arch"
+function Write-AuthenticodeSummary([string]$Label, [string]$Path) {
+    $status = (Get-AuthenticodeSignature -LiteralPath $Path).Status.ToString()
+    $state = if ($status -eq 'Valid') { 'Signed' } elseif ($status -eq 'NotSigned') { 'NotSigned (preview / unsigned)' } else { "$status (preview / unverified)" }
+    Write-Output "$Label Authenticode status: $state"
+    if ($status -eq 'NotSigned') {
+        Write-Output "::warning::Windows $arch $Label is NotSigned (preview / unsigned)."
+    }
+    if ($env:GITHUB_STEP_SUMMARY) {
+        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "Windows $arch $Label Authenticode=$status ($state)"
+    }
+}
+Write-AuthenticodeSummary -Label 'installer' -Path $installer
 
 function Get-VenkyRegistration {
     Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
@@ -37,6 +49,7 @@ if (!(Test-Path -LiteralPath $remove) -or !(Get-VenkyRegistration)) { throw 'Mis
 $bytes = [IO.File]::ReadAllBytes($exe)
 $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 60) + 4)
 if ($machine -ne @{ x64 = 0x8664; arm64 = 0xaa64 }[$arch]) { throw 'Wrong installed PE architecture' }
+Write-AuthenticodeSummary -Label 'executable' -Path $exe
 Write-Output "Clean install verified. Native executable $exe"
 $app = Start-Process -FilePath $exe -PassThru
 try {

@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 assert os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
-PACKAGE = 'com.aicodeking.venky'
+PACKAGE = 'ai.venky.mobile'
 FORBIDDEN_DEMO = ('explore the demo', 'exploring the demo', 'leave demo')
 
 

@@ -8,10 +8,11 @@ fork **omp** (through Pi's RPC mode), and Meta's **Muse Code** (through its MSP
 protocol) — side by side, with your projects, Git, a
 terminal and a browser in one window.
 
-VENKY Code is free and open source under the [VENKY Code License](LICENSE), the MIT
+VENKY Code is free and open source under the [PandaCode License](LICENSE), the MIT
 License with one addition: forks that are used commercially or released publicly
-must say "This is a fork of VENKY Code" and link to this repository. There is no
-account, no license key and no telemetry.
+must say "This is a fork of PandaCode" and link to
+https://github.com/aicodeking/pandacode. There is no account, no license key and
+no telemetry.
 
 Built with Tauri 2, Rust, SQLite and plain TypeScript. It uses the operating
 system's webview: no bundled Chromium, resident Node server, React runtime or
@@ -25,6 +26,7 @@ embedded editor engine.
   <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-arm64-setup.exe">Windows arm64</a> ·
   <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-x86_64.AppImage">Linux x64</a> ·
   <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-aarch64.AppImage">Linux arm64</a> ·
+  <a href="https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Android-arm64.apk">Android (arm64 APK)</a> ·
   <a href="https://github.com/vv3607527-creator/venky-code/releases">All releases</a>
 </p>
 
@@ -160,28 +162,40 @@ Download the latest build from
 | Windows arm64 | [`VENKY-Windows-arm64-setup.exe`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-arm64-setup.exe) | Windows 11 on ARM (Snapdragon X and similar) |
 | Linux x64 | [`VENKY-Linux-x86_64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-x86_64.AppImage) | Ubuntu 22.04+ or compatible, X11 or XWayland |
 | Linux arm64 | [`VENKY-Linux-aarch64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-aarch64.AppImage) | Ubuntu 24.04+ aarch64 or compatible, X11 or XWayland |
+| Android (arm64) | [`VENKY-Android-arm64.apk`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Android-arm64.apk) | Android ARM64 (`arm64-v8a`), package ID `ai.venky.mobile` |
 
-Or from a terminal: `npx venky` downloads the latest build, verifies its
-signature and installs it (on macOS it is signed locally for you, so no
-Gatekeeper prompt). `npx venky --dry-run` only downloads and verifies.
+On iOS/iPadOS there is no App Store release yet; install via TestFlight / EAS /
+Xcode once Apple credentials are configured, or use the companion PWA
+(`mobile/pwa/`). Demo mode has been removed on Android and iOS, so mobile
+requires a configured Connect relay and GitHub OAuth app.
 
-With [Homebrew](https://brew.sh): `brew install --cask aicodeking/pandacode/venky`
-on macOS, or `brew install aicodeking/pandacode/venky` on Linux
+Or from a terminal: `npx venky` downloads the latest signed desktop build,
+verifies its signature and installs it (on macOS it is signed locally for you,
+so no Gatekeeper prompt). `npx venky --dry-run` only downloads and verifies.
+
+With [Homebrew](https://brew.sh): `brew install --cask vv3607527-creator/homebrew-venky/venky`
+on macOS, or `brew install vv3607527-creator/homebrew-venky/venky` on Linux
 ([details](docs/homebrew.md)).
 
-Release builds are not code-signed, so your OS will warn the first time:
+Preview release builds are unsigned / ad-hoc signed until store and OS
+certificates are added, so your OS will warn the first time:
 
-- **macOS:** the build carries an ad-hoc signature and is not notarized, so macOS
-  refuses to open it, and **Open Anyway** in **System Settings → Privacy &
-  Security** does not always clear it. Run `xattr -dr com.apple.quarantine
-  /Applications/VENKY Code.app` once instead; `npx venky` signs the app locally
+- **macOS:** preview builds carry an ad-hoc signature and are not notarized, so
+  macOS refuses to open them, and **Open Anyway** in **System Settings → Privacy
+  & Security** does not always clear it. Run `xattr -dr com.apple.quarantine
+  "/Applications/VENKY Code.app"` once instead; `npx venky` signs the app locally
   and needs no such step.
-- **Windows:** if SmartScreen appears, click **More info → Run anyway**.
+- **Windows:** without Authenticode signing, if SmartScreen appears, click
+  **More info → Run anyway**.
 - **Linux:** `chmod +x VENKY-Linux-x86_64.AppImage` (or `-aarch64`), then run it. Some
   distributions need FUSE 2 (`libfuse2`), or set `APPIMAGE_EXTRACT_AND_RUN=1`.
-  The AppImage runs through X11 (XWayland on Wayland) by default; if the window
-  stays blank there, try GTK's native Wayland backend with
-  `GDK_BACKEND=wayland ./VENKY-Linux-x86_64.AppImage`.
+  Older Tauri AppImages default to X11 (XWayland on Wayland) while keeping
+  `GDK_BACKEND` overridable (e.g. `GDK_BACKEND=wayland ./VENKY-Linux-x86_64.AppImage`);
+  Tauri CLI 2.12 builds leave `GDK_BACKEND` unset so GTK picks its backend natively.
+- **Android:** without a configured release keystore, preview APKs are signed with
+  a generated debug/development key for sideloading only (they will not upgrade in
+  place once a release keystore is enabled). Verify the `.sha256` checksum and
+  enable **Install unknown apps** only while installing.
 
 Each file has a `.sha256` checksum beside it. Once installed, VENKY Code updates
 itself: it checks the latest release, downloads a newer version in the background,
@@ -337,8 +351,8 @@ open, and removing a project from the app never deletes its files.
 
 ## License
 
-[VENKY Code License](LICENSE) (MIT with an attribution requirement for forks) ©
-2026 VENKY Code contributors. Provider names and logos belong to
+[PandaCode License](LICENSE) (MIT with an attribution requirement for forks) ©
+2026 PandaCode contributors. Provider names and logos belong to
 their owners and do not imply endorsement ([brand assets](docs/brand-assets.md)).
 
 ## Fork notice
@@ -347,7 +361,7 @@ This copy is a **fork** of [PandaCode](https://github.com/aicodeking/pandacode) 
 
 It says:
 
-> This is a fork of VENKY Code. The VENKY Code authors did not build this copy and do not endorse it; the upstream project is [github.com/aicodeking/pandacode](https://github.com/aicodeking/pandacode).
+> This is a fork of PandaCode. The PandaCode authors did not build this copy and do not endorse it; the upstream project is [github.com/aicodeking/pandacode](https://github.com/aicodeking/pandacode).
 
 The upstream authors and their release builds are not responsible for this copy,
 and this copy implies no endorsement by or affiliation with them. The full

@@ -248,24 +248,113 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
-      - name: Build ARM64 development APK with embedded JS
+      - name: Build ARM64 APK with embedded JS
+        id: build
         working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          ks_file=""
+          signing_script=""
+          cleanup() {
+            if [[ -n "$ks_file" ]]; then rm -f "$ks_file"; fi
+            if [[ -n "$signing_script" ]]; then rm -f "$signing_script"; fi
+          }
+          trap cleanup EXIT
+          signed=false
+          key_password=""
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" || -n "${ANDROID_KEYSTORE_PASSWORD:-}" || -n "${ANDROID_KEY_ALIAS:-}" || -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_KEY_ALIAS:-}" ]]; then
+              echo "::error::Incomplete Android signing secrets: set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, and ANDROID_KEY_ALIAS (plus optional ANDROID_KEY_PASSWORD)"
+              exit 1
+            fi
+            key_password="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            ks_file="$(mktemp "$RUNNER_TEMP/release-XXXXXX.jks")"
+            chmod 600 "$ks_file"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$ks_file"
+            test -s "$ks_file"
+            signing_script="$(mktemp "$RUNNER_TEMP/ci-signing-XXXXXX.gradle")"
+            chmod 600 "$signing_script"
+            cat > "$signing_script" <<'GRADLE'
+          gradle.allprojects { proj ->
+            proj.plugins.withId('com.android.application') {
+              def ks = System.getenv('CI_ANDROID_KEYSTORE_PATH')
+              if (!ks) return
+              def androidComponents = proj.extensions.findByName('androidComponents')
+              if (androidComponents == null) {
+                throw new GradleException('androidComponents extension missing; cannot apply CI release signing')
+              }
+              androidComponents.finalizeDsl { dsl ->
+                def cfg = dsl.signingConfigs.maybeCreate('ciRelease')
+                cfg.storeFile = new File(ks)
+                cfg.storePassword = System.getenv('CI_ANDROID_KEYSTORE_PASSWORD')
+                cfg.keyAlias = System.getenv('CI_ANDROID_KEY_ALIAS')
+                cfg.keyPassword = System.getenv('CI_ANDROID_KEY_PASSWORD')
+                dsl.buildTypes.getByName('release').signingConfig = cfg
+              }
+            }
+          }
+          GRADLE
+            signed=true
+            echo "Android release keystore configured (secrets redacted)."
+          else
+            echo "::warning::Android release keystore secrets not configured; falling back to debug/development signing (preview)."
+          fi
           npm ci --no-audit
           npx --no-install expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon --console=plain
+          gradle_args=(:app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon --console=plain)
+          if [[ "$signed" == "true" ]]; then
+            gradle_args+=(--init-script "$signing_script")
+          fi
+          run_gradle() {
+            if [[ "$signed" == "true" ]]; then
+              CI_ANDROID_KEYSTORE_PATH="$ks_file" \
+              CI_ANDROID_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+              CI_ANDROID_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
+              CI_ANDROID_KEY_PASSWORD="$key_password" \
+              ./gradlew "${gradle_args[@]}"
+            else
+              ./gradlew "${gradle_args[@]}"
+            fi
+          }
+          if ! run_gradle 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if grep -Eqi 'foojay-resolver-convention|Could not resolve.*plugin|Could not GET|Read timed out|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout' "$RUNNER_TEMP/gradle.log"; then
+              echo "::warning::Transient Gradle plugin resolution failure detected; retrying assembleRelease once"
+              run_gradle
+            else
+              exit 1
+            fi
+          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
       - name: Verify package signature, ABI and digest
+        env:
+          SIGNED: ${{ steps.build.outputs.signed }}
         run: |
           set -euo pipefail
           mkdir qa-package
-          cp mobile/android/app/build/outputs/apk/release/app-release.apk qa-package/VENKY-Android-arm64-development.apk
+          if [[ "$SIGNED" == "true" ]]; then
+            apk=VENKY-Android-arm64.apk
+            signing_label='release keystore'
+          else
+            apk=VENKY-Android-arm64-development.apk
+            signing_label='debug/development key (preview)'
+          fi
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "qa-package/$apk"
           cd qa-package
-          apk=VENKY-Android-arm64-development.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           test -x "$tools"
-          "$tools" verify --verbose --print-certs "$apk"
+          cert_out=$("$tools" verify --verbose --print-certs "$apk")
+          printf '%s\n' "$cert_out"
+          if [[ "$SIGNED" == "true" ]] && printf '%s\n' "$cert_out" | grep -qi 'CN=Android Debug'; then
+            echo "::error::Release signing was requested, but APK is still signed with Android Debug"
+            exit 1
+          fi
           python3 - "$apk" <<'PY'
           import sys,zipfile
           with zipfile.ZipFile(sys.argv[1]) as archive:
@@ -275,7 +364,7 @@ jobs:
           PY
           sha256sum "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
-          printf 'source_commit=%s\nabi=arm64-v8a\nsigning=generated development key\n' "$SOURCE_COMMIT" > provenance.txt
+          printf 'source_commit=%s\nabi=arm64-v8a\nsigning=%s\n' "$SOURCE_COMMIT" "$signing_label" > provenance.txt
           { cat provenance.txt; cat "$apk.sha256"; wc -c "$apk"; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -297,6 +386,8 @@ jobs:
         working-directory: ${{ matrix.area }}
     env:
       EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -315,12 +406,13 @@ jobs:
       - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
         run: npm run lint
       - if: always() && steps.install.outcome == 'success' && matrix.area == 'mobile'
-        name: Validate lint schemas, Expo config and Android Metro export
+        name: Validate lint schemas, Expo config and Metro exports
         run: |
           node ../scripts/qa/mobile-security.mjs
           npx --no-install expo config --type public --json > "$RUNNER_TEMP/expo-config.json"
           node --input-type=commonjs -e 'const c=require(process.env.RUNNER_TEMP+"/expo-config.json");if(!c.slug||!c.sdkVersion)process.exit(1);console.log("Expo config verified",c.slug,c.sdkVersion)'
           npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/metro-android"
+          npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/metro-ios"
   browser:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","browser-complete","all"]'), inputs.lab)
     runs-on: ubuntu-24.04

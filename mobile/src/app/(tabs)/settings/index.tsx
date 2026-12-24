@@ -13,8 +13,8 @@ import { WallpaperSettings } from '../../../ui/WallpaperSettings.tsx';
 
 const SOURCE = 'https://github.com/vv3607527-creator/venky-code';
 const SUPPORT = `${SOURCE}/issues`;
-// The website (website/, Worker venky-site) has no domain in the repo; confirm this one before release.
-const SITE = 'https://venky.bambooed.ai';
+// The website (website/) is hosted at https://venky-code.vercel.app.
+const SITE = 'https://venky-code.vercel.app';
 const PRIVACY = `${SITE}/privacy`;
 
 export default function Settings() {
