@@ -100,19 +100,27 @@ pub fn for_display(tree: &Value, shown: (f64, f64), hidden: (f64, f64), ui: (f64
     serde_json::json!([{"type": "Application", "AXLabel": label, "frame": {"x": 0, "y": 0, "width": ui.0, "height": ui.1}, "children": children}])
 }
 
-/// A copy of `tree` where an element gets the frame `found` holds for its label, when
-/// that label names exactly one element on each side; labels the tree lacks are added
-/// to its root as plain elements.
-pub fn with_frames(tree: &Value, found: &[(String, [f64; 4])]) -> Value {
+/// A labeled element located by native accessibility on the active display.
+#[derive(Debug, PartialEq)]
+pub(super) struct DisplayElement {
+    pub label: String,
+    pub frame: [f64; 4],
+    pub is_button: bool,
+}
+
+/// A copy of `tree` with frames corrected for uniquely named elements. Add native
+/// elements missing from AXe, preserving their button trait when reported.
+pub(super) fn with_frames(tree: &Value, found: &[DisplayElement]) -> Value {
     let labeled = sorted_targets(tree);
-    let once = |label: &str| found.iter().filter(|(l, _)| l == label).count() == 1 && labeled.iter().filter(|(n, ..)| field(n, "AXLabel") == Some(label)).count() == 1;
-    let fixes: Vec<_> = found.iter().filter(|(label, _)| once(label)).collect();
-    fn walk(node: &Value, fixes: &[&(String, [f64; 4])]) -> Value {
+    let once = |label: &str| found.iter().filter(|element| element.label == label).count() == 1 && labeled.iter().filter(|(n, ..)| field(n, "AXLabel") == Some(label)).count() == 1;
+    let fixes: Vec<_> = found.iter().filter(|element| once(&element.label)).collect();
+    fn walk(node: &Value, fixes: &[&DisplayElement]) -> Value {
         if let Some(items) = node.as_array() {
             return items.iter().map(|item| walk(item, fixes)).collect();
         }
         let mut copy = node.clone();
-        if let Some((_, [x, y, width, height])) = field(node, "AXLabel").and_then(|label| fixes.iter().find(|(l, _)| l == label)) {
+        if let Some(element) = field(node, "AXLabel").and_then(|label| fixes.iter().find(|element| element.label == label)) {
+            let [x, y, width, height] = element.frame;
             copy["frame"] = serde_json::json!({"x": x, "y": y, "width": width, "height": height});
         }
         if let Some(children) = node["children"].as_array() {
@@ -121,8 +129,12 @@ pub fn with_frames(tree: &Value, found: &[(String, [f64; 4])]) -> Value {
         copy
     }
     let mut fixed = walk(tree, &fixes);
-    let missing = found.iter().filter(|(label, _)| !labeled.iter().any(|(n, ..)| field(n, "AXLabel") == Some(label)));
-    let added: Vec<Value> = missing.map(|(label, [x, y, width, height])| serde_json::json!({"type": "Element", "AXLabel": label, "frame": {"x": x, "y": y, "width": width, "height": height}})).collect();
+    let missing = found.iter().filter(|element| !labeled.iter().any(|(n, ..)| field(n, "AXLabel") == Some(element.label.as_str())));
+    let added: Vec<Value> = missing.map(|element| {
+        let [x, y, width, height] = element.frame;
+        let kind = if element.is_button { "Button" } else { "Element" };
+        serde_json::json!({"type": kind, "AXLabel": element.label, "frame": {"x": x, "y": y, "width": width, "height": height}})
+    }).collect();
     if let Some(children) = fixed.get_mut(0).and_then(|root| root.get_mut("children")).and_then(Value::as_array_mut) {
         children.extend(added);
     }
@@ -228,18 +240,29 @@ mod tests {
         let open = for_display(&tree, (669.0, 951.0), (466.0, 678.0), (951.0, 669.0), &turn);
         assert_eq!(find_label(&open, "Settings", (951.0, 669.0)), Some((855.65, 56.7)), "AXe alone lands on the far edge");
         // `elements` from the helper, already turned to interface points.
-        let found = [("Settings".to_string(), turn([52.0, 417.3, 86.7, 68.0])), ("Safari".to_string(), turn([347.7, 15.8, 64.0, 64.0]))];
+        let found = [
+            DisplayElement { label: "Settings".into(), frame: turn([52.0, 417.3, 86.7, 68.0]), is_button: true },
+            DisplayElement { label: "Safari".into(), frame: turn([347.7, 15.8, 64.0, 64.0]), is_button: true },
+        ];
         let fixed = with_frames(&open, &found);
         let (x, y) = find_label(&fixed, "Settings", (951.0, 669.0)).unwrap();
         assert!((x - 499.7).abs() < 0.1 && (y - 95.35).abs() < 0.1, "({x}, {y})");
         assert_eq!(find_label(&fixed, "Safari", (951.0, 669.0)), find_label(&open, "Safari", (951.0, 669.0)));
         assert!(summarize(&fixed).contains("Button \"Settings\" center=(500,95)"), "{}", summarize(&fixed));
         // A label shared by two elements is left alone rather than guessed.
-        let twice = with_frames(&open, &[("Settings".into(), [1.0, 1.0, 2.0, 2.0]), ("Settings".into(), [5.0, 5.0, 2.0, 2.0])]);
+        let twice = with_frames(&open, &[
+            DisplayElement { label: "Settings".into(), frame: [1.0, 1.0, 2.0, 2.0], is_button: true },
+            DisplayElement { label: "Settings".into(), frame: [5.0, 5.0, 2.0, 2.0], is_button: true },
+        ]);
         assert_eq!(twice, open);
         // Elements AXe misses (an app's rows on the inner display) are added.
-        let app = with_frames(&open, &[("About".into(), [340.0, 303.5, 527.0, 52.0])]);
+        let app = with_frames(&open, &[
+            DisplayElement { label: "About".into(), frame: [340.0, 303.5, 527.0, 52.0], is_button: false },
+            DisplayElement { label: "General".into(), frame: [340.0, 365.0, 527.0, 52.0], is_button: true },
+        ]);
         assert_eq!(find_label(&app, "About", (951.0, 669.0)), Some((603.5, 329.5)));
         assert!(summarize(&app).contains("Element \"About\" center=(604,330)"), "{}", summarize(&app));
+        assert!(summarize(&app).contains("Button \"General\" center=(604,391)"), "{}", summarize(&app));
+        assert_eq!(find_label(&app, "General", (951.0, 669.0)), Some((603.5, 391.0)));
     }
 }

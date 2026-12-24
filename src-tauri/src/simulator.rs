@@ -120,9 +120,10 @@ pub struct Simulators {
 pub(crate) fn xcrun(args: &[&str], timeout: Duration) -> Result<Capture, String> {
     let mut command = Command::new("/usr/bin/xcrun");
     command.args(args);
-    checked(run_process(command, "Simulator", OUTPUT_LIMIT, timeout).map_err(|error| {
+    let operation = format!("Xcode {}", args.iter().take(2).copied().collect::<Vec<_>>().join(" "));
+    checked(run_process(command, &operation, OUTPUT_LIMIT, timeout).map_err(|error| {
         if error.starts_with("Could not start") { "Install Xcode to use the iOS Simulator.".to_string() } else { error }
-    })?)
+    })?).map_err(|error| format!("{operation}: {error}"))
 }
 
 /// AXe from the user's PATH or a standard Homebrew prefix; GUI launches miss shell PATHs.
@@ -138,7 +139,9 @@ fn axe(args: &[&str], timeout: Duration) -> Result<Capture, String> {
     let path = axe_path().ok_or_else(|| format!("Touch input needs AXe. Install it with `{AXE_INSTALL}`."))?;
     let mut command = Command::new(path);
     command.args(args);
-    checked(run_process(command, "AXe", OUTPUT_LIMIT, timeout)?)
+    let operation = format!("AXe {}", args.first().copied().unwrap_or_default());
+    checked(run_process(command, &operation, OUTPUT_LIMIT, timeout)?)
+        .map_err(|error| format!("{operation}: {error}"))
 }
 pub(crate) fn json(capture: &Capture) -> Result<serde_json::Value, String> {
     serde_json::from_slice(&capture.bytes).map_err(|_| "The simulator tools returned an unexpected response.".into())
@@ -214,6 +217,20 @@ pub fn parse_screen(profile: &serde_json::Value) -> Option<Screen> {
     })
 }
 
+/// Xcode 27 stores the primary display dimensions in capabilities.plist.
+fn parse_screen_capabilities(caps: &serde_json::Value, profile: &serde_json::Value) -> Option<Screen> {
+    let dimensions = &caps["capabilities"]["ScreenDimensionsCapability"];
+    let positive = |key: &str| dimensions[key].as_f64().filter(|v| v.is_finite() && *v > 0.0);
+    let scale = positive("main-screen-scale")?;
+    Some(Screen {
+        width: (positive("main-screen-width")? / scale).round(),
+        height: (positive("main-screen-height")? / scale).round(),
+        scale,
+        home_button: profile["supportedFeatures"]["com.apple.pearl-id"].as_bool() != Some(true),
+        inner: None,
+    })
+}
+
 impl Simulators {
     pub fn selected(&self) -> Option<String> {
         self.selected.lock().ok().and_then(|s| s.clone())
@@ -268,8 +285,9 @@ impl Simulators {
             json(&checked(run_process(command, "plutil", OUTPUT_LIMIT, QUICK)?)?)
         };
         let profile = plist("profile.plist")?;
-        let caps = if device.duo { plist("capabilities.plist").ok() } else { None };
-        let cover = caps.as_ref().and_then(|caps| duo::parse_display(caps, duo::COVER)).map(|(size, scale)| Screen {
+        let legacy = parse_screen(&profile);
+        let caps = (device.duo || legacy.is_none()).then(|| plist("capabilities.plist").ok()).flatten();
+        let cover = caps.as_ref().filter(|_| device.duo).and_then(|caps| duo::parse_display(caps, duo::COVER)).map(|(size, scale)| Screen {
             width: size.width,
             height: size.height,
             scale,
@@ -277,8 +295,10 @@ impl Simulators {
             home_button: false,
             inner: None,
         });
-        let mut screen = parse_screen(&profile).or(cover).ok_or("The device profile has no screen size.")?;
-        screen.inner = caps.and_then(|caps| duo::parse_inner(&caps));
+        let mut screen = legacy.or(cover)
+            .or_else(|| caps.as_ref().and_then(|caps| parse_screen_capabilities(caps, &profile)))
+            .ok_or("The device profile has no screen size.")?;
+        screen.inner = caps.filter(|_| device.duo).and_then(|caps| duo::parse_inner(&caps));
         self.screens.lock().map_err(|e| e.to_string())?.insert(device.device_type.clone(), screen);
         Ok(screen)
     }
@@ -665,6 +685,18 @@ mod tests {
     }
 
     #[test]
+    fn screen_dimensions_from_new_xcode_capabilities() {
+        let capabilities = serde_json::json!({"capabilities": {"ScreenDimensionsCapability": {
+            "main-screen-scale": 3, "main-screen-width": 1206, "main-screen-height": 2622
+        }}});
+        let profile = serde_json::json!({"supportedFeatures": {"com.apple.pearl-id": true}});
+        assert_eq!(parse_screen_capabilities(&capabilities, &profile), Some(Screen {
+            width: 402.0, height: 874.0, scale: 3.0, home_button: false, inner: None,
+        }));
+        assert!(parse_screen_capabilities(&serde_json::json!({}), &profile).is_none());
+    }
+
+    #[test]
     fn screens_come_from_device_profiles() {
         let profile = serde_json::json!({"mainScreenScale":3,"mainScreenWidth":1206,"mainScreenHeight":2622,"supportedFeatures":{"com.apple.pearl-id":true}});
         assert_eq!(parse_screen(&profile), Some(Screen { width: 402.0, height: 874.0, scale: 3.0, home_button: false, inner: None }));
@@ -693,7 +725,8 @@ mod tests {
     #[ignore]
     fn live_booted_simulator_answers_every_call() {
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).expect("boot a simulator first");
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).expect("boot a simulator first");
         let screen = sims.screen(&device).unwrap();
         assert!(screen.width > 300.0 && screen.scale >= 2.0, "{screen:?}");
         let jpeg = screenshot(&device.udid, Some(screen), None).unwrap();

@@ -1,6 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 const trigger = (page: Page) => page.getByRole('button', { name: 'Team', exact: true });
+// Playwright's networkidle may already have fired before a team change starts
+// loading the view. Wait for a fresh quiet interval before reloading persisted state.
+const scripts = new WeakMap<Page, { pending: Set<Request>; last: number }>();
+async function reloadAfterTeamChange(page: Page): Promise<void> {
+  const state = scripts.get(page)!;
+  state.last = Date.now();
+  await expect.poll(() => state.pending.size === 0 && Date.now() - state.last >= 500).toBe(true);
+  await page.reload();
+}
+
 const errors = new WeakMap<Page, string[]>();
 const calls = (page: Page, command: string) => page.evaluate(command => (window as any).__teamProfiles.calls.filter((call: any) => call.command === command), command);
 const read = (page: Page, command: string, args: Record<string, unknown> = {}): Promise<any> => page.evaluate(({ command, args }) => (window as any).__teamProfiles.invoke(command, args), { command, args });
@@ -10,6 +20,16 @@ const currentId = (page: Page) => page.locator('#prompt').getAttribute('data-ses
 test.afterEach(async ({ page }) => { expect(errors.get(page) ?? []).toEqual([]); });
 
 async function install(page: Page): Promise<void> {
+  const state = { pending: new Set<Request>(), last: Date.now() };
+  scripts.set(page, state);
+  page.on('request', request => {
+    if (request.resourceType() === 'script') state.pending.add(request);
+  });
+  const settled = (request: Request) => {
+    if (state.pending.delete(request)) state.last = Date.now();
+  };
+  page.on('requestfinished', settled);
+  page.on('requestfailed', settled);
   const runtimeErrors: string[] = []; errors.set(page, runtimeErrors);
   page.on('pageerror', error => runtimeErrors.push(error.message));
   await page.route('**/src/preview.ts*', async route => {
@@ -67,7 +87,7 @@ test.describe('team inheritance', () => {
     expect(saved.enabled).toBe(true);
     expect(saved.lastSetup.config.auto).toBe(true);
     expect(await calls(page, 'configure_session')).toHaveLength(0);
-    await page.reload();
+    await reloadAfterTeamChange(page);
     const id = await newConversation(page);
     expect(id).not.toBe('session-2');
     await expect(trigger(page)).toHaveAttribute('aria-pressed', 'true');
@@ -112,7 +132,7 @@ test.describe('team inheritance', () => {
     await trigger(page).click();
     await expect(trigger(page)).toHaveAttribute('aria-pressed', 'false');
     expect((await library(page)).enabled).toBe(false);
-    await page.reload(); await newConversation(page);
+    await reloadAfterTeamChange(page); await newConversation(page);
     await expect(trigger(page)).toHaveAttribute('aria-pressed', 'false');
     expect(await read(page, 'architect_get', { sessionId: await currentId(page) })).toBeNull();
   });

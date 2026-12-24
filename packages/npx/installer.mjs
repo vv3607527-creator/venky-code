@@ -1,6 +1,6 @@
 // Downloads the latest VENKY Code release, verifies its Tauri updater (minisign)
 // signature with node:crypto, and installs it. Zero dependencies.
-import { createHash, createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { accessSync, constants, copyFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // plugins.updater.pubkey from src-tauri/tauri.conf.json (a test keeps them equal).
-export const PUBKEY = 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3OEQ0RkYwQ0I4QzRGODEKUldTQlQ0ekw4RStOTnhNYW9jL1pTZENocVU3TGNPeVVxcDdzdkN4d0s3R2lPekxGRitGLzVwM3oK';
-export const BASE = 'https://github.com/aicodeking/pandacode/releases/latest/download';
+export const PUBKEY = 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIxNjhBMjJBQTFERTE0NkQKUldSdEZONmhLcUpvSWZGTm5yRGNtZnU5dmJEVG14WTB0cE8wRnBPdGxyYVd4RzFwZDZ4OGlPYjcK';
+export const BASE = 'https://github.com/vv3607527-creator/venky-code/releases/latest/download';
 export const ASSETS = {
   'darwin-arm64': 'VENKY-macOS-arm64.app.tar.gz',
   'darwin-x64': 'VENKY-macOS-x64.app.tar.gz',
@@ -65,8 +65,34 @@ export function verifyMinisign(data, sigFile, pubkey = PUBKEY) {
   if (!verify(null, Buffer.concat([raw, comment]), pk, b64(sigLines[3] ?? ''))) throw new Error('Signature comment does not match.');
 }
 
+function escapeExec(path) {
+  if (/[\r\n]/.test(path)) throw new Error('Desktop entry path must not contain a line break.');
+  const escaped = path.replace(/%/g, '%%');
+  if (!/[\s"'\\`$<>&|~;*?#()]/.test(escaped)) return escaped;
+  return `"${escaped.replace(/[\\"`$]/g, '\\$&')}"`;
+}
+
+function escapeIcon(path) {
+  if (/[\r\n]/.test(path)) throw new Error('Desktop entry path must not contain a line break.');
+  if (!/[\s"'\\]/.test(path)) return path;
+  return `"${path.replace(/[\\"]/g, '\\$&')}"`;
+}
+
 export function desktopEntry(exec, icon) {
-  return `[Desktop Entry]\nType=Application\nName=VENKY Code\nComment=Desktop app for coding agents\nExec=${exec}\nIcon=${icon}\nTerminal=false\nCategories=Development;\nStartupWMClass=VENKY Code\n`;
+  return `[Desktop Entry]\nType=Application\nName=VENKY Code\nComment=Desktop app for coding agents\nExec=${escapeExec(exec)}\nIcon=${escapeIcon(icon)}\nTerminal=false\nCategories=Development;\nStartupWMClass=VENKY Code\n`;
+}
+
+/** Copies `source` to a sibling temp file, sets `mode`, and atomically renames over `target`. */
+export function copyAtomic(source, target, mode) {
+  const temp = join(dirname(target), `.venky-${process.pid}-${randomBytes(6).toString('hex')}.tmp`);
+  try {
+    copyFileSync(source, temp);
+    chmodSync(temp, mode);
+    renameSync(temp, target);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
 }
 
 async function download(url, file) {
@@ -124,7 +150,7 @@ function installWindows(setup) {
   const result = run(setup, ['/S'], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`The installer exited with ${result.status}.`);
   const base = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local');
-  const exe = ['VENKY Code', 'Programs\\VENKY Code'].map(d => join(base, d, 'VENKY Code.exe')).find(existsSync);
+  const exe = ['VENKY Code', 'Programs\\VENKY Code'].map(d => join(base, d, 'venky.exe')).find(existsSync);
   if (!exe) return 'VENKY Code (installed; start it from the Start menu)';
   spawn(exe, [], { detached: true, stdio: 'ignore' }).unref();
   return exe;
@@ -137,10 +163,9 @@ function installLinux(appImage) {
   mkdirSync(join(share, 'applications'), { recursive: true });
   mkdirSync(join(share, 'icons'), { recursive: true });
   const target = join(bin, 'venky');
-  copyFileSync(appImage, target);
-  chmodSync(target, 0o755);
+  copyAtomic(appImage, target, 0o755);
   const icon = join(share, 'icons', 'venky.png');
-  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'icon.png'), icon);
+  copyAtomic(join(dirname(fileURLToPath(import.meta.url)), 'icon.png'), icon, 0o644);
   writeFileSync(join(share, 'applications', 'venky.desktop'), desktopEntry(target, icon));
   spawn(target, [], { detached: true, stdio: 'ignore' }).unref();
   return target;

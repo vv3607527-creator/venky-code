@@ -3,11 +3,23 @@ import { expect, test, type Page } from '@playwright/test';
 // The preview stores imported themes in memory; Open VSX knows only Dracula.
 const accent = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
 const token = (page: Page, name: string) => page.evaluate(name => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), name);
-const pin = (page: Page, scene: string) => page.addInitScript(scene => {
-  if (sessionStorage.getItem('pinned') === scene) return;
-  sessionStorage.setItem('pinned', scene);
-  localStorage.setItem('venky.wallpaperPreferences', JSON.stringify({ enabled: true, visibility: 20, blur: 0, set: 'automatic', pinned: scene }));
-}, scene);
+async function pin(page: Page, scene: string) {
+  const pref = JSON.stringify({ enabled: true, visibility: 20, blur: 0, set: 'automatic', pinned: scene });
+  if (page.url() === 'about:blank') {
+    // Apply the requested scene at startup, after the old window saves its settings.
+    // Only one init script owns this preference across all subsequent reloads.
+    await page.addInitScript(initial => {
+      const next = sessionStorage.getItem('next-wallpaper');
+      if (next || !sessionStorage.getItem('pinned')) {
+        localStorage.setItem('venky.wallpaperPreferences', next ?? initial);
+        sessionStorage.setItem('pinned', 'true');
+        sessionStorage.removeItem('next-wallpaper');
+      }
+    }, pref);
+  } else {
+    await page.evaluate(value => sessionStorage.setItem('next-wallpaper', value), pref);
+  }
+}
 async function openColors(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('region', { name: 'Settings', exact: true }).getByRole('tab', { name: 'Appearance', exact: true }).click();
@@ -21,6 +33,7 @@ test('the accent follows the wallpaper scene and falls back to classic yellow wi
   await expect.poll(() => accent(page)).not.toBe('#ffd43b');
   const night = await accent(page);
   await pin(page, 'mon-afternoon');
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(page.locator('.workspace')).toHaveAttribute('data-wallpaper', 'mon-afternoon', { timeout: 15000 });
   await expect.poll(() => accent(page)).not.toBe(night);
@@ -33,6 +46,7 @@ test('the accent follows the wallpaper scene and falls back to classic yellow wi
   await expect(page.getByRole('radio', { name: 'Blue', exact: true })).toHaveAttribute('aria-checked', 'true');
   const blue = await accent(page);
   expect(blue).not.toBe('#ffd43b');
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect.poll(() => accent(page)).toBe(blue);
 });
@@ -57,6 +71,7 @@ test('a VS Code theme from Open VSX recolors the app and holds still when the wa
   await expect(page.locator('.colors-note')).toBeVisible();
   // Another scene, same colors.
   await pin(page, 'mon-afternoon');
+  await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(page.locator('.workspace')).toHaveAttribute('data-wallpaper', 'mon-afternoon', { timeout: 15000 });
   await page.waitForTimeout(300);

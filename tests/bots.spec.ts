@@ -31,7 +31,7 @@ async function showTasksView(page: Page): Promise<void> {
   await expect(page.locator('#navigation')).toBeVisible();
 }
 async function openBots(page: Page): Promise<void> {
-  await page.goto('/');
+  if (page.url() === 'about:blank') await page.goto('/');
   await showBotsView(page);
   await sidebar(page).getByRole('button', { name: 'Add bot', exact: true }).click();
   await expect(bots(page)).toBeVisible();
@@ -394,8 +394,15 @@ test.describe('bots', () => {
     await guide.getByPlaceholder('https://….trycloudflare.com').fill('http://not-secure.example');
     await guide.getByRole('button', { name: 'Save' }).click();
     await expect(panel(page).getByRole('alert').first()).toContainText('https://');
-    await guide.getByPlaceholder('https://….trycloudflare.com').fill('https://quiet-river.trycloudflare.com/');
+    // The failed save replaces the panel. Confirm the replacement field is ready and populated.
+    await expect.poll(() => guide.evaluate(el => el.closest('[aria-busy="true"]') === null)).toBe(true);
+    const address = guide.getByPlaceholder('https://….trycloudflare.com');
+    // A background refresh may detach the input. Use a locator click to focus the current field.
+    await address.click();
+    await address.fill('https://quiet-river.trycloudflare.com/');
+    await expect(address).toHaveValue('https://quiet-river.trycloudflare.com/');
     await guide.getByRole('button', { name: 'Save' }).click();
+    await expect(panel(page).getByRole('alert').first()).toBeHidden();
     const callback = guide.locator('code', { hasText: '/whatsapp/' });
     await expect(callback).toHaveText(/^https:\/\/quiet-river\.trycloudflare\.com\/whatsapp\/[0-9a-f-]{36}$/);
   });

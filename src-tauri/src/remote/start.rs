@@ -746,7 +746,12 @@ mod tests {
     fn git_argument_path(path: &Path) -> PathBuf {
         let parent = path.parent().expect("test path has a parent");
         let name = path.file_name().expect("test path has a file name");
-        dunce::canonicalize(parent).unwrap().join(name)
+        #[cfg(windows)]
+        use dunce::canonicalize;
+        #[cfg(not(windows))]
+        use std::fs::canonicalize;
+
+        canonicalize(parent).unwrap().join(name)
     }
 
     #[test]

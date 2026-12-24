@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { root, version, json, cargoLockVersion } from './common.mjs';
 
 const next = version(process.argv[2]);
-for (const path of ['package.json', 'package-lock.json', 'src-tauri/tauri.conf.json']) {
+for (const path of ['package.json', 'package-lock.json', 'src-tauri/tauri.conf.json', 'packages/npx/package.json']) {
   const absolute = resolve(root, path);
   const value = await json(absolute);
   value.version = next;

@@ -1,6 +1,9 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverage, inventoryStatus, markdown, packagedAssets, platformOf, scanStatus } from './sbom.mjs';
+import { coverage, inventoryStatus, markdown, payloadInventory, packagedAssets, platformOf, scanStatus } from './sbom.mjs';
 
 test('picks installers and updater archives only', () => {
   const names = ['VENKY-macOS-arm64.dmg', 'VENKY-macOS-arm64.dmg.sha256', 'latest.json', 'VENKY-macOS-arm64.app.tar.gz.sig', 'VENKY-Linux-x86_64.AppImage'];
@@ -35,4 +38,25 @@ test('coverage is not complete while any inventory is incomplete', () => {
   assert.deepEqual(report.incomplete, ['b.dmg']);
   assert.match(markdown(report), /Coverage is incomplete\*\* for: `b\.dmg`/);
   assert.match(markdown(report), /unknown|Vulnerability database built/);
+});
+
+test('unpacked inventories must match the installer and include Rust metadata', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'payload-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const name = 'VENKY-macOS-x64.dmg';
+  const sha = 'a'.repeat(64);
+  const dest = join(dir, 'output.json');
+  const read = () => payloadInventory(dir, name, sha, dest);
+  const write = components => writeFile(join(dir, name + '.cdx.json'), JSON.stringify({ components }));
+  assert.equal((await read()).status, 'incomplete');
+  await writeFile(join(dir, name + '.sha256'), sha + '  ' + name + '\n');
+  await write([]);
+  assert.equal((await read()).status, 'incomplete');
+  await write([{ name: 'Info.plist' }]);
+  const inventory = await read();
+  assert.equal(inventory.partial, true);
+  assert.equal(coverage({ entries: [{ name, inventory, scan: { status: 'scanned' } }] }).complete, false);
+  await write([{ purl: 'pkg:cargo/zip@9.10.0' }]);
+  assert.equal((await read()).rustComponents, 1);
+  assert.equal((await payloadInventory(dir, name, 'b'.repeat(64), dest)).status, 'incomplete');
 });

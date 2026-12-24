@@ -1,16 +1,14 @@
 // Thread transcripts on disk (expo-file-system): one file per device+session under
 // cache/threads/ plus index.json (LRU order, sizes, newest ids). Writes are debounced and run off
-// the render path; demo mode never touches the disk. Pure logic: thread-cache.ts.
+// the render path. Pure logic: thread-cache.ts.
 import { Directory, File, Paths } from 'expo-file-system';
 import type { Message } from '../connect/types.ts';
 import { decodeThread, encodeThread, evict, parseIndex, touch, type CacheIndex, type CachedThread } from './thread-cache.ts';
-import { useConnect } from './index.ts';
 
 const SAVE_MS = 1500;
 
 const dir = () => new Directory(Paths.cache, 'threads');
 const indexFile = () => new File(dir(), 'index.json');
-const demo = () => useConnect.getState().demo;
 
 let index: CacheIndex = {};
 let loaded: Promise<void> | null = null;
@@ -40,7 +38,6 @@ export const cachedLastId = (key: string): number | undefined => index[key]?.las
 
 /** The cached thread, or null; marks it recently used. */
 export async function readThread(key: string): Promise<CachedThread | null> {
-  if (demo()) return null;
   await loadIndex();
   const entry = index[key];
   if (!entry) return null;
@@ -59,7 +56,6 @@ export async function readThread(key: string): Promise<CachedThread | null> {
 
 /** Saves the thread SAVE_MS after its last change; `get` reads the messages at that moment. */
 export function saveThread(key: string, get: () => { messages?: Message[]; hasOlder: boolean }) {
-  if (demo()) return;
   clearTimeout(timers.get(key));
   timers.set(key, setTimeout(() => {
     timers.delete(key);
@@ -68,7 +64,7 @@ export function saveThread(key: string, get: () => { messages?: Message[]; hasOl
 }
 
 async function write(key: string, { messages, hasOlder }: { messages?: Message[]; hasOlder: boolean }) {
-  if (demo() || !messages?.length) return;
+  if (!messages?.length) return;
   await loadIndex();
   try {
     if (!dir().exists) dir().create({ intermediates: true });

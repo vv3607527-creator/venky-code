@@ -19,6 +19,7 @@ async function open(page: Page): Promise<void> {
           window.__holdTerminalStart = false;
           await new Promise(resolve => {window.__releaseTerminalStart = resolve;});
         }
+        if (window.__queryTerminalPosition) emit('terminal-event', {terminalId,data:'\\x1b[6n'});
         setTimeout(() => emit('terminal-event', {terminalId,data:'Ready ' + terminalId + '\\r\\n$ '}), 30);
         return terminalId;
       }
@@ -56,6 +57,14 @@ async function running(page: Page): Promise<void> {
 }
 
 test.describe('terminal', () => {
+  test('answers the cursor position query emitted before the shell returns its terminal ID', async ({ page }) => {
+    await page.addInitScript(() => { (window as any).__queryTerminalPosition = true; });
+    await open(page);
+    await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toContainEqual({
+      terminalId: 'terminal-1', data: '\x1b[1;1R',
+    });
+  });
+
   test('minimizes and restores the same terminal while background output continues', async ({ page }) => {
     await open(page);
     const original = await screen(page).elementHandle();
@@ -92,7 +101,7 @@ test.describe('terminal', () => {
     await expect(warning(page)).toContainText(/node/i);
     await expect(warning(page)).toContainText(/stop|kill|running/i);
     await warning(page).evaluate(async node => { await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {}))); });
-    await page.screenshot({ path: '/private/tmp/venky-terminal-warning.png' });
+    await page.screenshot({ path: test.info().outputPath('venky-terminal-warning.png') });
     await warning(page).getByRole('button', { name: 'Minimize instead', exact: true }).click();
     await expect(warning(page)).toBeHidden();
     await expect(drawer(page)).toBeHidden();
@@ -118,7 +127,7 @@ test.describe('terminal', () => {
     await expect(tabs.getByRole('tab')).toHaveCount(2);
     await expect(tabs.getByRole('tab', { name: 'Terminal 2', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(screen(page)).toContainText('Ready terminal-2');
-    await page.screenshot({ path: '/private/tmp/venky-terminal-tabs.png' });
+    await page.screenshot({ path: test.info().outputPath('venky-terminal-tabs.png') });
     await page.evaluate(() => (window as any).__terminalEmit('terminal-event', { terminalId: 'terminal-1', data: '\r\nFirst tab stayed alive\r\n' }));
     await tabs.getByRole('tab', { name: 'Terminal 1', exact: true }).click();
     await expect(screen(page)).toContainText('First tab stayed alive');
@@ -282,8 +291,8 @@ test.describe('terminal', () => {
     await expect(prompt).toBeFocused();
     await insertOff.click();
     await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toEqual([
-      { terminalId: 'terminal-2', data: '\u001b[200~/raw on\u001b[201~' },
-      { terminalId: 'terminal-2', data: '\u001b[200~/raw off\u001b[201~' },
+      { terminalId: 'terminal-2', data: '\x1b[200~/raw on\x1b[201~' },
+      { terminalId: 'terminal-2', data: '\x1b[200~/raw off\x1b[201~' },
     ]);
     expect(await calls(page, 'send_message')).toHaveLength(0);
     expect(await calls(page, 'close_terminal')).toHaveLength(0);
@@ -327,7 +336,7 @@ test.describe('terminal', () => {
     await expect.poll(async () => (await calls(page, 'close_terminal')).map((call: any) => call.args.terminalId)).toEqual(['terminal-2']);
     await insert.click();
     await expect.poll(async () => (await calls(page, 'write_terminal')).map((call: any) => call.args)).toEqual([
-      { terminalId: 'terminal-3', data: '\u001b[200~/raw off\u001b[201~' },
+      { terminalId: 'terminal-3', data: '\x1b[200~/raw off\x1b[201~' },
     ]);
     expect(await calls(page, 'send_message')).toHaveLength(0);
   });

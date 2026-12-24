@@ -6,7 +6,8 @@ const rows = (page: Page) => panel(page).locator('.queue-row');
 const lastUser = (page: Page) => page.locator('#transcript .user-message').last();
 const calls = (page: Page, name: string): Promise<any[]> => page.evaluate(name => ((window as any).__steerCalls ?? []).filter((c: any) => c.command === name), name);
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
+  if (info.tags.includes('@steer-clock')) await page.clock.install();
   await page.route('**/src/preview.ts*', async route => {
     const response = await route.fetch(), source = await response.text();
     const marker = /switch\s*\(command\)\s*\{/;
@@ -27,13 +28,18 @@ async function startRun(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Stop task', exact: true })).toBeVisible();
 }
 
-test('the composer Steer button shows the message pending, then delivered', async ({ page }) => {
+test('the composer Steer button shows the message pending, then delivered', { tag: '@steer-clock' }, async ({ page }) => {
   await startRun(page);
+  // Control the preview's 900 ms delivery window, independent of runner load.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await prompt(page).fill('Use the new API');
   await page.getByRole('button', { name: 'Steer the running turn' }).click();
+  await expect.poll(() => calls(page, 'steer_task')).toHaveLength(1);
+  await page.clock.runFor(100);
   await expect(prompt(page)).toHaveValue('');
   await expect(lastUser(page)).toContainText('Use the new API');
   await expect(lastUser(page).locator('.steer-state')).toHaveText('Steering…');
+  await page.clock.runFor(1000);
   await expect(lastUser(page).locator('.steer-state')).toHaveCount(0);
   await expect(lastUser(page)).toContainText('Use the new API');
   expect((await calls(page, 'steer_task')).map(c => c.args.text)).toEqual(['Use the new API']);

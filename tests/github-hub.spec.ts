@@ -92,6 +92,8 @@ test('pull requests open for review, or in a thread with the prompt ready', asyn
   await expect(page.locator('#transcript .user-message').last()).toContainText('Review pull request #130 (feat/instant-search → main)');
   await expect(page.locator('#navigation .task-item.selected')).toContainText('Review #130');
   await expectSideThread(page);
+  // Finish the first review before testing the second action on a different PR.
+  await expect(page.locator('#transcript .agent-message').last()).toContainText('connects to the CLI tools');
 
   await row(page, 127).hover();
   await row(page, 127).getByRole('button', { name: 'More actions for #127' }).click();

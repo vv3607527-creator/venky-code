@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { demoTeam } from '../src/demo-team.ts';
+import { sampleTeam } from './team-fixture.ts';
 import { applyTeamEvent, decodeTeam, memberName, workerLabel, workerNames } from '../src/store/team.ts';
 
 const row = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, name: id.toUpperCase(), provider: 'codex', model: 'gpt-6', status, attempt: 1, summary: '', files: [], dependsOn: [], startedAt: 100, updatedAt: 200, sessionId: `s-${id}`, ...extra });
@@ -37,8 +37,8 @@ test('worker labels follow the desktop: Skipped, Paused when the team is idle', 
   assert.deepEqual(team.workers.map(w => workerLabel(w, team)), ['Paused', 'Skipped', 'Completed']);
 });
 
-test('the demo team decodes with three workers in different states and a checkpoint', () => {
-  const team = decodeTeam({ team: demoTeam(Date.now()) });
+test('a sample team decodes with three workers in different states and a checkpoint', () => {
+  const team = decodeTeam({ team: sampleTeam(Date.now()) });
   assert.deepEqual(team?.workers.map(w => w.status), ['completed', 'running', 'failed']);
   assert.ok(team?.workers.some(w => w.checkpoint));
 });

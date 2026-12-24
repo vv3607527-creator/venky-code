@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { installNotes, macosNote, UNQUARANTINE } from './install-notes.mjs';
+import { fileURLToPath } from 'node:url';
+import { installNotes } from './install-notes.mjs';
 
-test('an unsigned macOS build says how to clear the quarantine attribute', () => {
-  const notes = installNotes();
-  assert.match(notes, /xattr -dr com\.apple\.quarantine \/Applications\/VENKY Code\.app/);
-  assert.match(notes, /not signed with a Developer ID/);
-  assert.match(notes, /Open Anyway/);
+test('ad hoc builds are test-only and never suggest bypassing Gatekeeper', () => {
+  assert.match(installNotes(), /Test only/);
+  assert.match(installNotes(), /preview \/ unsigned/i);
+  assert.doesNotMatch(installNotes(), /xattr|Open Anyway|signs it locally/);
 });
 
 test('a notarized build does not ask for the workaround', () => {
@@ -14,13 +15,6 @@ test('a notarized build does not ask for the workaround', () => {
   assert.doesNotMatch(notes, /xattr/);
   assert.doesNotMatch(notes, /Open Anyway/);
   assert.match(notes, /signed and notarized/);
-});
-
-test('both builds offer the terminal install, which signs locally on macOS', () => {
-  for (const notes of [installNotes(), installNotes({ signed: true })]) {
-    assert.match(notes, /npx venky/);
-    assert.match(notes, /signs it locally on macOS/);
-  }
 });
 
 test('every published asset is named once', () => {
@@ -32,18 +26,35 @@ test('every published asset is named once', () => {
     'VENKY-Windows-arm64-setup.exe',
     'VENKY-Linux-x86_64.AppImage',
     'VENKY-Linux-aarch64.AppImage',
+    'VENKY-Android-arm64.apk',
   ]) {
     assert.equal(notes.split(asset).length - 1, 1, asset);
   }
 });
 
-test('the macOS note names the same command the uninstaller uses', () => {
-  assert.equal(UNQUARANTINE, 'xattr -dr com.apple.quarantine /Applications/VENKY Code.app');
-  assert.ok(macosNote(false).includes(UNQUARANTINE));
+test('the test-only designation applies to the whole macOS section', () => {
+  assert.match(installNotes(), /macOS.*Test only/);
+  assert.doesNotMatch(installNotes({ signed: true }), /Test only/);
 });
 
-test('every line of the macOS note stays inside its list item', () => {
-  for (const line of macosNote(false).split('\n').slice(1)) {
-    assert.ok(line === '' || line.startsWith('  '), JSON.stringify(line));
-  }
+test('Windows and Android signing flags toggle preview warnings accurately', () => {
+  const unsigned = installNotes();
+  assert.match(unsigned, /Windows x64:.*Preview \/ unsigned.*SmartScreen/i);
+  assert.match(unsigned, /Android \(ARM64\):.*sideload.*Preview \/ unsigned.*sha256sum -c/i);
+
+  const winSigned = installNotes({ windowsSigned: true });
+  assert.match(winSigned, /Windows x64:.*Authenticode signed/);
+  assert.match(winSigned, /Windows arm64:.*Authenticode signed/);
+  assert.doesNotMatch(winSigned, /SmartScreen/);
+  assert.match(winSigned, /Android \(ARM64\):.*Preview \/ unsigned/);
+
+  const androidSigned = installNotes({ androidSigned: true });
+  assert.match(androidSigned, /Android \(ARM64\):.*Release-signed/);
+  assert.doesNotMatch(androidSigned, /development key/);
+
+  const cli = execFileSync(process.execPath, [fileURLToPath(new URL('./install-notes.mjs', import.meta.url)), '--signed', '--windows-signed', '--android-signed'], { encoding: 'utf8' });
+  assert.doesNotMatch(cli, /preview \/ unsigned/i);
+  assert.match(cli, /signed and notarized/);
+  assert.match(cli, /Authenticode signed/);
+  assert.match(cli, /Release-signed/);
 });

@@ -20,7 +20,7 @@ export function aboutSettingsHtml(): string {
     <div class="setting-row"><div><strong id="settings-about-heading">About VENKY Code</strong><small class="settings-about-version">Version …</small></div></div>
     <div class="setting-row"><div><strong>License</strong><small>Open source (MIT-based). No account, no telemetry.</small></div>${link('VENKY Code License', PROJECT_LINKS.license)}</div>
     <div class="setting-row"><div><strong>Fork notice</strong><small>This is a fork of PandaCode. The PandaCode authors did not build this copy and do not endorse it; the upstream project is <a href="${PROJECT_LINKS.upstream}" target="_blank" rel="noopener noreferrer">github.com/aicodeking/pandacode</a>.</small></div>${link('Upstream project', PROJECT_LINKS.upstream)}</div>
-    <div class="setting-row settings-updates"><div><strong>Updates</strong><small class="settings-update-status" aria-live="polite">Desktop updates are disabled until the official VENKY Code update channel is configured.</small></div><div class="settings-row-actions"><button type="button" class="secondary-button settings-update-action" hidden></button>${link('Releases', PROJECT_LINKS.releases)}</div></div>
+    <div class="setting-row settings-updates"><div><strong>Updates</strong><small class="settings-update-status" aria-live="polite">Checking GitHub Releases for signed updates…</small></div><div class="settings-row-actions"><button type="button" class="secondary-button settings-update-action" hidden></button>${link('Releases', PROJECT_LINKS.releases)}</div></div>
     <div class="setting-row settings-updates-auto"><div><strong>Update mode</strong><small>Automatic restarts when no agent is working; Notify me asks first.</small></div><select class="settings-select" data-update-mode aria-label="Update mode"><option value="automatic">Automatic</option><option value="notify">Notify me</option><option value="off">Off</option></select></div>
     <div class="setting-row"><div><strong>Source code</strong><small>Report bugs and follow development.</small></div><div class="settings-row-actions">${link('GitHub repository', PROJECT_LINKS.repository)}${link('Issues', PROJECT_LINKS.issues)}</div></div>
   </div>`;
@@ -51,7 +51,7 @@ function mountUpdates(host: HTMLElement): () => void {
   const action = host.querySelector<HTMLButtonElement>('.settings-update-action')!;
   const modeSelect = host.querySelector<HTMLSelectElement>('[data-update-mode]')!;
   if (!updates?.supported) {
-    status.textContent = 'VENKY Code updates are disabled until its official signed update channel is configured.';
+    status.textContent = 'Automatic updates are unavailable in this build.';
     host.querySelector<HTMLElement>('.settings-updates-auto')?.remove();
     return () => {};
   }

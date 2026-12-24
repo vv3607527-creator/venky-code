@@ -64,17 +64,9 @@ test('settings organization selects the default provider and model without chang
 });
 
 test('settings organization recovers a failed default model catalog and permits a custom model', async ({ page }) => {
+  // Install the failing catalog before the first navigation, alongside the provider fixture.
+  await page.addInitScript(() => { (window as any).__allowDefaultModels = false; });
   await open(page);
-  await page.route('**/src/preview.ts*', async route => {
-    const response = await route.fetch();
-    const source = await response.text();
-    await route.fulfill({ response, body: source.replace(/switch\s*\(command\)\s*\{/, `
-      if (command === 'list_provider_models' && args.provider === 'claude' && !window.__allowDefaultModels) throw new Error('Catalog unavailable');
-      switch (command) {
-    `) });
-  });
-  await page.reload();
-  await expect(prompt(page)).toBeEnabled();
   await settings(page);
   await tab(page, 'Agents').click();
   const model = page.getByRole('button', { name: 'Default model for new tasks', exact: true });
@@ -97,6 +89,7 @@ async function open(page: Page): Promise<void> {
     const marker = /switch\s*\(command\)\s*\{/;
     expect(source).toMatch(marker);
     await route.fulfill({ response, body: source.replace(marker, `
+      if (command === 'list_provider_models' && args.provider === 'claude' && window.__allowDefaultModels === false) throw new Error('Catalog unavailable');
       window.__settingsProviders ??= { calls: 0, hold: false, pending: false };
       window.__settingsSupport ??= { calls: 0, fail: false };
       if (command === 'support_details') {

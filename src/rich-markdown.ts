@@ -100,7 +100,7 @@ function block({ kind, code }: Block, pending: Promise<void>[]): HTMLElement {
   pending.push(sanitizer().then(purify => {
     if (kind === 'svg') {
       const clean = purify.sanitize(code, { USE_PROFILES: { svg: true, svgFilters: true }, RETURN_DOM_FRAGMENT: true });
-      if (!clean.querySelector('svg')) { failed(figure, 'This drawing could not be shown.', code); return; }
+      if (!clean?.querySelector('svg')) { failed(figure, 'This drawing could not be shown.', code); return; }
       figure.append(clean);
     } else {
       // Static HTML in its own shadow root: its styles cannot leak out, and nothing in it runs.
@@ -109,6 +109,7 @@ function block({ kind, code }: Block, pending: Promise<void>[]): HTMLElement {
         FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'link', 'meta', 'base'],
         ADD_TAGS: ['style'], ALLOW_DATA_ATTR: false, RETURN_DOM_FRAGMENT: true,
       });
+      if (!clean) { failed(figure, 'This view could not be shown.', code); return; }
       safeLinks(clean);
       // Only inline images: anything else would be fetched, or shown broken.
       for (const image of clean.querySelectorAll('img')) if (!/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(image.getAttribute('src') ?? '')) image.remove();

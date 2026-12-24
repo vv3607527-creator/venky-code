@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{json, parse_devices, valid_udid, xcrun, Size, QUICK};
+use super::{json, parse_devices, tree::DisplayElement, valid_udid, xcrun, Size, QUICK};
 use crate::workspace::{checked, run_process};
 
 const MIN_RUNTIME: [u64; 2] = [27, 1];
@@ -118,7 +118,11 @@ pub fn active(displays: &[Display]) -> Option<&Display> {
     displays.iter().find(|d| d.active)
 }
 pub fn displays(udid: &str) -> Result<Vec<Display>, String> {
-    let list = parse_displays(&json(&xcrun(&["devicectl", "device", "info", "displays", "--device", udid, "-j", "-"], QUICK)?)?);
+    displays_with_timeout(udid, QUICK)
+}
+
+fn displays_with_timeout(udid: &str, timeout: Duration) -> Result<Vec<Display>, String> {
+    let list = parse_displays(&json(&xcrun(&["devicectl", "device", "info", "displays", "--device", udid, "-j", "-"], timeout)?)?);
     if list.is_empty() { Err("iPhone Duo reported no displays. Is it still booting?".into()) } else { Ok(list) }
 }
 
@@ -155,7 +159,10 @@ pub fn pick_runtime(runtimes: &Value) -> Option<String> {
         .as_array()?
         .iter()
         .filter(|r| r["isAvailable"].as_bool() == Some(true) && r["platform"].as_str() == Some("iOS") && version(r)[..] >= MIN_RUNTIME[..])
-        .max_by_key(|r| version(r))
+        .filter(|r| r["supportedDeviceTypes"].as_array().is_none_or(|types| {
+            types.is_empty() || types.iter().any(|device| device["identifier"].as_str().is_some_and(is_duo_type))
+        }))
+        .max_by_key(|r| (version(r), r["identifier"].as_str().is_some_and(|id| id.ends_with("-iPhone19-4"))))
         .and_then(|r| r["identifier"].as_str())
         .map(str::to_string)
 }
@@ -251,12 +258,12 @@ pub fn helper(udid: &str, args: &[String]) -> Result<String, String> {
 /// simulator: AXe frames SpringBoard's icon list on the inner display in the list's own
 /// space (the inner Settings icon came back at the cover's 22.7, 52) and misses most of
 /// an app's elements there.
-pub fn elements(udid: &str, display: &Display) -> Result<Vec<(String, [f64; 4])>, String> {
+pub(super) fn elements(udid: &str, display: &Display) -> Result<Vec<DisplayElement>, String> {
     let _hinge = HINGE.lock().unwrap_or_else(PoisonError::into_inner);
     let (w, h) = display.native;
     parse_elements(&helper(udid, &["elements".into(), display.id.to_string(), w.to_string(), h.to_string(), display.rotation.to_string()])?, display)
 }
-fn parse_elements(output: &str, display: &Display) -> Result<Vec<(String, [f64; 4])>, String> {
+fn parse_elements(output: &str, display: &Display) -> Result<Vec<DisplayElement>, String> {
     Ok(serde_json::from_str::<Vec<Value>>(output.trim())
         .map_err(|e| format!("The iPhone Duo helper returned unreadable elements: {e}"))?
         .iter()
@@ -264,7 +271,11 @@ fn parse_elements(output: &str, display: &Display) -> Result<Vec<(String, [f64; 
             let f = e["frame"].as_array()?.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?;
             let frame = f.try_into().ok()?;
             // SpringBoard answers in native points, apps in interface points.
-            Some((e["label"].as_str()?.to_string(), if e["ui"] == true { frame } else { rect_to_ui(display.rotation, display.native, frame) }))
+            Some(DisplayElement {
+                label: e["label"].as_str()?.to_string(),
+                frame: if e["ui"] == true { frame } else { rect_to_ui(display.rotation, display.native, frame) },
+                is_button: e["button"] == true,
+            })
         })
         .collect())
 }
@@ -322,15 +333,16 @@ fn wait(udid: &str, inner: bool, limit: Duration, overtaken: &dyn Fn() -> bool) 
         if overtaken() {
             return Some(None);
         }
-        if let Ok(list) = displays(udid) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return None;
+        }
+        if let Ok(list) = displays_with_timeout(udid, remaining.min(QUICK)) {
             if active(&list).map(|d| d.inner) == Some(inner) {
                 return Some(Some(list));
             }
         }
-        if Instant::now() > deadline {
-            return None;
-        }
-        std::thread::sleep(SWITCH_POLL);
+        std::thread::sleep(SWITCH_POLL.min(deadline.saturating_duration_since(Instant::now())));
     }
 }
 
@@ -372,6 +384,18 @@ mod tests {
         assert_eq!(pick_type(&types(&["com.apple.CoreSimulator.SimDeviceType.V68"])).as_deref(), Some("com.apple.CoreSimulator.SimDeviceType.V68"));
         assert_eq!(pick_type(&types(&["com.apple.CoreSimulator.SimDeviceType.iPad-A16"])), None);
     }
+    #[test]
+    fn selects_the_duo_runtime_when_the_same_ios_version_has_separate_builds() {
+        let duo = "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4";
+        let mut rows = runtimes(&[(duo, "27.2", true), ("generic", "27.2", true)]);
+        assert_eq!(pick_runtime(&rows).as_deref(), Some(duo));
+        rows["runtimes"][0]["isAvailable"] = json!(false);
+        rows["runtimes"][1]["supportedDeviceTypes"] = json!([
+            {"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"}
+        ]);
+        assert_eq!(pick_runtime(&rows), None);
+    }
+
     #[test]
     fn duo_needs_a_27_1_runtime() {
         let (old, new, newer) = (("a", "27.0", true), ("b", "27.1", true), ("c", "27.2", true));
@@ -427,8 +451,11 @@ mod tests {
         }
         assert_eq!(rect_to_ui(90, (669.0, 951.0), [52.0, 417.0, 86.0, 68.0]), [466.0, 52.0, 68.0, 86.0]);
         // The helper's `elements` output (live, open home screen) lands in interface points.
-        let found = parse_elements(r#"[{"label":"Settings","frame":[52,417,86,68],"ui":false},{"label":"About","frame":[340,303.5,527,52],"ui":true},{"label":"x","frame":[1,2]}]"#, &inner).unwrap();
-        assert_eq!(found, [("Settings".to_string(), [466.0, 52.0, 68.0, 86.0]), ("About".to_string(), [340.0, 303.5, 527.0, 52.0])]);
+        let found = parse_elements(r#"[{"label":"Settings","frame":[52,417,86,68],"ui":false,"button":true},{"label":"About","frame":[340,303.5,527,52],"ui":true},{"label":"x","frame":[1,2]}]"#, &inner).unwrap();
+        assert_eq!(found, [
+            DisplayElement { label: "Settings".into(), frame: [466.0, 52.0, 68.0, 86.0], is_button: true },
+            DisplayElement { label: "About".into(), frame: [340.0, 303.5, 527.0, 52.0], is_button: false },
+        ]);
         assert!(parse_elements("duoctl-helper: oops", &inner).is_err());
     }
     #[test]
@@ -482,7 +509,8 @@ mod tests {
     fn live_duo_taps_by_label_and_point_on_the_inner_display() {
         use super::super::{describe, input, screenshot, Input, Simulators};
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).unwrap();
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).unwrap();
         assert!(device.duo, "boot the iPhone Duo first");
         let udid = device.udid.as_str();
         if active(&sims.duo(udid)).map(|d| d.inner) != Some(true) {
@@ -498,6 +526,8 @@ mod tests {
         };
         for by_label in [true, false] {
             xcrun(&["simctl", "terminate", udid, "com.apple.Preferences"], QUICK).ok();
+            // SpringBoard can return to the Today View after opening the inner screen.
+            input(udid, sims.shown(&device).unwrap(), &sims.duo(udid), &Input::Button { button: "home".into() }).unwrap();
             std::thread::sleep(Duration::from_secs(2));
             let (x, y) = settings_center();
             eprintln!("Settings on the inner display at ({x}, {y})");
@@ -521,7 +551,8 @@ mod tests {
     fn live_duo_folds_shows_both_displays_and_taps_the_inner_one() {
         use super::super::{describe, input, screenshot, Input, Simulators};
         let sims = Simulators::default();
-        let device = sims.resolve(None, true).unwrap();
+        let target = std::env::var("VENKY_QA_SIMULATOR").ok();
+        let device = sims.resolve(target.as_deref(), true).unwrap();
         let device = if device.duo { device } else { sims.resolve(Some(&create().unwrap()), true).unwrap() };
         let udid = device.udid.as_str();
         let shot = |sims: &Simulators| screenshot(udid, None, sims.display(udid)).unwrap();
@@ -556,6 +587,9 @@ mod tests {
         let screen = sims.shown(&device).unwrap();
         assert_eq!((screen.width, screen.height), (951.0, 669.0));
         let duo = sims.duo(udid);
+        // Return from the widgets page before looking for a home-screen icon.
+        input(udid, screen, &duo, &Input::Button { button: "home".into() }).unwrap();
+        std::thread::sleep(Duration::from_secs(2));
         let tree = describe(udid, None, &duo).unwrap();
         assert!(tree.contains("Screen 951×669"), "{tree}");
         let line = tree.lines().find(|l| l.contains("Button \"Settings\"")).unwrap_or_else(|| panic!("{tree}"));

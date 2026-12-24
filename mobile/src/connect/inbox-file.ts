@@ -13,7 +13,7 @@ export async function readInbox(): Promise<string | null> {
   } catch { return null; }
 }
 
-/** `get` runs when the timer fires; null skips the write (signed out, demo). */
+/** `get` runs when the timer fires; null skips the write (signed out). */
 export function saveInboxSoon(get: () => string | null) {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {

@@ -46,13 +46,11 @@ export interface ConnectState {
   outdated: Record<string, boolean>;
   /** The last user-facing connection error (sign-out, relay). */
   error: string | null;
-  /** Demo mode (src/demo.ts): fake data, no network. */
-  demo: boolean;
 }
 
 export const initialState = (): ConnectState => ({
   configured: !!build, ready: false, signedIn: false, connected: false, account: null, deviceId: '',
-  devices: [], tasks: {}, messages: {}, older: {}, history: {}, sent: {}, live: {}, providers: {}, models: {}, bots: {}, pulls: {}, teams: {}, outdated: {}, error: null, demo: false,
+  devices: [], tasks: {}, messages: {}, older: {}, history: {}, sent: {}, live: {}, providers: {}, models: {}, bots: {}, pulls: {}, teams: {}, outdated: {}, error: null,
 });
 
 export const useConnect = create<ConnectState>(() => initialState());
@@ -66,7 +64,7 @@ function useRows(): DeviceRow[] {
 
 const EMPTY: never[] = [];
 
-export const useStatus = () => useConnect(useShallow(s => ({ configured: s.configured, ready: s.ready, signedIn: s.signedIn, connected: s.connected, account: s.account, error: s.error, demo: s.demo })));
+export const useStatus = () => useConnect(useShallow(s => ({ configured: s.configured, ready: s.ready, signedIn: s.signedIn, connected: s.connected, account: s.account, error: s.error })));
 /** Every device signed in to the account. */
 export const useDevices = useRows;
 /** Other computers with remote access on: the ones the phone can open. */

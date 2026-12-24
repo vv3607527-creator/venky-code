@@ -3,6 +3,20 @@ import { openInspectorTab } from './inspector-tab-helper';
 
 // The preview's pretend simulator draws a home screen at 402×874 points; nothing here
 // touches Xcode. Calls are recorded so gestures can be checked in points.
+// Software WebGL shares the hosted runner's CPUs with the browser. Run one
+// device at a time and preserve DOM traces without recording a second video.
+if (process.env.GITHUB_ACTIONS) {
+  test.describe.configure({ mode: 'default' });
+  test.use({ trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+}
+test.beforeEach(async ({ page }, info) => {
+  test.slow(Boolean(process.env.GITHUB_ACTIONS), 'The virtual runner renders the 3D device in software.');
+  // Keep the Windows fixture below independent of this simulated Mac host.
+  if (!info.titlePath.includes('on Windows')) {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
+  }
+});
+
 const calls = (page: Page, command: string): Promise<any[]> => page.evaluate(command => ((window as any).__simCalls ?? []).filter((entry: any) => entry.command === command), command);
 const inputs = async (page: Page) => (await calls(page, 'simulator_input')).map(entry => entry.args.input);
 
@@ -26,10 +40,18 @@ async function open(page: Page): Promise<void> {
 }
 /** The phone tab in the right sidebar opens the simulator. */
 async function showSimulator(page: Page): Promise<void> {
-  await expect(page.locator('.task-item.selected')).toBeVisible(); // the panel opens once the task loads
+  await expect(page.locator('.task-item.selected')).toBeVisible();
+  // Wait for task loading to finish before opening the inspector view.
+  await expect(page.locator('#transcript .history-notice')).toHaveCount(0);
   if (!(await page.locator('#inspector').isVisible())) await page.locator('#inspector-toggle').click();
   await openInspectorTab(page, 'tab-simulator');
   await page.locator('.inspector-tabs [data-action="tab-simulator"]').click();
+  // Discovery waits for the device model. The individual interaction deadlines below still apply.
+  await expect.poll(() => page.locator('#simulator-panel').evaluate(panel => {
+    const name = panel.querySelector('.sim-device-name')?.textContent?.trim();
+    const status = panel.querySelector('.sim-status')?.textContent?.trim();
+    return Boolean((name && name !== 'Simulator') || status);
+  }), { timeout: 20000 }).toBe(true);
 }
 /** The display after facing forward: the screen is centered in the stage. */
 async function stage(page: Page) {
@@ -92,6 +114,11 @@ test('clicks and drags on the display become taps and swipes in points; elsewher
   await page.mouse.click(center.x, center.y);
   await expect.poll(async () => (await inputs(page)).length).toBe(3);
   expect(Math.abs((await inputs(page))[2].x - 201)).toBeLessThan(12);
+  // Motion may reduce the render buffer on a CPU. A stationary display must recover both axes.
+  await expect.poll(() => page.locator('canvas.sim-canvas').evaluate((node: HTMLCanvasElement) => {
+    const rect = node.getBoundingClientRect(), ratio = Math.min(devicePixelRatio, 2);
+    return Math.max(Math.abs(node.width - rect.width * ratio), Math.abs(node.height - rect.height * ratio));
+  })).toBeLessThanOrEqual(1);
 });
 
 test('typing, keys and hardware buttons reach the device', async ({ page }) => {
@@ -100,8 +127,12 @@ test('typing, keys and hardware buttons reach the device', async ({ page }) => {
   await faceForward(page);
   const { center } = await stage(page);
   await page.mouse.click(center.x, center.y);
+  // Keep typing within the 140 ms debounce even when software rendering delays input.
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.keyboard.type('hello');
   await page.keyboard.press('Enter');
+  await page.clock.resume();
   await expect.poll(async () => (await inputs(page)).slice(1)).toEqual([{ kind: 'type', text: 'hello' }, { kind: 'key', key: 'return' }]);
   await page.locator('#simulator-panel').getByRole('button', { name: 'Home', exact: true }).click();
   await page.locator('#simulator-panel').getByRole('button', { name: 'Lock', exact: true }).click();

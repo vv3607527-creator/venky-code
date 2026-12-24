@@ -1,0 +1,197 @@
+name: Disposable desktop verification
+on:
+  workflow_call:
+    inputs:
+      lane: { required: true, type: string }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      grid: ${{ steps.targets.outputs.grid }}
+    steps:
+      - id: targets
+        env:
+          LANE: ${{ inputs.lane }}
+        run: |
+          node <<'NODE'
+          const rows = [
+            ['mac-intel','macos-15-intel','darwin-x86_64','x86_64'],
+            ['mac-arm','macos-15','darwin-aarch64','arm64'],
+            ['linux','ubuntu-22.04','linux-x86_64','x86_64'],
+            ['linux-arm','ubuntu-24.04-arm','linux-aarch64','aarch64'],
+            ['windows','windows-2022','windows-x86_64','x64'],
+            ['windows-arm','windows-11-arm','windows-aarch64','arm64'],
+            ['debian','ubuntu-24.04','linux-x86_64','x86_64','debian:13'],
+            ['fedora','ubuntu-24.04','linux-x86_64','x86_64','fedora:44']
+          ]
+          const lane = process.env.LANE
+          const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui-arm' && id === 'windows-arm') || (lane === 'windows-ui' && id.startsWith('windows')) || ((lane === 'linux-ui-x64' || lane === 'linux-x64-final') && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || ((lane === 'desktop' || lane === 'desktop-final' || lane === 'qa-packages') && !image))
+            .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
+          if (!include.length) throw Error('Unknown lane')
+          require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'grid='+JSON.stringify({include})+'\n')
+          NODE
+  verify:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.grid) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      RELEASE_TARGET: ${{ matrix.target }}
+      QA_LABEL: ${{ matrix.id }}
+      QA_ATSPI_FALLBACK: ${{ inputs.lane == 'linux-x64-final' }}
+      QA_INTERACT: ${{ matrix.reuse || inputs.lane == 'linux-x64-final' || inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui') }}
+      QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') || inputs.lane == 'desktop-final' && startsWith(matrix.id, 'windows') }}
+      QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && (inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui')) && '49220' || '' }}
+      PUBLISHING: 'false'
+      # QA-only binaries. Keep the release workflow and its optimization profile untouched.
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        # Keep in sync with ci.yml QA lanes (release.yml builds on Node 22).
+        with: { node-version: '24' }
+      - name: Resolve candidate or build version
+        id: version
+        shell: bash
+        run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+      # Reuse lanes intentionally pin the verified 0.3.52 release run (d6bc940);
+      # update run-id, SHA and artifact prefix when refreshing the baseline or
+      # after the 14-day artifact retention window expires.
+      - if: matrix.reuse
+        name: Check trusted candidate provenance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REPOSITORY" = vv3607527-creator/venky-code
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/50429187099 --jq '[.head_sha,.conclusion,.path]|join(" ")')" = 'd6bc940ff6137db68a2b67f2c495d2590ed6f244 success .github/workflows/release.yml'
+          echo "Testing [0.3.52 at d6bc940](https://github.com/$GITHUB_REPOSITORY/actions/runs/50429187099), not a fresh build." >> "$GITHUB_STEP_SUMMARY"
+      - if: matrix.reuse
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 50429187099
+          github-token: ${{ github.token }}
+          name: venky-0.3.52-${{ matrix.target }}
+          path: assets
+      - if: runner.os == 'Linux' && !matrix.image
+        name: Install Linux runtime and headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils imagemagick tesseract-ocr
+          if [[ "$QA_ATSPI_FALLBACK" == true ]]; then sudo apt-get install -y python3-pyatspi at-spi2-core; fi
+      - if: "!matrix.reuse"
+        name: Build development installer on target host
+        id: windows-build
+        shell: bash
+        env:
+          VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+          VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
+        run: |
+          npm ci --no-audit
+          npm run test:release
+          if [[ -n "$QA_WEBVIEW_PORT" ]]; then
+            # The installed-app automation lane embeds loopback debugging only
+            # in this disposable build. The release config in git stays intact.
+            node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const file='src-tauri/tauri.conf.json';
+          const config=JSON.parse(readFileSync(file,'utf8'));
+          const port=Number(process.env.QA_WEBVIEW_PORT);
+          if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.PUBLISHING !== 'false' ||
+              process.env.EXPECTED_ARCH !== 'arm64' || port !== 49220) throw Error('Unexpected hosted QA context');
+          Object.assign(config.app.windows[0],{
+            devtools:true,
+            additionalBrowserArgs:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port
+          });
+          writeFileSync(file,JSON.stringify(config,null,2)+'\n');
+          NODE
+          fi
+          node scripts/release/build.mjs
+          mkdir assets
+          cp release/${{ steps.version.outputs.version }}/* assets/
+      - if: inputs.lane == 'qa-packages'
+        name: Verify and retain development package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd assets
+          shopt -s nullglob
+          manifests=(*.sha256)
+          test "${#manifests[@]}" = 1
+          sha256sum -c "${manifests[0]}"
+          file="${manifests[0]%.sha256}"
+          printf 'source_commit=%s\ntarget=%s\nsigning=development (unsigned or macOS ad-hoc)\n' "$(git rev-parse HEAD)" "$RELEASE_TARGET" > provenance.txt
+          { cat provenance.txt; cat "${manifests[0]}"; wc -c "$file"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: inputs.lane == 'qa-packages'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-package-${{ matrix.target }}
+          path: assets/
+          retention-days: 5
+          if-no-files-found: error
+      - if: runner.os == 'Windows'
+        name: Install, check responsiveness and uninstall in fresh VM
+        shell: pwsh
+        env:
+          QA_CAPTURE: 'true'
+        run: ./scripts/release/check-windows.ps1
+      - if: inputs.lane == 'desktop-final' && matrix.id == 'windows-arm' && !cancelled() && steps.windows-build.conclusion == 'success'
+        name: Verify foreground keyboard on installed ARM64 app
+        shell: pwsh
+        env:
+          QA_CAPTURE: 'true'
+          QA_WEBVIEW_PORT: ''
+          QA_WINDOWS_KEYBOARD_ARM: 'true'
+        run: ./scripts/release/check-windows.ps1
+      - if: runner.os == 'macOS' && !matrix.reuse
+        name: Local development app window and normal quit
+        timeout-minutes: 3
+        run: bash scripts/qa/mac.sh
+      - if: always() && runner.os == 'macOS'
+        name: Check DMG and distribution policy
+        env:
+          QA_DISTRIBUTION_DETAILS: 'true'
+        run: bash scripts/release/check-macos.sh
+      - if: runner.os == 'Linux' && !matrix.image
+        name: AppImage startup, X11 and process diagnostics
+        env:
+          QA_CAPTURE: ${{ !matrix.reuse }}
+        run: xvfb-run -a -s '-screen 0 1440x940x24' dbus-run-session -- bash scripts/qa/linux.sh
+      - if: inputs.lane == 'desktop-final' && matrix.id == 'linux' && !cancelled()
+        timeout-minutes: 15
+        name: Verify current x64 AppImage in Fedora and Debian
+        run: |
+          failed=0
+          for pair in fedora:44 debian:13; do
+            IMAGE="$pair" QA_LABEL="${pair%:*}" bash scripts/qa/distro.sh || failed=1
+          done
+          exit "$failed"
+      - if: matrix.image != ''
+        timeout-minutes: 12
+        name: Distribution container under Xvfb
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: bash scripts/qa/distro.sh
+      - if: always() && runner.os != 'macOS' && hashFiles('qa-images/*.png') != ''
+        name: Retain synthetic app window for one day
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.reuse && 'native' || 'synthetic' }}-${{ matrix.id }}-${{ github.run_attempt }}
+          path: qa-images/*.png
+          retention-days: 1
+          if-no-files-found: error
+      - if: always()
+        shell: bash
+        run: echo "Host $RUNNER_OS $RUNNER_ARCH • ${{ matrix.id }} • ${{ job.status }} • ${{ matrix.image }}" >> "$GITHUB_STEP_SUMMARY"

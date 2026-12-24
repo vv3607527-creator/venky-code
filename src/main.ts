@@ -837,8 +837,10 @@ function closeProjectPicker(): void { cancelPendingMenu(); const close = project
 function closeChoiceMenu(): void { cancelPendingMenu(); const close = choiceMenuCleanup; choiceMenuCleanup = undefined; choiceMenuAnchor = undefined; close?.(); }
 function closeMenus(): void { ++architectSetupRequest; ++jevTestRequest; jevTestCleanup?.(); architectSetupCleanup?.(); closeModelPicker(); closeProjectPicker(); closeChoiceMenu(); }
 function closeContentMenus(): void {
-  // Header/browser controls survive transcript and composer updates.
-  if (!jevTestCleanup && (choiceMenuAnchor ?? pendingMenuOpen?.anchor)?.id !== 'task-menu-trigger') closeMenus();
+  // Workspace controls stay anchored while conversation content is replaced.
+  const anchor = choiceMenuAnchor ?? pendingMenuOpen?.anchor;
+  if (jevTestCleanup || anchor?.id === 'task-menu-trigger' || anchor?.dataset.action === 'inspector-add-tab') return;
+  closeMenus();
 }
 function beginMenuOpen(anchor: HTMLElement): { epoch: number; release: () => void } {
   cancelPendingMenu();
@@ -3755,10 +3757,12 @@ async function showSettings(section?: import('./settings').SettingsSection): Pro
   closeMenus();
   const host = $('#settings-page');
   if (settingsView) { if (section) settingsView.show(section); return; }
+  if (host.hidden) {
+    settingsReturnFocus = document.activeElement as HTMLElement | null;
+    host.hidden = false;
+    $('.workspace').classList.add('settings-open');
+  }
   if (settingsOpening) { await settingsOpening; if (section) (settingsView as import("./settings").SettingsView | undefined)?.show(section); return; }
-  settingsReturnFocus = document.activeElement as HTMLElement | null;
-  host.hidden = false;
-  $('.workspace').classList.add('settings-open');
   settingsOpening = import('./settings').then(({ mountSettings }) => {
     if (host.hidden) return;
     settingsView = mountSettings(host, {
@@ -4653,7 +4657,7 @@ document.addEventListener('keydown', event => {
     else if (finishingStreams.has(state.sessionId)) run(enqueueFromComposer()); else run(send());
   }
   else if (event.key === 'Enter' && (event.target as HTMLElement).classList.contains('queue-edit') && (event.metaKey || event.ctrlKey)) { event.preventDefault(); run(saveQueueEdit()); }
-  else if (event.key === 'Escape' && settingsView && !event.defaultPrevented && !document.querySelector<HTMLDialogElement>('#dialog')?.open && !document.querySelector('.floating-menu')) { event.preventDefault(); closeSettings(); }
+  else if (event.key === 'Escape' && !$('#settings-page').hidden && !event.defaultPrevented && !document.querySelector<HTMLDialogElement>('#dialog')?.open && !document.querySelector('.floating-menu')) { event.preventDefault(); closeSettings(); }
   else if (event.key === 'Escape' && state.view !== 'conversation' && state.boardPanel && !event.defaultPrevented) { event.preventDefault(); closeMenus(); state.boardPanel = false; renderBoardView(); }
   else if (event.key === 'Escape' && isRunning() && !terminalPanel.open && !event.defaultPrevented) { event.preventDefault(); if (session()) run(stopTask(session()!)); }
 });

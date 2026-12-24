@@ -7,7 +7,7 @@ async function showRemoteSettings(page: Page) {
 }
 async function openRemoteSettings(page: Page) {
   await page.goto('/');
-  await page.locator('#navigation .task-item').first().waitFor();
+  await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-1');
   return showRemoteSettings(page);
 }
 async function chooseStudioOnNewTask(page: Page) {
@@ -29,6 +29,9 @@ async function startMirror(page: Page, text = 'Mirror connection task') {
   await expect(page.locator('#composer-area .composer-computer-fixed')).toContainText('Studio iMac');
   const started = await page.evaluate(() => (window as any).__remoteStarts.at(-1));
   return started.sessionId as string;
+}
+async function holdMirrorReply(page: Page) {
+  await page.addInitScript(() => { (window as any).__remoteReplyHold = true; });
 }
 async function nextStartStep(page: Page) {
   await page.waitForFunction(() => typeof (window as any).__remoteStartNext === 'function');
@@ -132,6 +135,7 @@ test('an offline mirror has a compact last-seen status and Retry resubscribes wi
 });
 
 test('mirror stop feedback is immediate for the button and Escape', async ({ page }) => {
+  await holdMirrorReply(page);
   await startMirror(page);
   await page.evaluate(() => { (window as any).__stopHold = true; });
   await page.getByRole('button', { name: 'Stop task' }).click();
@@ -177,7 +181,7 @@ test('remote pre-check shows Checking and duplicate submits cannot start twice',
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByRole('button', { name: 'Checking…' })).toBeDisabled();
   await page.evaluate(() => { const form = document.querySelector<HTMLFormElement>('#composer')!; form.requestSubmit(); form.requestSubmit(); });
-  await expect.poll(() => page.evaluate(() => (window as any).__remoteRepoChecks.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as any).__remoteRepoChecks?.length ?? 0)).toBe(1);
   await page.evaluate(() => { (window as any).__remoteRepoCheckRelease(); });
   await expect(page.locator('#composer-area .composer-computer-fixed')).toContainText('Studio iMac');
   expect(await page.evaluate(() => (window as any).__remoteStarts.length)).toBe(1);
@@ -200,6 +204,7 @@ test('an optimistic mirror prompt survives switching away during send preparatio
 });
 
 test('an optimistic mirror steer survives switching away before the host answers', async ({ page }) => {
+  await holdMirrorReply(page);
   const mirrorId = await startMirror(page);
   await expect(page.getByRole('button', { name: 'Steer the running turn' })).toBeVisible();
   await page.evaluate(() => { (window as any).__remoteSteerHold = true; });
@@ -228,6 +233,7 @@ test('agent questions can load a mirror workspace image through its host', async
 });
 
 test('the first mirror prompt stays visible after a steer', async ({ page }) => {
+  await holdMirrorReply(page);
   await startMirror(page, 'First mirror prompt');
   await expect(page.getByRole('button', { name: 'Steer the running turn' })).toBeVisible();
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
@@ -235,6 +241,7 @@ test('the first mirror prompt stays visible after a steer', async ({ page }) => 
   await page.getByRole('button', { name: 'Steer the running turn' }).click();
   await expect(userMessages(page, 'Steer the mirror')).toHaveCount(1);
   await expect(userMessages(page, 'First mirror prompt')).toHaveCount(1);
+  await page.evaluate(() => { (window as any).__remoteReplyHold = false; });
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0, { timeout: 10_000 });
   await expect(userMessages(page, 'First mirror prompt')).toHaveCount(1);
   await expect(userMessages(page, 'Steer the mirror')).toHaveCount(1);
@@ -310,6 +317,7 @@ test('a start whose reply timed out can still be stopped', async ({ page }) => {
 });
 
 test('pending-approval and permission refusals show inline and keep the text', async ({ page }) => {
+  await holdMirrorReply(page);
   test.slow(); // waits for the mirror's first run to end before sending
   await startMirror(page);
   const prompt = page.getByRole('textbox', { name: 'Message your coding agent' });
@@ -320,6 +328,7 @@ test('pending-approval and permission refusals show inline and keep the text', a
   await page.getByRole('button', { name: 'Steer the running turn' }).click();
   await expect(note).toContainText('can only view tasks on Studio iMac.');
   await expect(page.locator('#toast')).not.toContainText('can only view');
+  await page.evaluate(() => { (window as any).__remoteReplyHold = false; });
   await expect(page.locator('#stream-region .live-message')).toHaveCount(0, { timeout: 15_000 });
   await page.evaluate(() => { (window as any).__remoteRefuse = 'Waiting for approval on Studio iMac.'; });
   await prompt.fill('Needs approval');

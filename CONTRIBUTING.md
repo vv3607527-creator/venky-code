@@ -1,7 +1,7 @@
 # Contributing to VENKY Code
 
 Thanks for helping. VENKY Code is an open-source desktop app (MIT-based
-[VENKY Code License](LICENSE)) built with Tauri 2
+[PandaCode License](LICENSE)) built with Tauri 2
 (Rust in `src-tauri/`), plain TypeScript (`src/`) and an Astro website
 (`website/`). This guide covers setup, checks and pull requests. Code
 conventions for humans and coding agents are in [AGENTS.md](AGENTS.md).
@@ -30,8 +30,8 @@ not in public issues.
 ## Set up and run
 
 ```sh
-git clone https://github.com/aicodeking/pandacode.git
-cd venky
+git clone https://github.com/vv3607527-creator/venky-code.git
+cd venky-code
 npm ci
 npm run tauri dev      # or: npm run desktop
 ```
@@ -81,7 +81,15 @@ browser preview with the sample data in `scripts/screenshots/showcase.js` and
 writes framed WebP images to `docs/screenshots/`.
 
 CI (`.github/workflows/ci.yml`) runs the typecheck, unit tests, website build,
-and `cargo test --lib`/Clippy on Linux for every pull request.
+and `cargo test --lib`/Clippy on Linux on pull requests that affect code.
+Documentation-only and project skill updates are filtered out.
+
+For cloud-only verification, see the [QA lab guide](docs/qa-lab.md). It covers
+manual platform builds, browser and device checks, screenshot comparisons,
+audit findings, and the Actions dashboard. Check the [platform matrix](docs/qa-results.md)
+for the exact revisions and coverage, and [free usage limits](docs/qa-cost.md)
+before starting a job. The [Codex skill](.agents/skills/venky-cross-platform-qa/SKILL.md)
+provides a preflight and dispatch helper.
 
 ## Pull requests
 
@@ -110,4 +118,4 @@ Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`.
   OS keychain (`secret_store.rs`).
 - Keep files small and focused, and handle errors explicitly.
 - By contributing, you agree your contributions are licensed under the
-  [VENKY Code License](LICENSE).
+  [PandaCode License](LICENSE).

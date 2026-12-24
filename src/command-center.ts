@@ -88,13 +88,17 @@ function shell(dialog: HTMLDialogElement, title: string, description?: string) {
   dialog.className = 'settings-dialog command-center-dialog'; dialog.replaceChildren(host); if (!dialog.open) dialog.showModal();
   let disposed = false;
   const live = () => !disposed && dialog.open && host.parentElement === dialog;
-  const onClose = () => { disposed = true; dialog.removeEventListener('close', onClose); };
+  const dispose = () => { disposed = true; dialog.removeEventListener('close', onClose); };
+  const onClose = () => {
+    // Native close events are queued. A new command may already own the open dialog.
+    if (!dialog.open || host.parentElement !== dialog) dispose();
+  };
   dialog.addEventListener('close', onClose);
   close.addEventListener('click', () => { if (live()) dialog.close(); });
   done.addEventListener('click', () => { if (live()) dialog.close(); });
   return { host, content, error, footer, refresh, done, live,
     fail(cause: unknown) { if (live()) { error.textContent = message(cause); error.hidden = false; } },
-    dispose() { onClose(); if (host.parentElement === dialog) host.remove(); },
+    dispose() { dispose(); if (host.parentElement === dialog) host.remove(); },
   };
 }
 

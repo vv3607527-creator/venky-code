@@ -61,11 +61,12 @@ async function openMain(page: Page, seed = ''): Promise<void> {
 test.describe('task deletion', () => {
   test('names the task in its confirmation and cancel leaves saved history untouched', async ({ page, browserName }) => {
     await openMain(page);
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     const before = await stored(page);
     await openDelete(page);
     await expect(confirmation(page)).toContainText(title);
     await expect(confirmation(page).getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-    await page.screenshot({ path: `/private/tmp/venky-delete-task-${browserName}.png`, animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath(`venky-delete-task-${browserName}.png`), animations: 'disabled' });
     await confirmation(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(confirmation(page)).toBeHidden();
     expect(await calls(page, 'delete_session')).toEqual([]);
@@ -76,6 +77,8 @@ test.describe('task deletion', () => {
     await page.setViewportSize({ width: 460, height: 740 });
     await page.addInitScript(() => localStorage.setItem('venky.uiScale', '1.4'));
     await page.reload();
+    await expect(taskRow(page, 'session-1')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     await openDelete(page);
     const bounds = (await confirmation(page).boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -84,13 +87,14 @@ test.describe('task deletion', () => {
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(740);
     expect(await confirmation(page).evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await expect(confirmation(page).getByRole('button', { name: 'Delete task', exact: true })).toBeVisible();
-    await page.screenshot({ path: `/private/tmp/venky-delete-task-${browserName}-140pct.png`, animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath(`venky-delete-task-${browserName}-140pct.png`), animations: 'disabled' });
     await confirmation(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await calls(page, 'delete_session')).toEqual([]);
   });
 
   test('permanently removes only the confirmed task and preserves its project and sibling tasks', async ({ page }) => {
     await openMain(page);
+    await expect(page.locator('.markdown pre code')).toContainText('createSearchIndex');
     const before = await stored(page);
     await openDelete(page);
     await confirmation(page).getByRole('button', { name: 'Delete task', exact: true }).click();

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#151615">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple.png">
+<title>VENKY Code Connect</title><link rel="stylesheet" href="./connect.css">
+</head><body><main>
+<header><img src="./icon-192.png" width="44" height="44" alt=""><h1>VENKY Code Connect</h1></header>
+<p role="status" id="status">Opening Connect…</p>
+<section id="login"><h2>Your computers</h2>
+<p>Sign in with the GitHub account used on your desktop. Enable remote control on that computer first. This web session ends when you reload.</p>
+<button id="start" disabled>Sign in with GitHub</button>
+<div id="verify" hidden><p>Enter this code on GitHub <strong id="code"></strong></p>
+<a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Open GitHub</a></div>
+<p id="install">In Safari choose Share → Add to Home Screen, then open as a web app.</p></section>
+<button id="logout" hidden>Sign out</button>
+<div class="columns">
+<section id="devices" hidden><h2>Computers</h2>
+<label>Online computer<select id="host"></select></label>
+<label>Scan the desktop QR code<input type="file" id="scan" accept="image/png,image/jpeg,image/gif" capture="environment"></label>
+<small>Read on this device only. Keep the code private or type it below.</small>
+<form id="pair"><label>One-time desktop pairing code<input id="digits" inputmode="numeric" pattern="[0-9]{6}" required autocomplete="off" maxlength="6"></label>
+<button>Pair</button></form>
+<button id="refresh">Refresh tasks</button><nav id="list" aria-label="Tasks"></nav></section>
+<section id="detail" hidden><h2 id="title"></h2>
+<div id="messages"></div>
+<form id="send"><label>Message your coding agent<textarea id="prompt" required maxlength="12000"></textarea></label>
+<button>Send</button><button type="button" id="stop">Stop task</button></form>
+<button id="changes">Review changes</button><nav id="files" aria-label="Changed files"></nav><pre id="diff"></pre></section>
+</div></main><script type="module" src="./client.ts"></script></body></html>

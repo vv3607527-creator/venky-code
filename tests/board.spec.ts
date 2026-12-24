@@ -76,10 +76,14 @@ test.describe('project board', () => {
     await expect(board(page)).toBeHidden();
     await expect(prompt(page)).toHaveValue('Keep this unsent conversation draft');
     await openBoard(page);
-    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(board(page)).toBeVisible();
     await page.getByRole('button', { name: 'Conversation view', exact: true }).click();
-    await page.reload();
+    await expect(board(page)).toBeHidden();
+    await expect(prompt(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(board(page)).toBeHidden();
     await expect(prompt(page)).toBeVisible();
     expect(errors).toEqual([]);
@@ -134,7 +138,7 @@ test.describe('project board', () => {
     await expect(details(page).getByRole('button', { name: 'Start task', exact: true })).toBeEnabled();
     await expect.poll(async () => (await details(page).boundingBox())!.x).toBeGreaterThan(500);
     await expect.poll(async () => { const bounds = (await details(page).boundingBox())!; return bounds.x + bounds.width; }).toBeLessThanOrEqual(1441);
-    await page.screenshot({ path: '/private/tmp/venky-board-pending.png', animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath('venky-board-pending.png'), animations: 'disabled' });
     await details(page).getByRole('button', { name: 'Close task details', exact: true }).click();
     await expect(details(page)).toBeHidden();
     await expect(card(page, task.title)).toBeVisible();
@@ -149,8 +153,9 @@ test.describe('project board', () => {
     await details(page).getByRole('button', { name: 'Start task', exact: true }).click();
     await expect(column(page, 'In progress').getByRole('button', { name: `Open task: ${title}`, exact: true })).toBeVisible();
     await expect(details(page).getByRole('button', { name: 'Stop task', exact: true })).toBeVisible();
+    // The optimistic Stop button can render before the preview persists the first prompt.
+    await expect.poll(async () => (await savedTask(page, title))?.lastPromptAt ?? 0).toBeGreaterThan(Date.now() - 10_000);
     const started = await savedTask(page, title);
-    expect(started.lastPromptAt).toBeGreaterThan(Date.now() - 10_000);
     await expect(page.locator(`.task-item[data-activity="active"][data-id="${started.id}"]`)).toHaveCount(1);
     await expect(column(page, 'Review').getByRole('button', { name: `Open task: ${title}`, exact: true })).toBeVisible();
     const task = await savedTask(page, title);
@@ -161,7 +166,7 @@ test.describe('project board', () => {
     await expect(details(page).locator('.agent-message').first()).toBeVisible();
     await expect(details(page)).toContainText('This is the browser preview.');
     await expect(details(page).getByRole('button', { name: 'Mark complete', exact: true })).toBeEnabled();
-    await page.screenshot({ path: '/private/tmp/venky-board-review.png', animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath('venky-board-review.png'), animations: 'disabled' });
     await details(page).getByRole('button', { name: 'Mark complete', exact: true }).click();
     await expect(column(page, 'Completed').getByRole('button', { name: `Open task: ${title}`, exact: true })).toBeVisible();
     const completed = await savedTask(page, title);
@@ -319,11 +324,12 @@ test.describe('project board', () => {
     await expect.poll(async () => { const bounds = (await details(page).boundingBox())!; return bounds.x + bounds.width; }).toBeLessThanOrEqual(901);
     await expect(details(page).getByRole('button', { name: 'Start task', exact: true })).toBeVisible();
     await expect(details(page).getByRole('button', { name: 'Close task details', exact: true })).toBeVisible();
-    await page.screenshot({ path: '/private/tmp/venky-board-light-compact.png', animations: 'disabled' });
+    await page.screenshot({ path: test.info().outputPath('venky-board-light-compact.png'), animations: 'disabled' });
   });
+});
 
+test.describe('project board archival', () => {
   test('archives completed tasks after a week while retaining recent completions and pending tasks', async ({ page }) => {
-    await page.unroute('**/src/preview.ts*');
     await installPreviewProbe(page, `
       for (const fixture of [
         { id: 'expired-board', title: 'Completed last week', taskStage: 'completed', completedAt: now - 604800001 },
@@ -331,7 +337,9 @@ test.describe('project board', () => {
         { id: 'old-pending-board', title: 'Still pending after a week', taskStage: 'pending', completedAt: null }
       ]) sessions.push({ ...sessions[1], ...fixture, taskDescription: 'Saved task details', createdAt: now - 691200000, updatedAt: now - 691200000, lastResponseAt: null, archived: false });
     `);
-    await page.reload();
+    await page.goto('/');
+    // The pinned, recently completed fixture can be selected while its sidebar section is collapsed.
+    await expect(page.locator('.task-item[data-id="old-pending-board"]')).toBeVisible();
     await page.locator('#project-filter').click();
     await page.getByRole('dialog', { name: 'Filter projects', exact: true }).getByRole('menuitemradio', { name: 'venky', exact: true }).click();
     await expect(page.locator('#sidebar-note .filter-note')).toHaveText('4 more in other projectsShow all');

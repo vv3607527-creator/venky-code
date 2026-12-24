@@ -40,6 +40,8 @@ test('Morning brief replays the reference: header mirrors the step, two newest c
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await open(page, 'Morning brief');
+  // Advance only through the observed phases, even on a busy CPU.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await send(page, 'Give me my morning brief');
   const header = page.locator('#stream-region .live-activity .turn-activity-label');
 
@@ -169,6 +171,8 @@ test('Tool gallery renders a card for every tool kind without console errors', a
 test('header glyph states, two-tone header text, and no frozen shimmer under reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 'Morning brief');
+  // Advance only through the observed phases, even on a busy CPU.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await send(page, 'Give me my morning brief');
   const header = page.locator('#stream-region .live-activity .turn-activity-label');
   await advanceUntil(page, async () => await header.getAttribute('data-mode') === 'status');

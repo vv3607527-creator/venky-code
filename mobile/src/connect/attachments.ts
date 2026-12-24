@@ -15,8 +15,6 @@ export interface AttachmentDeps {
   after: (deviceId: string, sessionId: string) => Promise<unknown>;
   hold: () => void;
   release: () => void;
-  /** Demo mode: a bundled image for this id, if any. */
-  demo: (id: string) => Promise<string | undefined> | undefined;
 }
 
 /** What the UI asks for: a message attachment by id, or a workspace image by path. */
@@ -43,11 +41,8 @@ export function fetchAttachment(deps: AttachmentDeps, deviceId: string, sessionI
   const key = attachmentKey(deviceId, sessionId, id, variant);
   const running = inflight.get(key);
   if (running) return running;
-  const demo = deps.demo(id);
-  const run = demo
-    ? demo.then(uri => uri ?? Promise.reject(new Error('Not in the demo.')))
-    // A cached file doesn't wait in line behind other downloads.
-    : loadBlobs().then(() => cachedBlob(key) ?? enqueue(deps, () => download(deps, deviceId, sessionId, source, variant, key)));
+  // A cached file doesn't wait in line behind other downloads.
+  const run = loadBlobs().then(() => cachedBlob(key) ?? enqueue(deps, () => download(deps, deviceId, sessionId, source, variant, key)));
   inflight.set(key, run);
   const done = () => inflight.delete(key);
   run.then(done, done);

@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, statSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSETS, PUBKEY, assetFor, desktopEntry, supportedPlatforms, verifyMinisign } from './installer.mjs';
+import { ASSETS, PUBKEY, assetFor, copyAtomic, desktopEntry, supportedPlatforms, verifyMinisign } from './installer.mjs';
 import { targets } from '../../scripts/release/common.mjs';
 
 /** Every build a release publishes, named for people. */
@@ -64,6 +66,37 @@ test('writes a desktop entry', () => {
   assert.match(text, /^\[Desktop Entry\]\n/);
   assert.match(text, /\nExec=\/h\/\.local\/bin\/venky\n/);
   assert.match(text, /\nIcon=\/h\/icon\.png\n/);
+});
+
+test('quotes Exec and Icon in desktop entry for paths with spaces and special characters', () => {
+  const text = desktopEntry('/home/Jane Doe/.local/bin/venky', '/home/Jane Doe/.local/share/icons/venky.png');
+  assert.match(text, /\nExec="\/home\/Jane Doe\/\.local\/bin\/venky"\n/);
+  assert.match(text, /\nIcon="\/home\/Jane Doe\/\.local\/share\/icons\/venky\.png"\n/);
+  const special = desktopEntry('/home/a "b" $c/100%/venky', '/home/a "b" \\c/icon.png');
+  assert.match(special, /\nExec="\/home\/a \\"b\\" \\\$c\/100%%\/venky"\n/);
+  assert.match(special, /\nIcon="\/home\/a \\"b\\" \\\\c\/icon\.png"\n/);
+  assert.throws(() => desktopEntry('/bad\npath', '/icon.png'), /line break/);
+});
+
+test('atomically replaces Linux binary via temp file and preserves mode', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'venky-atomic-'));
+  try {
+    const source = join(dir, 'new-venky');
+    const target = join(dir, 'venky');
+    writeFileSync(target, 'old-bytes');
+    writeFileSync(source, 'new-bytes');
+    copyAtomic(source, target, 0o755);
+    assert.equal(readFileSync(target, 'utf8'), 'new-bytes');
+    if (process.platform !== 'win32') assert.equal(statSync(target).mode & 0o777, 0o755);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Windows post-install lookup targets venky.exe', () => {
+  const src = readFileSync(new URL('./installer.mjs', import.meta.url), 'utf8');
+  assert.match(src, /'venky\.exe'/);
+  assert.doesNotMatch(src, /'VENKY Code\.exe'/);
 });
 
 test('the no-build error names every published build', () => {
