@@ -3,19 +3,14 @@
 import { File, Paths } from 'expo-file-system';
 import { create } from 'zustand';
 import { iconKey, parseIcons, type IconCache } from './icon-cache.ts';
-import { useConnect } from './index.ts';
 
 export const useIcons = create<{ cache: IconCache }>(() => ({ cache: {} }));
 
 const file = () => new File(Paths.cache, 'project-icons.json');
 
-/** Demo mode keeps its seeded icons out of the cache file. */
-const demo = () => useConnect.getState().demo;
-
 let loaded: Promise<void> | null = null;
 /** Reads the cache file once; entries fetched meanwhile win. */
 export function loadIcons(): Promise<void> {
-  if (demo()) return Promise.resolve();
   loaded ??= (async () => {
     try {
       const f = file();
@@ -28,7 +23,6 @@ export function loadIcons(): Promise<void> {
 }
 
 export async function saveIcons(): Promise<void> {
-  if (demo()) return;
   try {
     const f = file();
     if (!f.exists) f.create();
@@ -36,7 +30,7 @@ export async function saveIcons(): Promise<void> {
   } catch { /* a cache: the next fetch fills it again */ }
 }
 
-/** Forgets the icons in memory (leaving demo mode); the next load reads the file again. */
+/** Forgets the icons in memory; the next load reads the file again. */
 export function resetIcons() {
   loaded = null;
   useIcons.setState({ cache: {} });

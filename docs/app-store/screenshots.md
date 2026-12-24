@@ -28,9 +28,11 @@ Rules:
   `sips -g pixelWidth -g pixelHeight -g hasAlpha docs/app-store/screenshots/*/*.png`
   (`hasAlpha: no` everywhere). `render.mjs` also fails if a file comes out at the wrong size.
 - iPhone shots are portrait. Duo inner shots are landscape (the split view); outer shots portrait.
-- Real app UI from the demo (Explore the demo, or `EXPO_PUBLIC_VENKYCODE_DEMO=1`). The demo's
-  computers, projects and logins are fictional, so no personal data shows. A caption and a
-  device frame around the UI are fine; don't show features the app doesn't have (2.3.3).
+- Real app UI captured from a test account paired to a sanitized test desktop (demo mode has
+  been removed from mobile builds). Use fictional computers, projects and logins so no personal
+  data shows. A caption and a device frame around the UI are fine; don't show features the app
+  doesn't have (2.3.3). The app icon (`mobile/assets/images/icon.png`) is flattened 1024 × 1024
+  RGB with no alpha channel as required by App Store Connect.
 - Status bar in captures: full battery, full signal, 9:41. In the simulator:
   `xcrun simctl status_bar <udid> override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3`.
 
@@ -50,7 +52,7 @@ capture from `docs/app-store/mockups/captures/`. Light and dark alternate.
 
 ## iPhone Duo sets
 
-Captured on an iPhone Duo simulator (Xcode 27.1, iOS 27.1) in demo mode, from
+Captured on an iPhone Duo simulator (Xcode 27.1, iOS 27.1) before demo mode was removed, from
 `docs/app-store/mockups/captures/duo/`. The headline sits above a plain rounded device outline.
 
 Inner display, `iphone-duo-inner/` (2853 × 2007, landscape split view: sidebar, pane, glass rail):
@@ -77,7 +79,7 @@ Capturing Duo screens:
 1. `xcrun simctl create 'Duo Shots' com.apple.CoreSimulator.SimDeviceType.iPhone-Duo`, boot it,
    install a simulator build (`npx expo run:ios -d <udid>`, or an existing
    `Debug-iphonesimulator/VENKY Code.app` with `xcrun simctl install`), set the status bar as above.
-2. Open the app and tap **Explore the demo**. Light/dark: `xcrun simctl ui <udid> appearance light|dark`.
+2. Open the app and sign in with a test GitHub account paired to a sanitized test desktop. Light/dark: `xcrun simctl ui <udid> appearance light|dark`.
 3. Fold or unfold: `simctl` has no fold command. Use VENKY Code's simulator tools
    (`venky_simulator_manage` action `pose`: `closed` shows the outer display, `open` or
    `book` the inner one in landscape) or the fold control in Simulator/Xcode's Device Hub.
@@ -113,4 +115,4 @@ if any PNG is not the exact size. To add a size, add a line to `sets`.
 
 ## App preview video (optional)
 
-Not planned for 1.0. If you add one: 886 × 1920 portrait, 15–30 s, H.264, recorded from the demo.
+Not planned for 1.0. If you add one: 886 × 1920 portrait, 15–30 s, H.264, recorded from a test account paired to a sanitized test desktop.

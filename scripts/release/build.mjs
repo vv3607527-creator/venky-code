@@ -5,16 +5,21 @@
 //   node scripts/release/build.mjs [darwin-aarch64|darwin-x86_64|windows-x86_64|windows-aarch64|linux-x86_64|linux-aarch64]
 //
 // Signing is optional. Without Apple credentials the macOS app gets an ad-hoc
-// signature; Windows and Linux builds are unsigned. With TAURI_SIGNING_PRIVATE_KEY
+// signature; without WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD Windows builds
+// are unsigned; Linux builds are unsigned. With TAURI_SIGNING_PRIVATE_KEY
 // (the release workflow's secret) the build also produces the signed update file and
 // its `.sig` for the in-app updater.
-import { readFile, writeFile, mkdir, copyFile, readdir, readlink, mkdtemp, rmdir, chmod } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { readFile, writeFile, mkdir, copyFile, readdir, readlink, mkdtemp, rmdir, rm, chmod, symlink } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { root, version, json, run, digest, targetConfig, hostTarget, appImageBundleOptions, releaseDirectory } from './common.mjs';
 import { repackAppImage } from './appimage.mjs';
+
+const THIS_FILE = fileURLToPath(import.meta.url);
+const WINDOWS_TIMESTAMP_URL = 'http://timestamp.digicert.com';
 
 // Never forwarded to the build: leftovers of the old license check in a developer
 // shell must not change the output.
@@ -31,8 +36,30 @@ export function macosSigning(env) {
   return { mode: 'developer-id', identity };
 }
 
+export function macosNotaryArgs(env) {
+  if (['APPLE_API_KEY', 'APPLE_API_ISSUER', 'APPLE_API_KEY_PATH'].every(name => env[name]?.trim())) {
+    return ['--key', env.APPLE_API_KEY_PATH.trim(), '--key-id', env.APPLE_API_KEY.trim(), '--issuer', env.APPLE_API_ISSUER.trim()];
+  }
+  if (['APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID'].every(name => env[name]?.trim())) {
+    return ['--apple-id', env.APPLE_ID.trim(), '--password', env.APPLE_PASSWORD, '--team-id', env.APPLE_TEAM_ID.trim()];
+  }
+  throw new Error('Missing macOS notarization credentials.');
+}
+
+export function windowsSigning(env) {
+  const hasPfx = Boolean(env.WINDOWS_CERT_PFX?.trim());
+  const hasPassword = typeof env.WINDOWS_CERT_PASSWORD === 'string' && env.WINDOWS_CERT_PASSWORD.length > 0;
+  if (!hasPfx && !hasPassword) return { mode: 'unsigned' };
+  if (!hasPfx || !hasPassword) throw new Error('Windows Authenticode signing requires both WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD.');
+  return { mode: 'authenticode' };
+}
+
 function withoutApple(env) {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('APPLE_')));
+}
+
+function withoutWindowsSigning(env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^WINDOWS_CERT_|^VENKY_WINDOWS_PFX_PATH$/.test(name)));
 }
 
 // `tauri build` accepts either the key or a path to it; `tauri signer sign` needs
@@ -56,17 +83,28 @@ export function buildPlan(releaseTarget, inherited, platform = process.platform,
   const cargoTarget = { CARGO_TARGET_DIR: resolve(root, 'src-tauri/target') };
   if (releaseTarget.startsWith('darwin-')) {
     const signing = macosSigning(base);
-    const env = signing.mode === 'adhoc' ? withoutApple(base) : base;
+    const cleaned = withoutWindowsSigning(base);
+    const env = signing.mode === 'adhoc' ? withoutApple(cleaned) : cleaned;
     return plan(config, { ...env, ...cargoTarget, APPLE_SIGNING_IDENTITY: signing.identity }, signing.mode, { ...shared, macOS: { signingIdentity: signing.identity } });
   }
   // Neither Windows nor Linux uses Apple credentials, even if a shell has them.
   const env = { ...withoutApple(base), ...cargoTarget };
   if (releaseTarget.startsWith('windows-')) {
+    const signing = windowsSigning(base);
+    // Keep WINDOWS_CERT_PFX out of the child env; main() decodes it to a temp PFX file.
+    const { WINDOWS_CERT_PFX: _pfx, ...winEnv } = env;
+    const windows = { webviewInstallMode: { type: 'downloadBootstrapper', silent: true }, nsis: { installMode: 'currentUser' } };
+    if (signing.mode === 'authenticode') {
+      windows.signCommand = { cmd: process.execPath, args: [THIS_FILE, '--sign-windows', '%1'] };
+    } else {
+      delete winEnv.WINDOWS_CERT_PASSWORD;
+      delete winEnv.VENKY_WINDOWS_PFX_PATH;
+    }
     // A local STATIC_VCRUNTIME=false must not produce an installer that only
     // starts on machines with the Visual C++ redistributable installed.
-    return plan(config, { ...env, STATIC_VCRUNTIME: 'true' }, 'unsigned', { ...shared, windows: { webviewInstallMode: { type: 'downloadBootstrapper', silent: true }, nsis: { installMode: 'currentUser' } } });
+    return plan(config, { ...winEnv, STATIC_VCRUNTIME: 'true' }, signing.mode, { ...shared, windows });
   }
-  return plan(config, env, 'unsigned', shared);
+  return plan(config, withoutWindowsSigning(env), 'unsigned', shared);
 }
 
 function plan(config, env, mode, bundle) {
@@ -82,6 +120,36 @@ export function builtArtifact(names, releaseVersion, releaseTarget) {
 export function checksumLine(sha256, filename) {
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('Invalid SHA-256 digest.');
   return `${sha256}  ${filename}\n`;
+}
+
+function findSigntool(arch = process.arch) {
+  const onPath = spawnSync('where.exe', ['signtool.exe'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  if (onPath.status === 0) {
+    const first = onPath.stdout.split(/\r?\n/).map(line => line.trim()).find(Boolean);
+    if (first && existsSync(first)) return first;
+  }
+  const kitsRoot = join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'bin');
+  if (!existsSync(kitsRoot)) return null;
+  const preferred = arch === 'arm64' ? ['arm64', 'x64', 'x86'] : ['x64', 'arm64', 'x86'];
+  const versions = readdirSync(kitsRoot).filter(name => /^\d+\.\d+/.test(name)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  for (const ver of versions) {
+    for (const dir of preferred) {
+      const candidate = join(kitsRoot, ver, dir, 'signtool.exe');
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function signWindowsFile(targetFile) {
+  if (!targetFile) throw new Error('Usage: build.mjs --sign-windows <file>');
+  const pfxPath = process.env.VENKY_WINDOWS_PFX_PATH;
+  const password = process.env.WINDOWS_CERT_PASSWORD;
+  if (!pfxPath || !existsSync(pfxPath) || !password) throw new Error('Windows Authenticode signing environment is incomplete.');
+  const signtool = findSigntool();
+  if (!signtool) throw new Error('Could not find signtool.exe. Install the Windows SDK.');
+  const result = spawnSync(signtool, ['sign', '/f', pfxPath, '/p', password, '/fd', 'SHA256', '/tr', WINDOWS_TIMESTAMP_URL, '/td', 'SHA256', targetFile], { stdio: ['ignore', 'inherit', 'inherit'] });
+  if (result.error || result.status !== 0) throw new Error(`Windows Authenticode signing failed${typeof result.status === 'number' ? ` (exit ${result.status})` : ''}.`);
 }
 
 async function checkVersions(releaseVersion) {
@@ -101,14 +169,13 @@ function verifyAdhocSignature(app) {
 
 // Tauri staples right after notarization, but Apple's ticket can take a while to
 // propagate, and then that staple fails without failing the build. Staple again until
-// the ticket is there. ponytail: the DMG and update archive keep the app as Tauri
-// packed it; an unstapled notarized app still passes Gatekeeper's online check.
-async function stapleTicket(app, attempts = 10) {
+// the ticket is there; throw loudly if it still is not available after all attempts.
+export async function stapleTicket(target, attempts = 10, { runSync = spawnSync, wait = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
   for (let attempt = 1; ; attempt += 1) {
-    if (spawnSync('xcrun', ['stapler', 'validate', app], { stdio: 'ignore' }).status === 0) return;
-    if (attempt >= attempts) throw new Error('Apple has no notarization ticket for the app yet; stapling failed.');
-    if (spawnSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' }).status === 0) continue;
-    await new Promise((done) => setTimeout(done, 30_000));
+    if (runSync('xcrun', ['stapler', 'validate', target], { stdio: 'ignore' }).status === 0) return;
+    if (attempt >= attempts) throw new Error(`Apple has no notarization ticket for ${target} yet; stapling failed.`);
+    if (runSync('xcrun', ['stapler', 'staple', target], { stdio: 'inherit' }).status === 0) continue;
+    await wait(30_000);
   }
 }
 
@@ -119,12 +186,13 @@ async function verifyMacApp(app, mode) {
   await run('spctl', ['--assess', '--type', 'execute', '--verbose', app]);
 }
 
-async function verifyDmg(path, app, releaseVersion) {
+async function verifyDmg(path, app, releaseVersion, mode) {
   await run('/usr/bin/hdiutil', ['verify', path, '-quiet']);
   const scratch = await mkdtemp(resolve(tmpdir(), 'venky-dmg-verify-'));
   const mount = resolve(scratch, 'volume');
   await mkdir(mount);
   let mounted = false;
+  let appStapled = false;
   try {
     await run('/usr/bin/hdiutil', ['attach', path, '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mount, '-quiet']);
     mounted = true;
@@ -133,14 +201,50 @@ async function verifyDmg(path, app, releaseVersion) {
     await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', installed]);
     const installedVersion = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', resolve(installed, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
     if (installedVersion !== releaseVersion || await digest(resolve(installed, 'Contents/MacOS/venky')) !== await digest(resolve(app, 'Contents/MacOS/venky'))) throw new Error('The disk image contains a different app build.');
+    if (mode === 'developer-id') {
+      appStapled = spawnSync('xcrun', ['stapler', 'validate', installed], { stdio: 'ignore' }).status === 0;
+    }
   } finally {
     if (mounted) await run('/usr/bin/hdiutil', ['detach', mount, '-quiet']);
     // Only remove empty mount directories; never recursively delete a volume.
     await rmdir(mount); await rmdir(scratch);
   }
+  return { appStapled };
+}
+
+async function repackMacArtifacts(dmgPath, appPath, updaterArchive, updater, tauriCli, env) {
+  const stage = await mkdtemp(resolve(tmpdir(), 'venky-dmg-stage-'));
+  try {
+    await run('/usr/bin/ditto', [appPath, resolve(stage, 'VENKY Code.app')]);
+    await symlink('/Applications', resolve(stage, 'Applications'));
+    await run('/usr/bin/hdiutil', ['create', '-volname', 'VENKY Code', '-srcfolder', stage, '-ov', '-format', 'UDZO', dmgPath, '-quiet']);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+  if (updater) {
+    await run('/usr/bin/tar', ['-czf', updaterArchive, '-C', resolve(appPath, '..'), 'VENKY Code.app']);
+    await run(process.execPath, [tauriCli, 'signer', 'sign', updaterArchive], { env: await signingEnvironment(env) });
+  }
+}
+
+async function ensureMacDmgStapled(dmgPath, env) {
+  if (spawnSync('xcrun', ['stapler', 'validate', dmgPath], { stdio: 'ignore' }).status !== 0) {
+    if (spawnSync('xcrun', ['stapler', 'staple', dmgPath], { stdio: 'inherit' }).status !== 0) {
+      const submit = spawnSync('xcrun', ['notarytool', 'submit', dmgPath, ...macosNotaryArgs(env), '--wait'], { stdio: ['ignore', 'inherit', 'inherit'] });
+      if (submit.error || submit.status !== 0) throw new Error('macOS DMG notarization failed.');
+      await stapleTicket(dmgPath);
+    } else {
+      await stapleTicket(dmgPath, 3);
+    }
+  }
+  await run('spctl', ['--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose', dmgPath]);
 }
 
 async function main() {
+  if (process.argv[2] === '--sign-windows') {
+    signWindowsFile(process.argv[3]);
+    return;
+  }
   const releaseTarget = process.argv[2] || process.env.RELEASE_TARGET || hostTarget();
   const config = targetConfig(releaseTarget);
   const releaseVersion = version((await json(resolve(root, 'src-tauri/tauri.conf.json'))).version);
@@ -148,14 +252,36 @@ async function main() {
   const build = buildPlan(releaseTarget, process.env);
   // Execute Node directly: npm.cmd is not an executable for spawn() on Windows.
   const tauriCli = resolve(root, 'node_modules/@tauri-apps/cli/tauri.js');
-  await run(process.execPath, [tauriCli, ...build.args], { env: build.env });
+  let winSignDir = null;
+  try {
+    if (build.signing.mode === 'authenticode') {
+      winSignDir = await mkdtemp(resolve(tmpdir(), 'venky-win-sign-'));
+      const pfxPath = resolve(winSignDir, 'signing.pfx');
+      const rawPfx = Buffer.from(process.env.WINDOWS_CERT_PFX.replace(/\s+/g, ''), 'base64');
+      if (!rawPfx.length) throw new Error('WINDOWS_CERT_PFX decoded to an empty file.');
+      await writeFile(pfxPath, rawPfx, { mode: 0o600 });
+      build.env.VENKY_WINDOWS_PFX_PATH = pfxPath;
+    }
+    await run(process.execPath, [tauriCli, ...build.args], { env: build.env });
+  } finally {
+    if (winSignDir) await rm(winSignDir, { recursive: true, force: true });
+  }
   const bundleRoot = resolve(root, 'src-tauri/target', config.triple, 'release/bundle');
   const bundleDir = resolve(bundleRoot, config.bundleDir);
   const source = resolve(bundleDir, builtArtifact(await readdir(bundleDir), releaseVersion, releaseTarget));
   if (releaseTarget.startsWith('darwin-')) {
     const app = resolve(bundleRoot, 'macos/VENKY Code.app');
     await verifyMacApp(app, build.signing.mode);
-    await verifyDmg(source, app, releaseVersion);
+    const { appStapled } = await verifyDmg(source, app, releaseVersion, build.signing.mode);
+    if (build.signing.mode === 'developer-id') {
+      if (!appStapled) {
+        const updaterArchive = resolve(bundleRoot, config.updater(releaseVersion));
+        await repackMacArtifacts(source, app, updaterArchive, build.updater, tauriCli, build.env);
+      }
+      await ensureMacDmgStapled(source, build.env);
+      const recheck = await verifyDmg(source, app, releaseVersion, build.signing.mode);
+      if (!recheck.appStapled) throw new Error('The macOS app inside the DMG is missing its stapled notarization ticket.');
+    }
   }
   if (releaseTarget.startsWith('linux-')) {
     // Drop the build host's Wayland libraries, let GDK_BACKEND be overridden (see

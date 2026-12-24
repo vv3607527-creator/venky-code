@@ -8,7 +8,7 @@
     "scheme": "venky",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.aicodeking.venky",
+      "bundleIdentifier": "ai.venky.mobile",
       "buildNumber": "1",
       "supportsTablet": false,
       "icon": "./assets/images/icon.png",
@@ -51,7 +51,7 @@
       }
     },
     "android": {
-      "package": "com.aicodeking.venky",
+      "package": "ai.venky.mobile",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
@@ -76,8 +76,8 @@
       [
         "expo-widgets",
         {
-          "bundleIdentifier": "com.aicodeking.venky.LiveActivity",
-          "groupIdentifier": "group.com.aicodeking.venky",
+          "bundleIdentifier": "ai.venky.mobile.LiveActivity",
+          "groupIdentifier": "group.ai.venky.mobile",
           "enablePushNotifications": false,
           "frequentUpdates": false
         }
@@ -94,12 +94,8 @@
         "asyncRoutes": {
           "web": true
         }
-      },
-      "eas": {
-        "projectId": "c969a342-41ed-4d9b-98c0-dae744fa0484"
       }
     },
-    "owner": "aicodeking2",
     "platforms": [
       "ios",
       "android"

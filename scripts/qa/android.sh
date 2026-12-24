@@ -48,7 +48,7 @@ adb shell wm density
 adb shell input keyevent 82
 adb shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx "$api"
 if [[ ${PREFLIGHT:-} == true ]]; then exit 0; fi
-pkg=com.aicodeking.venky
+pkg=ai.venky.mobile
 adb install mobile/android/app/build/outputs/apk/release/app-release.apk
 adb shell am start -W -n "$pkg/.MainActivity"
 sleep 12
@@ -56,12 +56,23 @@ adb shell pidof "$pkg" || { adb logcat -d -b crash -t 35; exit 1; }
 adb shell input swipe 480 980 480 480 400
 adb shell input keyevent HOME
 adb shell am start -W -n "$pkg/.MainActivity"
-sleep 4
-adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActivity)' | grep -F "$pkg"
+resumed=false
+for _ in $(seq 1 15); do
+  if adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActivity)' | grep -F "$pkg"; then
+    resumed=true
+    break
+  fi
+  sleep 1
+done
+if [[ $resumed != true ]]; then
+  echo "::error::$pkg did not return to resumed state within 15s"
+  adb shell dumpsys activity activities | grep -E '(ResumedActivity|topResumedActivity)' || true
+  exit 1
+fi
 adb shell dumpsys meminfo "$pkg" | grep 'TOTAL'
 mkdir -p qa-images
 adb exec-out screencap -p > "qa-images/$PROFILE.png"
-python3 scripts/qa/android-demo.py
+python3 scripts/qa/android-smoke.py
 adb uninstall "$pkg" | grep -Fx Success
 if adb shell pm path "$pkg" | grep -q "^package:"; then
   echo "::error::Android package is still registered after uninstall"
@@ -70,4 +81,4 @@ fi
 observed=$(node -e 'const png=require("node:fs").readFileSync(process.argv[1]); console.log(png.readUInt32BE(16)+"x"+png.readUInt32BE(20))' "qa-images/$PROFILE.png")
 echo "Android API $api $PROFILE requested $size and captured $observed."
 if [[ $observed != "$size" ]]; then echo "::error::Emulator capture differs from requested size ($observed vs $size)"; exit 1; fi
-echo "Android API $api x86_64 virtual device passed install, launch, resume, cold restart of the synthetic workspace, and uninstall. Requested $size and captured $observed." >> "$GITHUB_STEP_SUMMARY"
+echo "Android API $api x86_64 virtual device passed install, launch, Sign In (no demo mode), resume, cold restart, and uninstall. Requested $size and captured $observed." >> "$GITHUB_STEP_SUMMARY"

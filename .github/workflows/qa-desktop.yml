@@ -58,13 +58,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          ref: ${{ inputs.lane == 'qa-packages' && 'df8e00bad371766f406dfee0e5782ca33601894f' || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        # Keep in sync with ci.yml QA lanes (release.yml builds on Node 22).
         with: { node-version: '24' }
       - name: Resolve candidate or build version
         id: version
         shell: bash
         run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+      # Reuse lanes intentionally pin the verified 0.3.52 release run (d6bc940);
+      # update run-id, SHA and artifact prefix when refreshing the baseline or
+      # after the 14-day artifact retention window expires.
       - if: matrix.reuse
         name: Check trusted candidate provenance
         shell: bash
@@ -91,6 +94,9 @@ jobs:
         name: Build development installer on target host
         id: windows-build
         shell: bash
+        env:
+          VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+          VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
         run: |
           npm ci --no-audit
           npm run test:release
@@ -119,7 +125,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = df8e00bad371766f406dfee0e5782ca33601894f
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           cd assets
           shopt -s nullglob
           manifests=(*.sha256)

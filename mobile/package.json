@@ -57,7 +57,9 @@
     "test": "node --test 'tests/*.test.ts' 'src/live/*.test.ts'",
     "typecheck": "tsc --noEmit",
     "build:ios": "EAS_NO_VCS=1 eas build -p ios --profile production",
-    "submit:ios": "eas submit -p ios --latest"
+    "submit:ios": "eas submit -p ios --latest",
+    "build:android": "EAS_NO_VCS=1 eas build -p android --profile production",
+    "submit:android": "eas submit -p android --latest"
   },
   "private": true,
   "expo": {

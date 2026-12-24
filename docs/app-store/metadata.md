@@ -5,8 +5,8 @@ Connect counts them, and were checked with a script (`len()` on the text between
 
 Everything below must stay true of the app. If a feature changes, change this file with it.
 
-The website (`website/`, Worker `venky-site-bambooed`) is served at
-https://venky.bambooed.ai ([SUBMITTING.md](SUBMITTING.md#0-set-your-domain-done)). The pages must be live before you submit:
+The website (`website/`) is served at
+https://venky-code.vercel.app ([SUBMITTING.md](SUBMITTING.md#0-set-your-domain-done)). The pages must be live before you submit:
 App Review opens the privacy policy and support URLs.
 
 ## App Information (App Store Connect → your app → General → App Information)
@@ -72,7 +72,7 @@ from the user's own coding agents. That can raise the rating; accept what it giv
 Follow the coding agents on your computers from your phone. Read each turn as it streams, answer approvals and questions, and start new tasks.
 ```
 
-### Description (4000 max) — 1,729
+### Description (4000 max) — 1,615
 
 ```
 VENKY Code for iPhone is a remote for the VENKY Code desktop app.
@@ -109,8 +109,6 @@ What you need:
 - Allow remote control turned on in the desktop app's Settings → Remote access.
 
 VENKY Code is free and open source. The source of the desktop app, this app and the relay is on GitHub.
-
-Want to look first? Tap Explore the demo on the sign-in screen. It shows sample computers and tasks, with no account.
 ```
 
 ### Keywords (100 max, comma-separated, no spaces) — 98
@@ -126,9 +124,9 @@ are indexed anyway.
 
 | Field | Value |
 |---|---|
-| Support URL | `https://venky.bambooed.ai/support/` |
-| Marketing URL (optional) | `https://venky.bambooed.ai/` |
-| Privacy Policy URL (App Privacy page) | `https://venky.bambooed.ai/privacy/` |
+| Support URL | `https://venky-code.vercel.app/support/` |
+| Marketing URL (optional) | `https://venky-code.vercel.app/` |
+| Privacy Policy URL (App Privacy page) | `https://venky-code.vercel.app/privacy/` |
 
 ### Copyright
 
@@ -149,25 +147,24 @@ The first release of VENKY Code for iPhone. See and answer the coding agents on 
 
 ### App Review Information
 
-- Sign-in required: **No**. Leave username and password empty: the app has a demo with no
-  account (below). GitHub's device flow can't be done with a shared password anyway.
+- Sign-in required: **Yes**. Demo mode has been removed from mobile builds, so reviewers need
+  a live test GitHub account and a paired desktop running VENKY Code. Because GitHub's device
+  flow can't be done with a static username/password alone, explain pairing in the Notes below.
 - Contact: first name, last name, phone and email of the person who submits. Use a phone that
   answers during review.
-- Notes (4000 max; 1,602 before you fill in the contact line):
+- Notes (4000 max; 1,464 before you fill in the contact line):
 
 ```
-VENKY Code for iPhone is a remote control for the VENKY Code desktop app (free and open source, https://github.com/aicodeking/pandacode). It never runs or downloads code. All work runs on the user's own computer.
+VENKY Code for iPhone is a remote control for the VENKY Code desktop app (free and open source, https://github.com/vv3607527-creator/venky-code). It never runs or downloads code. All work runs on the user's own computer.
 
-HOW TO REVIEW WITHOUT AN ACCOUNT
-1. Open the app. On the sign-in screen, tap "Explore the demo".
-2. The demo shows sample computers and tasks. It makes no network requests.
-3. Inbox: every task across the computers. Tap a task to read its turns.
-4. In a task: answer an approval or a question, send a follow-up, stop a run, or open Model & permissions from the toolbar.
-5. New task (+): choose a computer and project and send a prompt.
-6. Settings: appearance and wallpaper. Tap "Leave demo" there to return to sign-in. Signed in, Settings also has "Delete account".
-
-REAL SETUP
-A real setup needs the VENKY Code desktop app on a Mac, Windows or Linux computer, signed in to VENKY Code Connect with the same GitHub account as the phone, with "Allow remote control" on. The phone then lists that computer's tasks. We can set up a live computer for a call on request.
+HOW TO REVIEW
+Demo mode has been removed from mobile builds, so reviewing requires a GitHub account and a paired desktop running VENKY Code:
+1. Sign in with the test GitHub account on the phone (device flow) and on the VENKY Code desktop app on a Mac, Windows or Linux computer with "Allow remote control" enabled.
+2. Inbox: every task across the paired computers. Tap a task to read its turns.
+3. In a task: answer an approval or a question, send a follow-up, stop a run, or open Model & permissions from the toolbar.
+4. New task (+): choose a computer and project and send a prompt.
+5. Settings: appearance, wallpaper, Sign out, and Delete account.
+We can provide a live paired desktop session on request.
 
 SIGN-IN
 Sign-in is GitHub's device flow with no scopes: identity only. The account is the same GitHub identity the user's desktop app signs in with; the app has no accounts of its own. Settings > Delete account removes the account and every device from the relay.
@@ -176,12 +173,12 @@ ENCRYPTION
 Messages between the phone and the computer are end-to-end encrypted with standard algorithms (X25519, XChaCha20-Poly1305). The relay forwards only ciphertext.
 
 CONTACT
-<name>, <email>, <phone>. Issues: https://github.com/aicodeking/pandacode/issues
+<name>, <email>, <phone>. Issues: https://github.com/vv3607527-creator/venky-code/issues
 ```
 
 ## App Privacy (App Store Connect → your app → App Privacy)
 
-Privacy Policy URL: `https://venky.bambooed.ai/privacy/`.
+Privacy Policy URL: `https://venky-code.vercel.app/privacy/`.
 
 "Do you or your third-party partners collect data from this app?" → **Yes**.
 

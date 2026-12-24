@@ -1,7 +1,7 @@
 # Contributing to VENKY Code
 
 Thanks for helping. VENKY Code is an open-source desktop app (MIT-based
-[VENKY Code License](LICENSE)) built with Tauri 2
+[PandaCode License](LICENSE)) built with Tauri 2
 (Rust in `src-tauri/`), plain TypeScript (`src/`) and an Astro website
 (`website/`). This guide covers setup, checks and pull requests. Code
 conventions for humans and coding agents are in [AGENTS.md](AGENTS.md).
@@ -30,8 +30,8 @@ not in public issues.
 ## Set up and run
 
 ```sh
-git clone https://github.com/aicodeking/pandacode.git
-cd venky
+git clone https://github.com/vv3607527-creator/venky-code.git
+cd venky-code
 npm ci
 npm run tauri dev      # or: npm run desktop
 ```
@@ -118,4 +118,4 @@ Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`.
   OS keychain (`secret_store.rs`).
 - Keep files small and focused, and handle errors explicitly.
 - By contributing, you agree your contributions are licensed under the
-  [VENKY Code License](LICENSE).
+  [PandaCode License](LICENSE).

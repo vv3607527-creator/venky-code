@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import { connect } from '../connect/client.ts';
 import { uuid } from '../connect/crypto.ts';
-import { useShallow } from 'zustand/react/shallow';
 import { get, remove, set } from '../connect/secrets.ts';
 import { activeSnoozes, type OutboxEntry } from './inbox.ts';
 import { useConnect } from './index.ts';
@@ -26,11 +25,7 @@ interface LocalState {
 const empty = (): LocalState => ({ loaded: false, snoozed: {}, pins: {}, outbox: [], steers: {} });
 export const useLocal = create<LocalState>(empty);
 
-/** Demo mode's seeded snoozes and outbox are never saved or sent. */
-const demo = () => useConnect.getState().demo;
-
 const save = () => {
-  if (demo()) return;
   const { snoozed, pins, outbox } = useLocal.getState();
   set(KEY, JSON.stringify({ snoozed, pins })).catch(() => undefined);
   set(OUTBOX_KEY, JSON.stringify(outbox)).catch(() => undefined);
@@ -39,7 +34,6 @@ const patch = (update: (s: LocalState) => Partial<LocalState>) => { useLocal.set
 
 export async function loadLocal() {
   const [raw, outbox] = await Promise.all([get(KEY), get(OUTBOX_KEY)]);
-  if (demo()) return; // demo mode started while reading
   let stored: Partial<LocalState> = {};
   try { stored = JSON.parse(raw ?? '{}') ?? {}; } catch { /* unreadable: start empty */ }
   const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -96,7 +90,7 @@ export async function clearLocal(): Promise<void> {
 
 let flushing = false;
 export async function flushOutbox() {
-  if (flushing || demo()) return;
+  if (flushing) return;
   flushing = true;
   try {
     const { connected, devices } = useConnect.getState();
@@ -124,15 +118,15 @@ export function retryOutbox(id: string) {
   void flushOutbox();
 }
 
-/** Loads local state (again after leaving demo mode), then flushes whenever the relay reconnects or a computer comes online. */
+/** Loads local state, then flushes whenever the relay reconnects or a computer comes online. */
 export function useOutboxFlusher() {
   const loaded = useLocal(s => s.loaded);
-  const { ready, demoOn } = useConnect(useShallow(s => ({ ready: s.ready, demoOn: s.demo })));
+  const ready = useConnect(s => s.ready);
   const signal = useConnect(s => (s.connected ? s.devices.filter(d => d.online).map(d => d.id).sort().join(',') : ''));
   useEffect(() => {
-    if (!ready || demoOn) return;
+    if (!ready) return;
     useLocal.setState(empty());
     void loadLocal();
-  }, [ready, demoOn]);
+  }, [ready]);
   useEffect(() => { if (loaded && signal) void flushOutbox(); }, [loaded, signal]);
 }

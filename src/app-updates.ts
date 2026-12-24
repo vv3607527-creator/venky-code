@@ -33,11 +33,10 @@ export interface AppUpdates {
 
 const KEY = 'venky.autoUpdate';
 /**
- * Safety gate: do not query the upstream update feed or install upstream
- * application bundles. Enable only after VENKY Code has its own signed
- * update manifest and compatible updater packages.
+ * Targets vv3607527-creator/venky-code signed GitHub Releases (latest.json).
+ * Every download is verified against plugins.updater.pubkey before install.
  */
-const DESKTOP_UPDATES_ENABLED = false;
+const DESKTOP_UPDATES_ENABLED = true;
 const FIRST_CHECK = 30_000;
 
 type Pending = { version: string; download(onEvent: (event: { event: string; data?: { contentLength?: number; chunkLength?: number } }) => void): Promise<void>; install(): Promise<void> };

@@ -1,11 +1,11 @@
 # Homebrew
 
 VENKY Code has an official tap,
-[aicodeking/homebrew-venky](https://github.com/aicodeking/homebrew-venky).
+[vv3607527-creator/homebrew-venky](https://github.com/vv3607527-creator/homebrew-venky).
 
 ```sh
-brew install --cask aicodeking/pandacode/venky   # macOS 12+, Apple silicon or Intel
-brew install aicodeking/pandacode/venky          # Linux x86_64 or aarch64
+brew install --cask vv3607527-creator/homebrew-venky/venky   # macOS 12+, Apple silicon or Intel
+brew install vv3607527-creator/homebrew-venky/venky          # Linux x86_64 or aarch64
 ```
 
 ## What it installs
@@ -27,11 +27,12 @@ flag, so macOS shows its usual first-launch prompt for an unsigned app.
 ## How it stays current
 
 The tap updates itself, so releasing VENKY Code needs no change here and no secret in
-this repository. Its `.github/workflows/update.yml` runs every 3 hours, on demand
-(`workflow_dispatch`) and on a `venky-release` repository dispatch. It:
+this repository. Its `.github/workflows/update.yml` runs every 3 hours and on demand
+(`workflow_dispatch`). It:
 
-1. reads the latest release tag of `aicodeking/pandacode` with `gh api` and stops
-   unless it matches `^v\d+\.\d+\.\d+$`;
+1. reads the latest release tag of `vv3607527-creator/venky-code` with `gh api`
+   (exiting cleanly if no release exists yet) and stops unless it matches
+   `^v\d+\.\d+\.\d+$`;
 2. downloads the four macOS and Linux `.sha256` files from that release and checks
    that each holds a 64-character hex digest;
 3. rewrites the version and checksums in the cask and formula, and commits and pushes

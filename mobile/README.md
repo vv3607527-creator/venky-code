@@ -19,12 +19,6 @@ computer's tasks; a task (`src/app/task/[device]/[session].tsx`) has a native St
 actions are bar button items, which iOS moves into the iPhone Duo's side rail) and a glass composer. Snoozes, phone-only pins and the outbox (`src/store/local.ts`, `outbox.ts`) live in
 SecureStore; unsent messages go out in order when the relay reconnects or the computer comes online.
 
-Demo mode (`src/demo.ts`): sign-in's **Explore the demo** seeds fake computers and tasks
-(`src/demo-data.ts`); a fake host (`src/demo-host.ts`) answers sends, steers, approvals and stops
-with a canned reply, and nothing touches the network. It stays on across launches until Settings →
-Leave demo. App Review uses it, since reviewers have no desktop. For screenshots,
-`EXPO_PUBLIC_VENKYCODE_DEMO=1 npx expo start --clear` starts every launch in it. Never ship that flag on.
-
 Settings → Account → Delete account… calls the relay's `DELETE /v1/account` (App Store guideline
 5.1.1(v)), then erases this phone's secrets, snoozes, outbox and icon cache and signs out.
 

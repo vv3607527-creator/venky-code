@@ -44,19 +44,27 @@ test('the Cargo.lock version is set with either line ending', () => {
 
 test('the updater manifest points every signed platform at its release asset', async () => {
   const { updaterManifest } = await import('./common.mjs');
-  const manifest = updaterManifest('0.3.1', ' Notes \n', { 'darwin-aarch64': 'sig-mac\n', 'darwin-x86_64': 'sig-intel', 'linux-x86_64': 'sig-linux', 'linux-aarch64': 'sig-arm' }, '2026-10-18T00:00:00Z', 'aicodeking/pandacode');
+  const manifest = updaterManifest('0.3.1', ' Notes \n', { 'darwin-aarch64': 'sig-mac\n', 'darwin-x86_64': 'sig-intel', 'linux-x86_64': 'sig-linux', 'linux-aarch64': 'sig-arm' }, '2026-10-18T00:00:00Z', 'vv3607527-creator/venky-code');
   assert.deepEqual(manifest, {
     version: '0.3.1', notes: 'Notes', pub_date: '2026-10-18T00:00:00Z',
     platforms: {
-      'darwin-aarch64': { signature: 'sig-mac', url: 'https://github.com/aicodeking/pandacode/releases/download/v0.3.1/VENKY-macOS-arm64.app.tar.gz' },
-      'darwin-x86_64': { signature: 'sig-intel', url: 'https://github.com/aicodeking/pandacode/releases/download/v0.3.1/VENKY-macOS-x64.app.tar.gz' },
-      'linux-x86_64': { signature: 'sig-linux', url: 'https://github.com/aicodeking/pandacode/releases/download/v0.3.1/VENKY-Linux-x86_64.AppImage' },
-      'linux-aarch64': { signature: 'sig-arm', url: 'https://github.com/aicodeking/pandacode/releases/download/v0.3.1/VENKY-Linux-aarch64.AppImage' },
+      'darwin-aarch64': { signature: 'sig-mac', url: 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-macOS-arm64.app.tar.gz' },
+      'darwin-x86_64': { signature: 'sig-intel', url: 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-macOS-x64.app.tar.gz' },
+      'linux-x86_64': { signature: 'sig-linux', url: 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-Linux-x86_64.AppImage' },
+      'linux-aarch64': { signature: 'sig-arm', url: 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-Linux-aarch64.AppImage' },
     },
   });
   assert.throws(() => updaterManifest('0.3.1', '', {}), /No signed updater files/);
   assert.throws(() => updaterManifest('0.3.1', '', { 'windows-x86_64': ' ' }), /Missing updater signature/);
   const fork = updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig-win' }, '2026-10-18T00:00:00Z', 'someone/venky');
   assert.equal(fork.platforms['windows-x86_64'].url, 'https://github.com/someone/venky/releases/download/v0.3.1/VENKY-Windows-x64-setup.exe');
+  const prevRepo = process.env.GITHUB_REPOSITORY;
+  delete process.env.GITHUB_REPOSITORY;
+  try {
+    const defaultManifest = updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig-win' }, '2026-10-18T00:00:00Z');
+    assert.equal(defaultManifest.platforms['windows-x86_64'].url, 'https://github.com/vv3607527-creator/venky-code/releases/download/v0.3.1/VENKY-Windows-x64-setup.exe');
+  } finally {
+    if (prevRepo !== undefined) process.env.GITHUB_REPOSITORY = prevRepo;
+  }
   assert.throws(() => updaterManifest('0.3.1', '', { 'windows-x86_64': 'sig' }, undefined, 'evil.example/x?y'), /Not a GitHub repository/);
 });

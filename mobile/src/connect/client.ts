@@ -4,10 +4,7 @@
 import './polyfill.ts';
 import { initialState, taskKey, useConnect, type ConnectState } from '../store/index.ts';
 import { chunks, dueIcons, mergeIcons } from '../store/icon-cache.ts';
-import { clearIcons, loadIcons, resetIcons, saveIcons, useIcons } from '../store/icons.ts';
-import { File, Paths } from 'expo-file-system';
-import { BUILD_DEMO, DEMO_FILE, demoAtStart } from '../demo.ts';
-import { demoCall, type DemoHost } from '../demo-host.ts';
+import { clearIcons, loadIcons, saveIcons, useIcons } from '../store/icons.ts';
 import { delivering, settled, unmatched, type Sent } from '../store/sent.ts';
 import { applyTeamEvent, decodeTeam, decodeTeamRun, teamBusy, teamRun, type Team } from '../store/team.ts';
 import { applyEvent, ended, fromList, fromSubscribe, idleLive, lastId, mergeMessages, prependMessages, staleLists, withTeamRun } from '../store/reduce.ts';
@@ -120,18 +117,14 @@ const instances = globalThis as { __venkySocket?: RelaySocket };
 instances.__venkySocket?.dispose();
 instances.__venkySocket = socket;
 
-/** The build-time demo applies until the user leaves it once this launch. */
-let buildDemo = BUILD_DEMO;
-
 /**
- * Reads secrets and connects when signed in, or enters demo mode. Call once at app start.
+ * Reads secrets and connects when signed in. Call once at app start.
  * Everything is read at once; the socket starts as soon as the token is read, and the inbox cache
  * is drawn with the first frame (ready), before the socket opens.
  */
 async function init(): Promise<void> {
   if (initialized) return;
   initialized = true;
-  if (demoAtStart(buildDemo, buildDemo ? null : await readDemo())) return seedDemo();
   const saved = secrets.getToken().then(value => {
     // A newer instance took over while this one read secrets: two sockets would replace each other.
     if (!current()) return value;
@@ -159,10 +152,10 @@ function withCached(s: ConnectState, cached: RestoredInbox): Partial<ConnectStat
 // The inbox cache follows the store: devices, lists and bots, saved shortly after they change.
 useConnect.subscribe((s, prev) => {
   if (s.tasks === prev.tasks && s.devices === prev.devices && s.bots === prev.bots) return;
-  if (!current() || s.demo || !token || !s.account) return;
+  if (!current() || !token || !s.account) return;
   saveInboxSoon(() => {
     const now = state();
-    return current() && !now.demo && token && now.account ? encodeInbox(now.account.id, now.devices, now.tasks, now.bots) : null;
+    return current() && token && now.account ? encodeInbox(now.account.id, now.devices, now.tasks, now.bots) : null;
   });
 });
 /** False in a module instance Fast Refresh replaced. */
@@ -192,46 +185,7 @@ function signInCancel() {
   signInAbort = null;
 }
 
-// ---- Demo mode (src/demo.ts) ----
-
-const demoFile = () => new File(Paths.document, DEMO_FILE);
-const readDemo = async () => {
-  try {
-    const f = demoFile();
-    return f.exists ? await f.text() : null;
-  } catch { return null; }
-};
-
-async function seedDemo() {
-  const data = await import('../demo-data.ts');
-  data.seedDemo();
-  patch({ demo: true, error: null });
-}
-
-/** From sign-in: fake computers and tasks, no network, kept across launches. */
-async function enterDemo(): Promise<void> {
-  signInCancel();
-  const f = demoFile();
-  if (!f.exists) f.create();
-  await f.write('1');
-  await seedDemo();
-}
-
-/** Back to sign-in with nothing of the demo left. */
-async function leaveDemo(): Promise<void> {
-  buildDemo = false;
-  const f = demoFile();
-  if (f.exists) f.delete();
-  resetIcons();
-  useConnect.setState({ ...initialState(), ready: true }, true);
-  initialized = false;
-  await init();
-}
-
-const demoHost: DemoHost = { get: () => state(), set: patch, later: (run, ms) => { setTimeout(run, ms); }, now: Date.now };
-
 async function signOut(): Promise<void> {
-  if (state().demo) return leaveDemo();
   socket.stop();
   pending.failAll('Signed out.');
   token = null;
@@ -292,10 +246,6 @@ async function refreshDevices(): Promise<void> {
 }
 
 async function revokeDevice(deviceId: string): Promise<void> {
-  if (state().demo) {
-    if (deviceId === state().deviceId) return leaveDemo();
-    return patch(s => ({ devices: s.devices.filter(d => d.id !== deviceId) }));
-  }
   if (!token) throw new Error(NOT_SIGNED_IN);
   const used = token;
   await auth.revokeDevice(used, deviceId).catch(error => {
@@ -371,7 +321,6 @@ function whenConnected(ms = CONNECT_WAIT_MS): Promise<void> {
  */
 async function call<T>(deviceId: string, method: Method, params: unknown, timeoutMs = TIMEOUT_MS, background = false): Promise<T> {
   await booted;
-  if (state().demo) return demoCall(demoHost, deviceId, method, params) as Promise<T>;
   await whenConnected();
   if (!background) return send<T>(deviceId, method, params, timeoutMs);
   const release = await gate.turn(deviceId);
@@ -635,7 +584,7 @@ function serial<T>(key: string, run: () => Promise<T>): Promise<T> {
 /** Draws the thread from the disk cache when the store holds none of it (press-in, open, prefetch). */
 function peek(deviceId: string, sessionId: string): Promise<void> {
   const key = taskKey(deviceId, sessionId);
-  if (state().demo || key in state().messages) return Promise.resolve();
+  if (key in state().messages) return Promise.resolve();
   let read = warming.get(key);
   if (!read) {
     read = readThread(key).then(cached => {
@@ -736,7 +685,6 @@ const prefetch = new PrefetchQueue(async key => {
 /** Queues the threads worth copying ahead from every online host's list: running, waiting, then the most recent. */
 function schedulePrefetch() {
   const s = state();
-  if (s.demo) return;
   const known = (key: string) => {
     const id = Math.max(lastId(s.messages[key]), cachedLastId(key) ?? 0);
     const at = copiedAt.get(key);
@@ -1098,7 +1046,6 @@ const attachmentDeps: AttachmentDeps = {
   // Above prefetch: it holds while any download waits.
   hold: () => prefetch.hold('attachments'),
   release: () => prefetch.release('attachments'),
-  demo: id => (state().demo ? import('../demo-images.ts').then(m => m.demoImage(id)) : undefined),
 };
 
 /** A message attachment or workspace image as a file:// URI (see ./attachments.ts). */
@@ -1106,7 +1053,7 @@ const attachment = (deviceId: string, sessionId: string, source: Source, variant
   fetchAttachment(attachmentDeps, deviceId, sessionId, source, variant);
 
 async function pairComputer(deviceId: string, code: string): Promise<void> {
-  if (state().demo || !/^\d{6}$/.test(code) || !callable(deviceId).host) throw new Error('Choose an online host and enter six digits.');
+  if (!/^\d{6}$/.test(code) || !callable(deviceId).host) throw new Error('Choose an online host and enter six digits.');
   await call(deviceId, 'pair.redeem', { code });
   await refreshLists();
 }
@@ -1114,7 +1061,7 @@ async function pairComputer(deviceId: string, code: string): Promise<void> {
 export const connect = {
   pairComputer,
   init, signInStart, signInFinish, signInCancel, signOut,
-  enterDemo, leaveDemo, deleteAccount,
+  deleteAccount,
   refreshDevices, revokeDevice,
   watch, unwatch, loadMessages, loadOlder, peek,
   listTasks, refreshLists, listProviders, listModels, startTask, projectIcons,
