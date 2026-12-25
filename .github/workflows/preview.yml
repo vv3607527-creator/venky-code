@@ -1,0 +1,168 @@
+name: Preview Builds
+# Manual-only QA/preview builds across all 6 desktop targets plus a
+# debug/development-signed Android ARM64 APK (`VENKY-Android-arm64-development.apk`).
+# Explicitly opts into unsigned/ad-hoc mode and retains artifacts for 5 days.
+# NEVER creates a GitHub Release, NEVER writes latest.json, and NEVER publishes to npm.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - id: version
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "::warning::Running UNSIGNED / AD-HOC PREVIEW build for $version (QA only; not a production release)."
+          echo "**UNSIGNED / AD-HOC PREVIEW BUILD ($version)** — not for production distribution." >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: darwin-aarch64, triple: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: darwin-x86_64, triple: x86_64-apple-darwin }
+          - { os: windows-2022, target: windows-x86_64, triple: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: windows-aarch64, triple: aarch64-pc-windows-msvc }
+          - { os: ubuntu-22.04, target: linux-x86_64, triple: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, triple: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      RELEASE_TARGET: ${{ matrix.target }}
+      VENKY_ALLOW_UNSIGNED: 'true'
+      ALLOW_UNSIGNED_MACOS: 'true'
+      PUBLISHING: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22', cache: npm }
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          targets: ${{ matrix.triple }}
+      - name: Install Linux native dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libdbus-1-dev libayatana-appindicator3-dev librsvg2-dev libfuse2 patchelf squashfs-tools xvfb dbus-x11 xdg-utils
+      - run: npm ci
+      - run: npm run test:release
+      - name: Build preview installer
+        run: node scripts/release/build.mjs
+        env:
+          VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+          VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
+      - name: Check packaged app startup (not GUI behavior)
+        if: runner.os != 'macOS'
+        timeout-minutes: 4
+        run: node scripts/release/ci-startup-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-${{ needs.prepare.outputs.version }}-${{ matrix.target }}
+          path: release/${{ needs.prepare.outputs.version }}/
+          if-no-files-found: error
+          retention-days: 5
+
+  verify:
+    needs: [prepare, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: darwin-aarch64, arch: arm64 }
+          - { os: macos-15-intel, target: darwin-x86_64, arch: x86_64 }
+          - { os: windows-2022, target: windows-x86_64, arch: x64 }
+          - { os: windows-11-arm, target: windows-aarch64, arch: arm64 }
+          - { os: ubuntu-22.04, target: linux-x86_64, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      VENKY_ALLOW_UNSIGNED: 'true'
+      ALLOW_UNSIGNED_MACOS: 'true'
+      PUBLISHING: 'false'
+      QA_DISTRIBUTION_DETAILS: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: preview-${{ needs.prepare.outputs.version }}-${{ matrix.target }}
+          path: assets
+      - name: Clean install, responsive window and uninstall (preview)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/release/check-windows.ps1
+      - name: Verify AppImage window under Xvfb (preview)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 libfuse2 squashfs-tools xvfb dbus-x11 xdg-utils xdotool x11-utils
+          xvfb-run -a -s '-screen 0 1440x940x24' dbus-run-session -- bash scripts/release/check-linux.sh
+      - name: Mac signature and distribution report (preview)
+        if: runner.os == 'macOS'
+        run: bash scripts/release/check-macos.sh
+
+  android-preview:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22' }
+      - name: Build debug-signed ARM64 preview APK
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          npm ci --no-audit
+          npx --no-install expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon --console=plain
+      - name: Package as development APK, verify ABI and checksum
+        run: |
+          set -euo pipefail
+          mkdir -p android-preview
+          apk=VENKY-Android-arm64-development.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "android-preview/$apk"
+          cd android-preview
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          test -x "$tools"
+          "$tools" verify --verbose --print-certs "$apk"
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              abis = {name.split('/')[1] for name in archive.namelist() if name.startswith('lib/') and name.endswith('.so')}
+              assert abis == {'arm64-v8a'}, abis
+              print('Native ABI:', ','.join(sorted(abis)))
+          PY
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          printf 'source_commit=%s\nabi=arm64-v8a\nsigning=debug/development key (preview only)\n' "$GITHUB_SHA" > provenance.txt
+          { cat provenance.txt; cat "$apk.sha256"; wc -c "$apk"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: preview-android-arm64-${{ needs.prepare.outputs.version }}
+          path: android-preview/
+          if-no-files-found: error
+          retention-days: 5

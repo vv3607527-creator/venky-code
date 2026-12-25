@@ -49,6 +49,11 @@ pub(crate) fn set_key(dir: &Path, key: &str) -> crate::Result<()> {
     update(dir, |s| Secrets { key: Some(key.to_owned()), ..s })
 }
 
+/// Account deletion: removes both the token and device key, deleting `connect-secrets.json`.
+pub(crate) fn wipe(dir: &Path) -> crate::Result<()> {
+    update(dir, |_| Secrets::default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,9 +72,12 @@ mod tests {
         assert_eq!(read(&dir), Secrets { token: Some("t".into()), key: Some("k".into()) });
         remove_token(&dir).unwrap();
         assert_eq!(read(&dir), Secrets { token: None, key: Some("k".into()) });
-        // Removing the last field removes the file.
-        update(&dir, |_| Secrets::default()).unwrap();
+        // Account deletion wipes both fields and removes the file.
+        set_key(&dir, "k2").unwrap();
+        set_token(&dir, "t2").unwrap();
+        wipe(&dir).unwrap();
         assert!(!dir.join(FILE).exists());
+        assert_eq!(read(&dir), Secrets::default());
         remove_token(&dir).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }

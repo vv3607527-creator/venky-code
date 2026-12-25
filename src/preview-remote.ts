@@ -31,6 +31,7 @@ function handle(command: string, args: Record<string, any>, emit: (name: string,
     });
     case 'remote_sign_in_cancel': cancelSignIn?.(); cancelSignIn = undefined; return {};
     case 'remote_sign_out': signedIn = false; hostEnabled = false; remoteFullAccess = false; devices = []; emit('remote://status', status()); return status();
+    case 'remote_delete_account': signedIn = false; hostEnabled = false; remoteFullAccess = false; devices = []; revoked.clear(); offline.clear(); emit('remote://status', status()); emit('remote://presence', []); return status();
     case 'remote_set_host_enabled':
       if (args.fullAccess !== undefined) remoteFullAccess = Boolean(args.fullAccess);
       if (args.enabled !== undefined) { hostEnabled = Boolean(args.enabled); devices = sampleDevices(); emit('remote://presence', devices); }

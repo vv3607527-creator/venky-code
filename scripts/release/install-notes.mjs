@@ -34,7 +34,7 @@ export function installNotes({ signed = false, windowsSigned = false, androidSig
     '- **Linux x64:** `chmod +x VENKY-Linux-x86_64.AppImage` and run it.',
     '- **Linux arm64:** `chmod +x VENKY-Linux-aarch64.AppImage` and run it.',
     '- **Android (ARM64):** sideload `VENKY-Android-arm64.apk`. ' + androidNote(androidSigned) + ' Enable **Install unknown apps** for your browser or file manager, verify the SHA-256 checksum against its `.sha256` sidecar (for example `sha256sum -c`), and install.',
-    '- **Any desktop above, from a terminal:** `npx venky` downloads, verifies and installs the right build.',
+    '- **Any desktop above, from a terminal:** `npx venky-code` downloads, verifies and installs the right build.',
     '',
     'Each file has a `.sha256` checksum beside it. Installed desktop copies update themselves from this page. Build from source: see CONTRIBUTING.md.',
     '',

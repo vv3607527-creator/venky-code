@@ -1498,6 +1498,29 @@ export async function invoke<T>(command: string, args: Record<string, any>): Pro
       result = { files, truncated: false };
       break;
     }
+    case 'search_tasks': {
+      const query = String(args.query ?? '').trim();
+      if (!query || [...query].length > 200) throw new Error('Search for 1 to 200 characters.');
+      const needle = query.toLowerCase();
+      const limit = Math.min(50, Math.max(1, Number(args.limit) || 25));
+      result = sessions
+        .filter(s => !s.draft)
+        .flatMap(s => {
+          const matched = (messages[s.id] ?? [])
+            .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content.toLowerCase().includes(needle))
+            .sort((a, b) => b.id - a.id)[0];
+          const titleHit = s.title.toLowerCase().includes(needle);
+          if (!matched && !titleHit) return [];
+          const text = matched ? matched.content : s.title;
+          const at = Math.max(0, text.toLowerCase().indexOf(needle));
+          const start = Math.max(0, at - 60);
+          const snippet = text.slice(start, start + 220).replace(/\s+/g, ' ').trim();
+          return [{ sessionId: s.id, title: s.title, projectId: s.projectId, snippet, role: matched ? matched.role : 'title', createdAt: matched ? matched.createdAt : s.updatedAt }];
+        })
+        .sort((a, b) => b.createdAt - a.createdAt || a.sessionId.localeCompare(b.sessionId))
+        .slice(0, limit);
+      break;
+    }
     case 'import_prompt_image': {
       // Any picked or pasted image becomes a small PNG id; the thumbnail is a yellow swatch.
       if (!args.path && !args.dataUrl) throw new Error('Choose an image to attach.');

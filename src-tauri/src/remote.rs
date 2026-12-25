@@ -158,6 +158,24 @@ impl Inner {
         self.uploads = Default::default();
         true
     }
+
+    /// Full reset after the relay confirms account deletion: also forgets keys, pending auth
+    /// flows, replay windows, journals, hosting toggles, and assigns a fresh device id.
+    fn clear_deleted_account(&mut self, used: &str) -> bool {
+        if !self.clear_sign_in(Some(used)) {
+            return false;
+        }
+        self.keys.clear();
+        self.flow = None;
+        self.cancel = None;
+        self.replay = Default::default();
+        self.inbound = Default::default();
+        self.journal = Default::default();
+        self.settings.host_enabled = false;
+        self.settings.remote_full_access = false;
+        self.settings.device_id = uuid::Uuid::new_v4().to_string();
+        true
+    }
 }
 
 pub(crate) struct Remote {
@@ -405,6 +423,48 @@ pub async fn remote_sign_out(app: tauri::AppHandle) -> Result<Value> {
     Ok(remote(&app).status())
 }
 
+const ACCOUNT_DELETE_UNCONFIRMED: &str = "The relay did not confirm that the account was deleted.";
+
+fn confirm_deleted(reply: &Value) -> Result<()> {
+    if reply["ok"].as_bool() != Some(true) {
+        return Err(ACCOUNT_DELETE_UNCONFIRMED.into());
+    }
+    Ok(())
+}
+
+/// Deletes the account on the relay (`DELETE /v1/account`), revoking every linked device,
+/// then wipes `connect-secrets.json`, stops remote loops and resets local Connect state.
+/// Fails loudly without wiping local state when the relay refuses or omits `{ "ok": true }`
+/// (on HTTP 401 the stale local sign-in is cleared and the error is still returned).
+pub async fn delete_account(app: &tauri::AppHandle) -> Result<Value> {
+    let build = config::build().ok_or("Remote access is not configured in this build.")?;
+    let token = remote(app).lock().token.clone().ok_or("Sign in to VENKY Code Connect first.")?;
+    let reply = auth::relay(&build, &token, reqwest::Method::DELETE, "/v1/account").await.inspect_err(|error| {
+        if error == auth::SIGNED_OUT {
+            sign_out_local(app, Some(&token));
+        }
+    })?;
+    confirm_deleted(&reply)?;
+    let state = remote(app);
+    let settings = {
+        let mut inner = state.lock();
+        if !inner.clear_deleted_account(&token) {
+            drop(inner);
+            return Ok(state.status());
+        }
+        inner.settings.clone()
+    };
+    *state.key() = None;
+    let wipe_error = secrets::wipe(&state.dir).err();
+    state.save(&settings);
+    emit_status(app);
+    emit_presence(app);
+    if let Some(error) = wipe_error {
+        return Err(format!("Your Connect account was deleted on the relay, but local secrets could not be cleared: {error}"));
+    }
+    Ok(state.status())
+}
+
 /// Sets "Allow remote control" and/or "Full access for remote tasks"; either may be omitted.
 #[tauri::command]
 pub async fn remote_set_host_enabled(app: tauri::AppHandle, enabled: Option<bool>, full_access: Option<bool>) -> Result<Value> {
@@ -554,5 +614,42 @@ mod tests {
         inner.token = Some("again".into());
         assert!(inner.clear_sign_in(None));
         assert!(inner.token.is_none());
+    }
+
+    #[test]
+    fn account_delete_requires_explicit_ok_confirmation() {
+        assert_eq!(confirm_deleted(&json!({"ok": true})), Ok(()));
+        for bad in [json!({}), json!({"ok": false}), json!({"ok": "true"}), json!(null)] {
+            assert_eq!(confirm_deleted(&bad), Err(ACCOUNT_DELETE_UNCONFIRMED.to_string()));
+        }
+    }
+
+    #[test]
+    fn clear_deleted_account_resets_state_and_rotates_device_id() {
+        let mut inner = Inner {
+            token: Some("tok".into()),
+            connected: true,
+            generation: 2,
+            ..Default::default()
+        };
+        inner.settings.device_id = "11111111-1111-4111-8111-111111111111".into();
+        inner.settings.host_enabled = true;
+        inner.settings.remote_full_access = true;
+        inner.settings.account = Some(config::Account::default());
+        inner.devices.push(device("other", "Other", &crypto::public_key(&crypto::generate())));
+        inner.keys.insert("other".into(), ("pk".into(), crypto::pair_key(&crypto::generate(), "a", &crypto::public_key(&crypto::generate()), "b").unwrap()));
+        assert!(!inner.clear_deleted_account("stale"));
+        assert_eq!(inner.token.as_deref(), Some("tok"));
+        assert!(inner.clear_deleted_account("tok"));
+        assert!(inner.token.is_none());
+        assert!(!inner.connected);
+        assert_eq!(inner.generation, 3);
+        assert!(!inner.settings.host_enabled);
+        assert!(!inner.settings.remote_full_access);
+        assert!(inner.settings.account.is_none());
+        assert!(inner.devices.is_empty());
+        assert!(inner.keys.is_empty());
+        assert_ne!(inner.settings.device_id, "11111111-1111-4111-8111-111111111111");
+        assert!(uuid::Uuid::parse_str(&inner.settings.device_id).is_ok());
     }
 }

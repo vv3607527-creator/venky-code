@@ -4,6 +4,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../connect/client.ts';
 import type { Changes } from '../connect/types.ts';
 import { fileCounts, statusLetter } from '../store/diff.ts';
@@ -11,6 +12,8 @@ import { taskKey, useConnect } from '../store/index.ts';
 import { useBackdrop } from '../ui/Backdrop.tsx';
 import { FileRow } from '../ui/FileRow.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { READABLE_MAX_WIDTH } from '../ui/layout.ts';
+import { useDetailLeftInset } from '../ui/split.tsx';
 import { isActive } from '../ui/status.tsx';
 import { mono, useColors } from '../ui/theme.ts';
 
@@ -20,6 +23,8 @@ export default function ChangesScreen() {
   const { device = '', session = '' } = useLocalSearchParams<{ device: string; session: string }>();
   const colors = useColors();
   const backdrop = useBackdrop();
+  const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const running = useConnect(s => isActive(s.live[taskKey(device, session)]?.status ?? 'idle'));
   const [changes, setChanges] = useState<Loaded | null>(null);
   const [error, setError] = useState('');
@@ -38,7 +43,9 @@ export default function ChangesScreen() {
 
   const sync = changes && [changes.ahead && `${changes.ahead} ahead`, changes.behind && `${changes.behind} behind`].filter(Boolean).join(', ');
   return (
-    <ScrollView style={{ backgroundColor: backdrop.background }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic"
+    <ScrollView style={{ backgroundColor: backdrop.background }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+      contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       <Stack.Screen options={{ title: 'Changes' }} />
       {!changes && !error && <ActivityIndicator style={styles.spinner} />}
@@ -66,7 +73,7 @@ export default function ChangesScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12, paddingBottom: 40 },
+  page: { padding: 16, gap: 12, paddingBottom: 40, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   spinner: { marginTop: 80 },
   note: { fontSize: 15, textAlign: 'center', marginTop: 60, paddingHorizontal: 16 },
   branch: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 4 },

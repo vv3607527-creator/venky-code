@@ -1,13 +1,48 @@
 # VENKY Code verification
 
-## Phase 6 final verification
+## Production Readiness Matrix (`0.3.54` candidate / unreleased PR)
+
+Historical records for `0.3.52` (PR #3, merged as `47ad804`) remain intact below. Status labels
+follow strict definitions (`PASS`, `FAIL`, `BLOCKED`, `NOT TESTED`); automated checks for the
+`0.3.54` candidate PR are **pending final verifier execution** and are NOT marked `PASS` here
+until executed and recorded on the PR.
+
+Published baseline: [`v0.3.53`](https://github.com/vv3607527-creator/venky-code/releases/tag/v0.3.53)
+(`47ad804`) — public **preview** release (7 unsigned/ad-hoc/debug-key installers, signed updater
+`.sig` + `latest.json`, live Homebrew tap `vv3607527-creator/homebrew-venky`).
+
+| Area | Status | Notes / blocker |
+| --- | --- | --- |
+| Desktop typecheck / unit / build (`npx tsc`, `npm test`, `npm run build`) | NOT TESTED | Pending final `0.3.54` PR verifier run |
+| Release script tests (`npm run test:release`) | NOT TESTED | Baseline `47ad804` passed 63/63; pending `0.3.54` PR verifier rerun |
+| Rust checks (`cargo test` / Clippy) | NOT TESTED | Linux VM lacks `libwebkit2gtk-4.1-dev`; verify in GitHub Actions CI |
+| Relay & web companion unit/build (`relay/`, `mobile/pwa/`) | NOT TESTED | Pending `0.3.54` PR verifier run |
+| Mobile typecheck / unit / lint (`mobile/`, `supportsTablet: true`) | NOT TESTED | Pending `0.3.54` PR verifier run |
+| Dependency audit (`npm audit --audit-level=high`) | NOT TESTED | Baseline `47ad804`: desktop `0`, relay `0`, mobile `4 mod`, website **`2 high / 3 mod`**; pending `website-sec` remediation & verifier |
+| Desktop `v0.3.53` npm publish (`npx venky`) | FAIL | Run `51615887841`: `venky` already owned on npm (`E404`) + `setup-node` placeholder `NODE_AUTH_TOKEN` bypassed skip guard |
+| `npx venky-code` rename & npm publish | BLOCKED | Renamed in `0.3.54` PR; **NOT published** — requires owner `NPM_TOKEN` or npm trusted publishing |
+| Live website (`https://venky-code.vercel.app`) | FAIL | Serves desktop Vite shell; `/privacy`, `/support` return HTTP 404 until root `vercel.json` is deployed (`BLOCKED` on owner Vercel redeploy) |
+| Live Connect relay (`DELETE /v1/account`, `/health`) | BLOCKED | Requires owner Cloudflare deploy (`wrangler deploy` / `deploy-connect.yml`), `SESSION_SECRET`, and GitHub OAuth app |
+| Live web companion (`/connect/`, `venky-connect`) | BLOCKED | No public URL deployed; requires owner Cloudflare bindings (`ORIGIN`, `ASSETS`, `RELAY`, `LIMIT`, `GITHUB_CLIENT_ID`) |
+| macOS Developer ID signing, notarization & Gatekeeper | BLOCKED | `APPLE_*` secrets absent; `v0.3.53` DMGs are ad-hoc signed and rejected by Gatekeeper |
+| Windows Authenticode signing (`WINDOWS_CERT_PFX`) | BLOCKED | Secrets absent; `v0.3.53` NSIS installers are unsigned |
+| Android release keystore (`ANDROID_KEYSTORE_*`) | BLOCKED | Secrets absent; owner must run `scripts/release/init-android-keystore.sh` locally (`v0.3.53` APK is debug-signed) |
+| iOS & iPadOS App Store / TestFlight (`ai.venky.mobile`) | BLOCKED | Needs Apple Developer membership, `eas init`, `ascAppId`/`appleTeamId`, `EXPO_PUBLIC_VENKYCODE_*`, live reviewer desktop, and recaptured screenshots (incl. iPad 13") |
+| Google Play production (`ai.venky.mobile`) | BLOCKED | Needs release keystore / `eas init`, service account key, live reviewer desktop, regenerated feature graphic, and **12-tester / 14-day closed test** |
+| App Store / Play visual assets (`docs/app-store/`) | FAIL | All committed PNGs show legacy `PandaCode` branding and/or removed demo UI; must be recaptured from real paired builds |
+| Native Xcode live simulator / Duo tests (4 `#[ignore]`) | BLOCKED | Hosted runner timeouts / AXe / CoreDevice failures; requires healthy interactive Apple Silicon Mac |
+| Physical devices (Win 11 x64/ARM64, Vivo T1 5G, tablet, iPhone/iPad Safari PWA, Fedora/Debian bare metal) | NOT TESTED | Requires owner hardware + staging deployment |
+
+---
+
+## Phase 6 final verification (`0.3.52` historical, `df8e00b`, PR #3 merged)
 
 **Release readiness: BLOCKED.** All seven requested development packages built and verified their checksums on standard public runners. The strict final 12-job regression reported **1,722 first-attempt passes, one expected WebKit skip, zero failures, retries or flaky cases** and exact agreement with the prior 1,723-record ledger. PR CI passed typecheck, build, unit and release tests, Rust tests and Clippy. The remaining native simulator input/frame assertions are infrastructure blocked or partially verified, and Windows ARM64 actual foreground keyboard remains unverified. Physical Windows 11 x64, Android ARM64, actual iPhone/iPad Home Screen installation, staging authentication and signed distribution require owner verification or approval.
 
 - [Phase 6 report with exact download links, SHA-256, file sizes, source and expiry](qa-phase6.md)
 - [Physical-device manual testing and distribution kit](qa-phase6-manual.md)
 - [Full regression](https://github.com/vv3607527-creator/venky-code/actions/runs/50751907841) · [PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/50752159860) · [Packages](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023)
-- [Known platform limits](platform-support.md#phase-6-current-readiness) · [Security](qa-security.md) · [Cloud usage](qa-cost.md#phase-6-usage)
+- [Known platform limits](platform-support.md#phase-6-historical-readiness-0352--df8e00b) · [Security](qa-security.md) · [Cloud usage](qa-cost.md#phase-6-usage)
 
 ## Phase 5 follow-up
 

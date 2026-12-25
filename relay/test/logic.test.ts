@@ -7,7 +7,7 @@ import { byteLength, parseClientFrame, undeliverableFrame } from "../src/frames.
 import { githubUser } from "../src/github.ts";
 import { MAX_FRAME_BYTES, STALE_MS, TOKEN_TTL_SECONDS } from "../src/limits.ts";
 import { hostChanged, isStale, issuedAfterRegistration, keyChanged, tokenCurrent } from "../src/policy.ts";
-import { isKnownRoute } from "../src/routes.ts";
+import { clientIp, healthRoute, isKnownRoute } from "../src/routes.ts";
 import { signToken, verifyToken } from "../src/token.ts";
 import { parseDevice } from "../src/validate.ts";
 
@@ -175,4 +175,53 @@ test("gen claim: round trip, mismatch refused, legacy tokens use iat", async () 
   assert.equal(tokenCurrent({ iat: 999 }, { gen: 0, registered_at: 1000 }), false);
   const bad = btoa(JSON.stringify({ acct: "a", dev: ID, iat: 1, exp: 9e9, gen: "x" })).replace(/=+$/, "");
   assert.equal(await verifyToken("s3cret", `${bad}.x`, 2), null);
+});
+
+async function signRawPayload(secret: string, payload: unknown): Promise<string> {
+  const enc = new TextEncoder();
+  const raw = btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(raw)));
+  let bin = "";
+  for (const b of sig) bin += String.fromCharCode(b);
+  return `${raw}.${btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+
+test("verifyToken rejects non-integer, negative, and non-numeric gen even with valid HMAC", async () => {
+  const validZero = await signToken("s3cret", "gh:1", ID, 1000, 0);
+  assert.equal((await verifyToken("s3cret", validZero, 1001))?.gen, 0);
+  for (const badGen of [1.5, -1, "42", null, true, {}]) {
+    const forged = await signRawPayload("s3cret", { acct: "gh:1", dev: ID, iat: 1000, exp: 2000, gen: badGen });
+    assert.equal(await verifyToken("s3cret", forged, 1001), null, `expected gen=${JSON.stringify(badGen)} to be rejected`);
+  }
+});
+
+test("revocation and replay edge cases for tokenCurrent", () => {
+  assert.equal(tokenCurrent({ gen: 0, iat: 1000 }, { gen: 0, registered_at: 1000 }), true);
+  assert.equal(tokenCurrent({ gen: 0, iat: 1000 }, { gen: 1, registered_at: 1000 }), false);
+  assert.equal(tokenCurrent({ gen: Number.NaN, iat: 1000 }, { gen: 0, registered_at: 1000 }), false);
+  assert.equal(tokenCurrent({ gen: 1.5, iat: 1000 }, { gen: 1, registered_at: 1000 }), false);
+  assert.equal(tokenCurrent({ gen: -1, iat: 1000 }, { gen: 0, registered_at: 1000 }), false);
+  // Legacy token without gen falls back to iat >= registered_at.
+  assert.equal(tokenCurrent({ iat: 1000 }, { gen: 99, registered_at: 1000 }), true);
+  assert.equal(tokenCurrent({ iat: 999 }, { gen: 99, registered_at: 1000 }), false);
+});
+
+test("health route returns minimal ok payload on GET and stays outside authenticated routes", async () => {
+  assert.equal(isKnownRoute("/health"), false);
+  const ok = healthRoute("/health", "GET");
+  assert.ok(ok);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true });
+  const badMethod = healthRoute("/health", "POST");
+  assert.ok(badMethod);
+  assert.equal(badMethod.status, 405);
+  assert.equal(healthRoute("/health/check", "GET"), null);
+  assert.equal(healthRoute("/v1/devices", "GET"), null);
+});
+
+test("clientIp safely handles missing, blank, and padded CF-Connecting-IP headers", () => {
+  assert.equal(clientIp(new Headers()), "unknown");
+  assert.equal(clientIp(new Headers({ "CF-Connecting-IP": "   " })), "unknown");
+  assert.equal(clientIp(new Headers({ "CF-Connecting-IP": " 203.0.113.10 " })), "203.0.113.10");
 });

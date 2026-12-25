@@ -1,4 +1,19 @@
-# Dependency review — current Phase 6 disposition
+# Dependency review — current status
+
+## Pre-0.3.54 baseline audit (2026-12-25, HEAD `47ad804`)
+
+Read-only `npm audit --package-lock-only --json` executed on 2026-12-25 found:
+- **Desktop root (`.`):** **0** vulnerabilities
+- **Relay (`relay/`):** **0** vulnerabilities
+- **Mobile (`mobile/`):** **4 moderate** (`glob@13.0.7`, `minimatch@10.2.6`, `@expo/fingerprint@0.21.6`, `expo@58.0.19`; 0 low/high/critical)
+- **Website (`website/`):** **2 high, 3 moderate** (`domutils@3.2.2` high, `css-select@6.0.0` high, `css-what@7.0.0` mod, `svgo@4.1.0` mod, `astro@7.4.7` mod) — newly surfaced high advisories compared with the December 21 run (`50739263094`)
+- **Rust (`src-tauri/Cargo.lock`):** `cargo-audit` / `cargo-deny` not installed on this Linux VM (covered partially by `release.yml` Syft/Grype SBOMs; v0.3.53 lockfile scan reported 3 Med / 3 Low: `cookie 0.18.2`, `glib 0.18.5`, `rustls 0.23.45`).
+
+Compatible remediation within `astro@7` and `expo@58` is part of the unreleased `0.3.54` candidate PR (pending verification results — do not mark resolved until verified CI audit passes). `.github/workflows/ci.yml` adds an automatic `--audit-level=high` check on PRs and pushes.
+
+---
+
+## Historical Phase 6 disposition (`0.3.52` / `df8e00b`)
 
 **High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
 

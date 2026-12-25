@@ -12,6 +12,7 @@ view. Nothing is sent anywhere until the user signs in.
 |---|---|---|
 | Relay | `relay/` (Cloudflare Worker + one Durable Object per account) | Sign-in, device list, forwards encrypted frames between an account's devices. Stores no task content. |
 | Native | `src-tauri/src/remote/` | Sign-in, secrets in a private file (`secrets.rs`), one WebSocket to the relay, host RPC (`host.rs`, `start.rs`), mirrors (`mirror.rs`), client calls. |
+| Web companion | `mobile/pwa/` (`venky-connect` Worker) | Browser/Safari Home Screen client served under `/connect/` via `gateway.mjs` + `mobile/pwa/wrangler.jsonc`. |
 | UI | `src/remote*.ts`, `src/remote-settings.css` | Settings → Remote access, and choosing where a new task runs. |
 
 ## Mirrors
@@ -19,6 +20,9 @@ view. Nothing is sent anywhere until the user signs in.
 A task started on host H is a normal local session row (a *mirror*) with three extra columns
 (schema version 26): `remote_device` (H's device id), `remote_session` (H's session id, null
 while H is still starting it) and `remote_synced_id` (the last of H's message ids copied here).
+**Schema version 31** (`remote_cursors`) additionally stores this viewer's last-seen event
+journal cursor per `(device, session)` (`epoch`, `seq`) so reconnecting replays missed events
+without duplicates.
 
 - `get_messages` reads local rows. Messages are copied from H after each run end, and when a
   subscription shows H has newer ones.
@@ -65,8 +69,8 @@ Sign in with GitHub using the OAuth **device flow** (no client secret anywhere):
 atomically (temp file in the same folder, fsync, rename). Each install's data folder is its own
 scope, so a dev build and the installed app never share secrets. A missing, unreadable or
 corrupt file means none (signed out). Connect never uses the OS keychain: macOS pins each item
-to the exact code hash of the build that made it, and VENKY Code has no Apple Team ID, so every
-update asked for the login password on every read. Other app secrets moved the same way, to
+to the exact code hash of the build that made it, and unsigned/ad-hoc preview builds lack an
+Apple Team ID, so updates would otherwise re-prompt for the login password on every read. Other app secrets moved the same way, to
 `secrets.json` (see `secret_store.rs`). Nothing is migrated from the keychain for Connect
 (reading it is what prompted); users from before this change sign in once more, and the `409`
 path below gives them a new device id.
@@ -85,7 +89,7 @@ desktop makes a new device id, saves it, and retries once.
 
 Relay token: `base64url(JSON {acct, dev, iat, exp, gen}) + "." + base64url(HMAC-SHA256(SESSION_SECRET))`.
 It is valid for 30 days, and only while the device is still registered on the account with the same
-`gen` (a random value set when the device row is created; older tokens without `gen` fall back to
+`gen` (a non-negative integer set when the device row is created; older tokens without `gen` fall back to
 `iat >= registered_at`, and a refresh adds it). Revoking a device closes its socket and makes its
 tokens invalid, even after a re-registration in the same second. The relay refuses to run with a
 `SESSION_SECRET` shorter than 32 characters.
@@ -100,21 +104,26 @@ missing (or expired) token means signed out. Nothing prompts and nothing touches
 unless signed in.
 
 Build config is `option_env!("VENKYCODE_RELAY_URL")` and `option_env!("VENKYCODE_GITHUB_CLIENT_ID")`.
-Environment variables of the same names override them at run time. If either is missing, remote
-access is shown as "not configured in this build".
+Environment variables of the same names override them at run time. In the `0.3.54` candidate PR,
+`VENKYCODE_RELAY_URL` must match `https://host[:port]` (optional trailing `/`, no path, query, or
+fragment), matching mobile config validation. If either value is missing or invalid, remote access
+fails closed and shows "Remote access is not configured in this build."
 
 ## Relay HTTP API
 
-All routes except auth take `Authorization: Bearer <relay token>`. Errors are `{ error: string }`.
+All routes except `/health` and `/v1/auth/github` take `Authorization: Bearer <relay token>`. Errors are `{ error: string }`.
 
+- `GET /health` → `200` `{ ok: true }` (added in `0.3.54` PR; no secrets or internal info)
 - `POST /v1/auth/github` → `{ token, account }`
 - `GET /v1/devices` → `{ devices: [{ id, name, platform, publicKey, host, online, lastSeen }] }`.
   The desktop uses it only for an explicit `remote_devices` call made before the
   socket's first presence frame.
 - `DELETE /v1/devices/:id` → `{ ok: true }`
-- `DELETE /v1/account` → `{ ok: true }`: deletes all relay state for the account and closes its
-  sockets with `4001 (signed out)`. Since tokens are accepted only for registered devices, all
-  existing tokens become invalid; signing in again creates a fresh relay account.
+- `DELETE /v1/account` → `{ ok: true }`: deletes all relay state for the account, clears in-memory
+  rate buckets (`0.3.54` PR), and closes its sockets with `4001 (signed out)`. Since tokens are
+  accepted only for registered devices, all existing tokens become invalid; signing in again
+  creates a fresh relay account. (**Note:** verify live relay deployment returns `401`, not `404`,
+  when called without a token before store submission.)
 - `POST /v1/token` → `{ token }`: a fresh 30-day token for the same account and device
 - `GET /v1/connect?host=0|1` (WebSocket upgrade) → joins the account's Durable Object, advertising
   whether this device hosts
@@ -541,6 +550,7 @@ state is unchanged.
 | `remote_sign_in_finish` | | status (waits for the device flow, error on expiry, denial or cancel) |
 | `remote_sign_in_cancel` | | status. Stops the device-flow poll. |
 | `remote_sign_out` | | status |
+| `remote_delete_account` | | status (`0.3.54` PR). Calls `DELETE /v1/account`, verifies `{ ok: true }`, wipes `connect-secrets.json`, stops remote loops, and returns signed-out status. Fails loudly if the relay rejects or cannot be reached. |
 | `remote_set_host_enabled` | `{ enabled?, fullAccess? }` | status (with `remoteFullAccess`). Sets Allow remote control and/or Full access for remote tasks. |
 | `remote_devices` | | `[{ id, name, platform, fingerprint, host, online, lastSeen, current }]`, from presence (fetched only before the first presence frame) |
 | `remote_revoke_device` | `{ deviceId }` | `{}` |
@@ -556,6 +566,29 @@ ordinary `agent-event` and `sessions-changed`.
 
 The agent-event hook in `lib.rs` clones and allocates nothing while hosting is off or nobody
 follows (or followed, since this launch) that task.
+
+## Deployment (`deploy-connect.yml` and owner setup)
+
+No secrets or Cloudflare `account_id` values are committed to this repository. Before enabling
+Connect in production releases or app stores, the owner provisions:
+
+1. **GitHub OAuth App** with **Enable Device Flow** turned on. Copy its Client ID (public,
+   passed as `VENKYCODE_GITHUB_CLIENT_ID` / `EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID`) and keep its
+   Client Secret solely on the relay (`wrangler secret put GITHUB_CLIENT_SECRET`).
+2. **Relay Worker (`relay/`, `venky-relay`):** set `SESSION_SECRET` (32+ random characters),
+   `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET` via `wrangler secret put`. Deploy manually with
+   `cd relay && npm ci && npm test && npx wrangler deploy` or via
+   `.github/workflows/deploy-connect.yml` (`workflow_dispatch`, requires `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`). Verify `GET <RELAY_URL>/health` returns `200` `{ "ok": true }` and
+   unauthenticated `DELETE <RELAY_URL>/v1/account` returns `401` (not `404`).
+3. **Web companion Worker (`mobile/pwa/wrangler.jsonc`, `venky-connect`):** serves built
+   `mobile/pwa/dist/` under `/connect/` via `gateway.mjs` with bindings `ORIGIN` (exact HTTPS
+   origin, no trailing slash), `ASSETS`, `RELAY` (service binding to `venky-relay`), `LIMIT`, and
+   `GITHUB_CLIENT_ID`. Deploy manually with `cd mobile/pwa && node build.mjs && npx wrangler deploy`
+   or `.github/workflows/deploy-connect.yml`.
+4. **Build variables:** configure `VENKYCODE_RELAY_URL` and `VENKYCODE_GITHUB_CLIENT_ID` in
+   GitHub Actions repository variables (for `release.yml`) and as `EXPO_PUBLIC_VENKYCODE_*`
+   plaintext variables in EAS `production` (for iOS/iPadOS and Android store builds).
 
 ## Privacy
 

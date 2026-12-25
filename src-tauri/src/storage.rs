@@ -164,6 +164,192 @@ pub const SCHEMA_VERSION: i64 = 31;
 
 const SIDEBAR_ORDER: &str = "pinned DESC,sidebar_order IS NULL,sidebar_order,COALESCE(MAX(last_response_at,last_prompt_at),last_response_at,last_prompt_at,created_at) DESC,id";
 
+pub(crate) const RESTART_NOTICE_PREFIX: &str = "[VENKY Code restarted] ";
+const RESTART_NOTICE_MAX_CHARS: usize = 600;
+const RESTART_LABEL_MAX_CHARS: usize = 48;
+const RESTART_ITEMS_SHOWN: usize = 6;
+
+fn clean_label(raw: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    for ch in raw.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !out.is_empty() {
+                space = true;
+            }
+            continue;
+        }
+        if space {
+            if out.chars().count() + 1 >= max_chars {
+                break;
+            }
+            out.push(' ');
+            space = false;
+        }
+        if out.chars().count() >= max_chars {
+            break;
+        }
+        out.push(ch);
+    }
+    out.trim().to_string()
+}
+
+fn push_unique_label(labels: &mut Vec<String>, seen: &mut std::collections::HashSet<String>, raw: Option<String>, fallback: &str) {
+    let cleaned = raw.as_deref().map(|value| clean_label(value, RESTART_LABEL_MAX_CHARS)).unwrap_or_default();
+    let label = if cleaned.is_empty() { fallback.to_string() } else { cleaned };
+    if labels.len() < RESTART_ITEMS_SHOWN && seen.insert(label.to_lowercase()) {
+        labels.push(label);
+    }
+}
+
+fn format_item_list(noun: &str, labels: &[String], total: usize) -> String {
+    let noun = if total == 1 { noun } else { match noun { "tool" => "tools", "subagent" => "subagents", _ => "team workers" } };
+    if labels.is_empty() {
+        return format!("{total} {noun}");
+    }
+    let extra = total.saturating_sub(labels.len());
+    if extra > 0 {
+        format!("{total} {noun} ({}, +{extra} more)", labels.join(", "))
+    } else {
+        format!("{total} {noun} ({})", labels.join(", "))
+    }
+}
+
+fn build_interrupted_notice(parts: &[String]) -> String {
+    let mut notice = if parts.is_empty() {
+        format!("{RESTART_NOTICE_PREFIX}The previous turn was interrupted and stopped. Verify any prior background work before continuing.")
+    } else {
+        format!("{RESTART_NOTICE_PREFIX}Interrupted background work stopped and is no longer running: {}. Re-check or restart it before continuing.", parts.join("; "))
+    };
+    if notice.chars().count() > RESTART_NOTICE_MAX_CHARS {
+        let truncated: String = notice.chars().take(RESTART_NOTICE_MAX_CHARS.saturating_sub(1)).collect();
+        notice = format!("{truncated}…");
+    }
+    notice
+}
+
+fn interrupted_work_summary(db: &Connection, sid: &str) -> Result<Option<String>> {
+    let session_state: Option<(String, i64, bool)> = db.query_row(
+        "SELECT status, draft, (remote_device IS NOT NULL AND remote_session IS NULL) FROM sessions WHERE id=?1",
+        [sid],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    ).optional().map_err(|e| e.to_string())?;
+    let Some((status, draft, pending_remote)) = session_state else {
+        return Ok(None);
+    };
+    if draft != 0 || pending_remote {
+        return Ok(None);
+    }
+    let session_active = matches!(status.as_str(), "running" | "waiting");
+    let mut parts = Vec::new();
+
+    // Only record tool names (never input/output) to keep secrets out of restart notices.
+    if session_active {
+        let mut stmt = db.prepare(
+            "SELECT json_extract(content,'$.name') FROM messages
+             WHERE session_id=?1 AND role='tool' AND tool_id IS NOT NULL
+               AND CASE WHEN json_valid(content) THEN
+                 json_extract(content,'$.type')='tool_activity' AND json_extract(content,'$.version')=1
+                 AND json_extract(content,'$.status')='running' ELSE 0 END
+             ORDER BY id",
+        ).map_err(|e| e.to_string())?;
+        let mut total = 0usize;
+        let mut labels = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let rows = stmt.query_map([sid], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?;
+        for row in rows {
+            total += 1;
+            push_unique_label(&mut labels, &mut seen, row.map_err(|e| e.to_string())?, "tool");
+        }
+        if total > 0 {
+            parts.push(format_item_list("tool", &labels, total));
+        }
+    }
+
+    // Only record subagent names (never prompts/responses).
+    {
+        let mut stmt = db.prepare(
+            "SELECT json_extract(content,'$.name') FROM subagents
+             WHERE session_id=?1 AND CASE WHEN json_valid(content) THEN json_extract(content,'$.status') IN ('running','waiting') ELSE 0 END
+             ORDER BY updated_at DESC, id DESC",
+        ).map_err(|e| e.to_string())?;
+        let mut total = 0usize;
+        let mut labels = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let rows = stmt.query_map([sid], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?;
+        for row in rows {
+            total += 1;
+            push_unique_label(&mut labels, &mut seen, row.map_err(|e| e.to_string())?, "subagent");
+        }
+        if total > 0 {
+            parts.push(format_item_list("subagent", &labels, total));
+        }
+    }
+
+    // Only record active team worker names/ids (never worker prompts/errors).
+    let team_active: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM architect_teams WHERE session_id=?1 AND CASE WHEN json_valid(content) THEN json_extract(content,'$.status') IN ('running','waiting') ELSE 0 END)",
+        [sid],
+        |r| r.get(0),
+    ).map_err(|e| e.to_string())?;
+    if team_active {
+        let mut stmt = db.prepare(
+            "SELECT COALESCE(NULLIF(trim(json_extract(value,'$.name')),''), json_extract(value,'$.id'))
+             FROM architect_teams, json_each(content,'$.workers')
+             WHERE architect_teams.session_id=?1
+               AND CASE WHEN json_valid(architect_teams.content) THEN json_extract(architect_teams.content,'$.status') IN ('running','waiting') AND json_type(architect_teams.content,'$.workers')='array' ELSE 0 END
+               AND json_extract(value,'$.status') IN ('running','waiting')",
+        ).map_err(|e| e.to_string())?;
+        let mut total = 0usize;
+        let mut labels = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let rows = stmt.query_map([sid], |r| r.get::<_, Option<String>>(0)).map_err(|e| e.to_string())?;
+        for row in rows {
+            total += 1;
+            push_unique_label(&mut labels, &mut seen, row.map_err(|e| e.to_string())?, "worker");
+        }
+        if total > 0 {
+            parts.push(format_item_list("team worker", &labels, total));
+        } else {
+            parts.push("team coordination".into());
+        }
+    }
+
+    if !session_active && parts.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(build_interrupted_notice(&parts)))
+}
+
+fn record_interrupted_work(db: &Connection, sid: Option<&str>) -> Result<usize> {
+    let sids: Vec<String> = match sid {
+        Some(id) => vec![id.to_string()],
+        None => {
+            let mut stmt = db.prepare(
+                "SELECT id FROM sessions WHERE draft=0 AND NOT (remote_device IS NOT NULL AND remote_session IS NULL) AND status IN ('running','waiting')
+                 UNION
+                 SELECT DISTINCT session_id FROM subagents WHERE CASE WHEN json_valid(content) THEN json_extract(content,'$.status') IN ('running','waiting') ELSE 0 END
+                 UNION
+                 SELECT DISTINCT session_id FROM architect_teams WHERE CASE WHEN json_valid(content) THEN json_extract(content,'$.status') IN ('running','waiting') ELSE 0 END",
+            ).map_err(|e| e.to_string())?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?
+        }
+    };
+    let mut recorded = 0usize;
+    let timestamp = now();
+    for session_id in sids {
+        if let Some(notice) = interrupted_work_summary(db, &session_id)? {
+            db.execute(
+                "INSERT INTO messages(session_id,role,content,created_at) VALUES(?1,'status',?2,?3)",
+                params![session_id, notice, timestamp],
+            ).map_err(|e| e.to_string())?;
+            recorded += 1;
+        }
+    }
+    Ok(recorded)
+}
+
 fn settle_unfinished_tools(db: &Connection, sid: Option<&str>, notice: &str) -> Result<()> {
     db.execute("UPDATE messages SET content=json_set(content,'$.status','failed','$.output',
         COALESCE(json_extract(content,'$.output'),'') || ?2)
@@ -184,6 +370,19 @@ fn settle_unfinished_subagents(db: &Connection, sid: Option<&str>, status: &str)
         WHERE (?1 IS NULL OR session_id=?1)
         AND json_extract(content,'$.status') IN ('running','waiting')",
         params![sid,status,now()]).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn settle_interrupted_teams(db: &Connection, sid: Option<&str>) -> Result<()> {
+    db.execute(
+        "UPDATE architect_teams SET content=json_set(content,'$.status','interrupted','$.pendingTurn',NULL,'$.error','VENKY Code restarted. Resume explicitly to continue.','$.generation',COALESCE(json_extract(content,'$.generation'),0)+1,'$.revision',COALESCE(json_extract(content,'$.revision'),0)+1,
+            '$.workers',json((SELECT COALESCE(json_group_array(json(CASE WHEN json_extract(value,'$.status') IN ('running','waiting') THEN json_set(value,'$.status','stopped') ELSE value END)),'[]') FROM json_each(content,'$.workers'))))
+            WHERE (?1 IS NULL OR session_id=?1)
+              AND json_valid(content)
+              AND json_extract(content,'$.status') IN ('running','waiting')",
+        params![sid],
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -476,6 +675,7 @@ impl Store {
         // Only rows from before typed coordination existed are eligible for the
         // narrowly scoped legacy display projection. New user copies stay user text.
         Self::record_legacy_prompt_cutoff(&recovery)?;
+        record_interrupted_work(&recovery, None)?;
         settle_unfinished_tools(
             &recovery,
             None,
@@ -503,9 +703,7 @@ impl Store {
                 [],
             )
             .map_err(|e| e.to_string())?;
-        recovery.execute_batch("UPDATE architect_teams SET content=json_set(content,'$.status','interrupted','$.pendingTurn',NULL,'$.error','VENKY Code restarted. Resume explicitly to continue.','$.generation',COALESCE(json_extract(content,'$.generation'),0)+1,'$.revision',COALESCE(json_extract(content,'$.revision'),0)+1,
-            '$.workers',json((SELECT json_group_array(json(CASE WHEN json_extract(value,'$.status') IN ('running','waiting') THEN json_set(value,'$.status','stopped') ELSE value END)) FROM json_each(content,'$.workers'))))
-            WHERE json_extract(content,'$.status') IN ('running','waiting');").map_err(|e|e.to_string())?;
+        settle_interrupted_teams(&recovery, None)?;
         recovery.commit().map_err(|e| e.to_string())?;
         let store = Self {
             db,
@@ -783,6 +981,89 @@ impl Store {
             Ok(serde_json::json!({"taskId": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "updatedAt": r.get::<_, i64>(2)?, "excerpt": excerpt}))
         }).map_err(|e| e.to_string())?;
         rows.collect::<std::result::Result<_, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Cross-thread search across visible tasks (excluding drafts, team workers, and
+    /// private bot channel threads). Escapes LIKE wildcards and caps results and snippets.
+    pub fn search_all_tasks(&self, query: &str, limit: usize) -> Result<Vec<serde_json::Value>> {
+        let query = query.trim();
+        if query.is_empty() || query.chars().count() > 200 {
+            return Err("Search for 1 to 200 characters.".into());
+        }
+        let capped = limit.clamp(1, 50) as i64;
+        let pattern = format!(
+            "%{}%",
+            query
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        let mut statement = self
+            .db
+            .prepare(
+                "SELECT s.id, s.title, s.project_id,
+                   (SELECT m.role FROM messages m
+                    WHERE m.session_id=s.id AND m.role IN ('user','assistant')
+                      AND m.content LIKE ?1 ESCAPE '\\'
+                    ORDER BY m.id DESC LIMIT 1) AS match_role,
+                   (SELECT m.content FROM messages m
+                    WHERE m.session_id=s.id AND m.role IN ('user','assistant')
+                      AND m.content LIKE ?1 ESCAPE '\\'
+                    ORDER BY m.id DESC LIMIT 1) AS match_content,
+                   COALESCE(
+                     (SELECT m.created_at FROM messages m
+                      WHERE m.session_id=s.id AND m.role IN ('user','assistant')
+                        AND m.content LIKE ?1 ESCAPE '\\'
+                      ORDER BY m.id DESC LIMIT 1),
+                     s.updated_at
+                   ) AS match_at
+                 FROM sessions s
+                 WHERE s.draft=0
+                   AND s.id NOT IN (SELECT session_id FROM architect_workers)
+                   AND s.id NOT IN (SELECT session_id FROM bot_threads)
+                   AND (
+                     s.title LIKE ?1 ESCAPE '\\'
+                     OR EXISTS(
+                       SELECT 1 FROM messages m
+                       WHERE m.session_id=s.id AND m.role IN ('user','assistant')
+                         AND m.content LIKE ?1 ESCAPE '\\'
+                     )
+                   )
+                 ORDER BY match_at DESC, s.id
+                 LIMIT ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let needle = query.to_lowercase();
+        let rows = statement
+            .query_map(params![pattern, capped], |r| {
+                let title: String = r.get(1)?;
+                let match_role: Option<String> = r.get(3)?;
+                let match_content: Option<String> = r.get(4)?;
+                let created_at: i64 = r.get(5)?;
+                let (role, snippet) = match (match_role, match_content) {
+                    (Some(role), Some(text)) => {
+                        let lower = text.to_lowercase();
+                        let byte_at = lower.find(&needle).unwrap_or(0);
+                        let char_at = lower[..byte_at].chars().count();
+                        let start_char = char_at.saturating_sub(60);
+                        let raw: String = text.chars().skip(start_char).take(220).collect();
+                        let compact = clean_label(&raw, 220);
+                        (role, compact)
+                    }
+                    _ => ("title".to_string(), clean_label(&title, 220)),
+                };
+                Ok(serde_json::json!({
+                    "sessionId": r.get::<_, String>(0)?,
+                    "title": title,
+                    "projectId": r.get::<_, String>(2)?,
+                    "snippet": snippet,
+                    "role": role,
+                    "createdAt": created_at,
+                }))
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// Records a usage limit hit by the task's run.
@@ -1620,6 +1901,64 @@ impl Store {
         settle_unfinished_subagents(&self.db, Some(sid), status)
     }
 
+    /// Returns the newest unconsumed restart interruption notice for `sid` (before the next user/coordination turn).
+    pub fn pending_restart_notice(&self, sid: &str) -> Result<Option<String>> {
+        let pattern = format!(
+            "{}%",
+            RESTART_NOTICE_PREFIX
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        let notice: Option<String> = self
+            .db
+            .query_row(
+                "SELECT content FROM messages
+                 WHERE session_id=?1 AND role='status' AND content LIKE ?2 ESCAPE '\\'
+                   AND id > COALESCE((SELECT MAX(id) FROM messages WHERE session_id=?1 AND role IN ('user','coordination')), 0)
+                 ORDER BY id DESC LIMIT 1",
+                params![sid, pattern],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        Ok(notice.map(|text| {
+            if text.chars().count() > RESTART_NOTICE_MAX_CHARS {
+                let truncated: String = text.chars().take(RESTART_NOTICE_MAX_CHARS.saturating_sub(1)).collect();
+                format!("{truncated}…")
+            } else {
+                text
+            }
+        }))
+    }
+
+    /// Atomically marks a stale running/waiting session interrupted, settles its unfinished
+    /// tools, subagents, and team workers, and saves a bounded restart interruption notice.
+    pub fn reconcile_stale_run(&self, sid: &str) -> Result<()> {
+        let tx = self.db.unchecked_transaction().map_err(|e| e.to_string())?;
+        let notice = interrupted_work_summary(&tx, sid)?;
+        tx.execute(
+            "UPDATE sessions SET status='interrupted',task_stage='in_progress',completed_at=NULL,updated_at=?2 WHERE id=?1",
+            params![sid, now()],
+        )
+        .map_err(|e| e.to_string())?;
+        settle_unfinished_tools(
+            &tx,
+            Some(sid),
+            "\n\n[VENKY Code was interrupted before this tool reported a result.]",
+        )?;
+        settle_unfinished_subagents(&tx, Some(sid), "stopped")?;
+        settle_interrupted_teams(&tx, Some(sid))?;
+        if let Some(notice) = notice {
+            tx.execute(
+                "INSERT INTO messages(session_id,role,content,created_at) VALUES(?1,'status',?2,?3)",
+                params![sid, notice, now()],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     /// Fetch one complete saved conversation message on demand. App-origin
     /// coordination prompts stay private even if older versions stored them as user text.
     pub fn message_content(&self, sid: &str, message_id: i64) -> Result<String> {
@@ -1876,6 +2215,181 @@ mod tests {
         assert!(ids("10_%").is_empty());
         assert!(store.search_tasks(&task.project_id, "  ", 20).is_err());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn cross_thread_search_matches_titles_and_messages_escapes_wildcards_excludes_drafts_and_caps_limit() {
+        let (store, task) = empty_session();
+        store.update(&task.id, Some("Fix oauth redirect".into()), None, None, None).unwrap();
+        let other_dir = std::env::temp_dir().join(format!("venky-all-search-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&other_dir).unwrap();
+        let other_project = store.add_project(&other_dir).unwrap();
+        let second = store.create_session(&other_project.id, "codex", "gpt-5", "full").unwrap();
+        store.message(&second.id, "user", "Speed up query by 100% using index_name").unwrap();
+        let draft = store.create_session(&task.project_id, "codex", "gpt-5", "full").unwrap();
+        store.mark_draft(&draft.id).unwrap();
+        store.message(&draft.id, "user", "oauth secret draft text").unwrap();
+        let bot_session = store.create_session(&task.project_id, "codex", "gpt-5", "full").unwrap();
+        store.message(&bot_session.id, "assistant", "oauth private bot thread").unwrap();
+        store.db.execute(
+            "INSERT INTO bots(id,name,provider,model,mode,project_id,created_at,updated_at) VALUES('bot-1','Helper','codex','gpt-5','ask',?1,1,1)",
+            [&task.project_id],
+        ).unwrap();
+        store.db.execute(
+            "INSERT INTO bot_threads(bot_id,channel_id,external_id,session_id,brief_version,updated_at) VALUES('bot-1','ch','ext',?1,0,1)",
+            [&bot_session.id],
+        ).unwrap();
+
+        let hits = store.search_all_tasks("OAUTH", 50).unwrap();
+        let ids: Vec<_> = hits.iter().map(|h| h["sessionId"].as_str().unwrap()).collect();
+        assert_eq!(ids, vec![task.id.as_str()], "drafts and bot_threads must be excluded");
+        assert_eq!(hits[0]["projectId"].as_str().unwrap(), task.project_id);
+        assert_eq!(hits[0]["role"].as_str().unwrap(), "title");
+
+        let pct = store.search_all_tasks("100%", 50).unwrap();
+        assert_eq!(pct.len(), 1);
+        assert_eq!(pct[0]["sessionId"].as_str().unwrap(), second.id);
+        assert_eq!(pct[0]["role"].as_str().unwrap(), "user");
+        assert!(pct[0]["snippet"].as_str().unwrap().contains("100%"));
+        assert!(store.search_all_tasks("10_%", 50).unwrap().is_empty());
+        assert!(store.search_all_tasks("index_name", 50).unwrap().len() == 1);
+        assert!(store.search_all_tasks("indexXname", 50).unwrap().is_empty());
+        assert!(store.search_all_tasks("   ", 10).is_err());
+
+        for idx in 0..60 {
+            let s = store.create_session(&task.project_id, "claude", "sonnet", "ask").unwrap();
+            store.update(&s.id, Some(format!("Capneedle {idx}")), None, None, None).unwrap();
+        }
+        assert_eq!(store.search_all_tasks("capneedle", 200).unwrap().len(), 50);
+        assert_eq!(store.search_all_tasks("capneedle", 0).unwrap().len(), 1);
+        std::fs::remove_dir_all(other_dir).unwrap();
+    }
+
+    #[test]
+    fn startup_recovery_records_interrupted_background_work_without_secrets() {
+        let dir = std::env::temp_dir().join(format!("venky-restart-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite3");
+        let sid;
+        {
+            let store = Store::open(&db_path).unwrap();
+            let project = store.add_project(&dir).unwrap();
+            let task = store.create_session(&project.id, "claude", "sonnet", "ask").unwrap();
+            sid = task.id.clone();
+            store.begin_task_turn(&sid, "Run checks").unwrap();
+            let running_tool = serde_json::json!({
+                "type": "tool_activity",
+                "version": 1,
+                "id": "t1",
+                "name": "Bash",
+                "status": "running",
+                "input": "TOKEN=super_secret_token curl example.com",
+                "output": "secret_output_value"
+            }).to_string();
+            store.tool_message(&sid, "t1", &running_tool).unwrap();
+            let child = crate::providers::SubagentActivity {
+                id: "sub-1".into(),
+                parent_id: None,
+                name: "TestRunner".into(),
+                prompt: "use SECRET_PROMPT".into(),
+                status: "running".into(),
+                response: "SECRET_RESPONSE".into(),
+                tools: Vec::new(),
+                started_at: now(),
+                updated_at: now(),
+            };
+            store.save_subagent(&sid, &child).unwrap();
+            let team = serde_json::json!({
+                "status": "running",
+                "workers": [
+                    {"id": "w1", "name": "Verifier", "status": "running", "prompt": "WORKER_SECRET"}
+                ]
+            }).to_string();
+            store.db.execute(
+                "INSERT INTO architect_teams(session_id,content) VALUES(?1,?2)",
+                params![sid, team],
+            ).unwrap();
+        }
+        let reopened = Store::open(&db_path).unwrap();
+        assert_eq!(reopened.session(&sid).unwrap().status, "interrupted");
+        let notice = reopened.pending_restart_notice(&sid).unwrap().expect("expected restart notice");
+        assert!(notice.starts_with(RESTART_NOTICE_PREFIX));
+        assert!(notice.contains("Bash"), "{notice}");
+        assert!(notice.contains("TestRunner"), "{notice}");
+        assert!(notice.contains("Verifier"), "{notice}");
+        assert!(!notice.contains("super_secret_token"), "{notice}");
+        assert!(!notice.contains("secret_output_value"), "{notice}");
+        assert!(!notice.contains("SECRET_PROMPT"), "{notice}");
+        assert!(!notice.contains("SECRET_RESPONSE"), "{notice}");
+        assert!(!notice.contains("WORKER_SECRET"), "{notice}");
+        assert!(notice.chars().count() <= RESTART_NOTICE_MAX_CHARS);
+
+        // Sending a new user turn consumes the pending notice so subsequent turns don't repeat it.
+        reopened.begin_task_turn(&sid, "Continue").unwrap();
+        assert_eq!(reopened.pending_restart_notice(&sid).unwrap(), None);
+
+        // Reopening again after reconciliation does not duplicate notices.
+        drop(reopened);
+        let reopened_again = Store::open(&db_path).unwrap();
+        assert_eq!(reopened_again.pending_restart_notice(&sid).unwrap(), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reconcile_stale_run_settles_teams_and_does_not_duplicate_notices() {
+        let (store, task) = empty_session();
+        let sid = task.id.clone();
+        store.begin_task_turn(&sid, "Run team task").unwrap();
+        let team = serde_json::json!({
+            "status": "running",
+            "pendingTurn": "t1",
+            "generation": 0,
+            "revision": 0,
+            "workers": [
+                {"id": "w1", "name": "Verifier", "status": "running", "prompt": "WORKER_SECRET"},
+                {"id": "w2", "name": "Reviewer", "status": "waiting", "prompt": "WAITING_SECRET"},
+                {"id": "w3", "name": "DoneWorker", "status": "completed"}
+            ]
+        }).to_string();
+        store.db.execute(
+            "INSERT INTO architect_teams(session_id,content) VALUES(?1,?2)",
+            params![sid, team],
+        ).unwrap();
+
+        store.reconcile_stale_run(&sid).unwrap();
+        assert_eq!(store.session(&sid).unwrap().status, "interrupted");
+        let saved: serde_json::Value = serde_json::from_str(
+            &store.db.query_row("SELECT content FROM architect_teams WHERE session_id=?1", [&sid], |r| r.get::<_, String>(0)).unwrap(),
+        ).unwrap();
+        assert_eq!(saved["status"], "interrupted");
+        assert!(saved["pendingTurn"].is_null());
+        assert_eq!(saved["generation"], 1);
+        assert_eq!(saved["revision"], 1);
+        assert_eq!(saved["workers"][0]["status"], "stopped");
+        assert_eq!(saved["workers"][1]["status"], "stopped");
+        assert_eq!(saved["workers"][2]["status"], "completed");
+
+        let notice = store.pending_restart_notice(&sid).unwrap().expect("expected restart notice");
+        assert!(notice.contains("Verifier"), "{notice}");
+        assert!(notice.contains("Reviewer"), "{notice}");
+        assert!(!notice.contains("DoneWorker"), "{notice}");
+        assert!(!notice.contains("WORKER_SECRET"), "{notice}");
+        assert!(!notice.contains("WAITING_SECRET"), "{notice}");
+
+        // A second stale-run read before a new turn must neither re-settle the team nor duplicate the notice.
+        store.reconcile_stale_run(&sid).unwrap();
+        let notice_count: i64 = store.db.query_row(
+            "SELECT COUNT(*) FROM messages WHERE session_id=?1 AND role='status'",
+            [&sid],
+            |r| r.get(0),
+        ).unwrap();
+        assert_eq!(notice_count, 1);
+        let gen_after: i64 = store.db.query_row(
+            "SELECT json_extract(content,'$.generation') FROM architect_teams WHERE session_id=?1",
+            [&sid],
+            |r| r.get(0),
+        ).unwrap();
+        assert_eq!(gen_after, 1);
     }
 
     #[test]

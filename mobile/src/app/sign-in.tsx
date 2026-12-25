@@ -11,8 +11,8 @@ import type { SignInCode } from '../connect/auth.ts';
 import { useStatus } from '../store/index.ts';
 import { Glass } from '../ui/Glass.tsx';
 import { Button } from '../ui/requests.tsx';
+import { SIGN_IN_MAX_WIDTH } from '../ui/layout.ts';
 import { mono, useColors } from '../ui/theme.ts';
-import { configProblem } from '../connect/config.ts';
 
 const icon = require('../../assets/images/icon.png');
 
@@ -52,44 +52,47 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.top}>
-        <Image source={icon} style={styles.icon} accessibilityIgnoresInvertColors />
-        <Text style={[styles.title, { color: colors.text }]}>VENKY Code</Text>
-        <Text style={[styles.lead, { color: colors.secondary }]}>See and steer the tasks running on your computers. Tasks never run on this phone.</Text>
-      </View>
-      {!status.configured ? (
-        <Glass style={styles.card}>
-          <Text style={[styles.body, { color: colors.text }]}>VENKY Code Connect is not configured in this build.</Text>
-          <Text style={[styles.small, { color: colors.secondary }]}>{configProblem} Put VENKYCODE_RELAY_URL and VENKYCODE_GITHUB_CLIENT_ID in mobile/.env (or the shell), then restart Metro with npx expo start --clear.</Text>
-        </Glass>
-      ) : code ? (
-        <Glass style={styles.card}>
-          <Text style={[styles.small, { color: colors.secondary }]}>Enter this code on GitHub</Text>
-          <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={`Code ${code.userCode}. Copy`}>
-            <Text selectable style={[styles.code, { color: colors.text }]}>{code.userCode}</Text>
-          </Pressable>
-          <View style={styles.actions}>
-            <Button label={copied ? 'Copied' : 'Copy code'} onPress={copy} />
-            <Button label="Open GitHub" kind="primary" onPress={() => { void copy(); void WebBrowser.openBrowserAsync(code.verificationUri); }} />
-          </View>
-          <View style={styles.waiting}>
-            <ActivityIndicator />
-            <Text style={[styles.small, { color: colors.secondary }]}>Waiting for GitHub…</Text>
-          </View>
-          <Button label="Cancel" onPress={cancel} />
-        </Glass>
-      ) : (
-        <View style={styles.bottom}>
-          {!!(error || status.error) && <Text style={[styles.small, { color: colors.red, textAlign: 'center' }]}>{error || status.error}</Text>}
-          {starting ? <ActivityIndicator /> : <Button label="Sign in with GitHub" kind="primary" onPress={start} />}
+      <View style={styles.inner}>
+        <View style={styles.top}>
+          <Image source={icon} style={styles.icon} accessibilityIgnoresInvertColors />
+          <Text style={[styles.title, { color: colors.text }]}>VENKY Code</Text>
+          <Text style={[styles.lead, { color: colors.secondary }]}>See and steer the tasks running on your computers. Tasks never run on this device.</Text>
         </View>
-      )}
+        {!status.configured ? (
+          <Glass style={styles.card}>
+            <Text style={[styles.body, { color: colors.text }]}>{"VENKY Code Connect isn't configured in this build."}</Text>
+            <Text style={[styles.small, styles.centered, { color: colors.secondary }]}>Install an official production release to sign in.</Text>
+          </Glass>
+        ) : code ? (
+          <Glass style={styles.card}>
+            <Text style={[styles.small, { color: colors.secondary }]}>Enter this code on GitHub</Text>
+            <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel={`Code ${code.userCode}. Copy`}>
+              <Text selectable style={[styles.code, { color: colors.text }]}>{code.userCode}</Text>
+            </Pressable>
+            <View style={styles.actions}>
+              <Button label={copied ? 'Copied' : 'Copy code'} onPress={copy} />
+              <Button label="Open GitHub" kind="primary" onPress={() => { void copy(); void WebBrowser.openBrowserAsync(code.verificationUri); }} />
+            </View>
+            <View style={styles.waiting}>
+              <ActivityIndicator />
+              <Text style={[styles.small, { color: colors.secondary }]}>Waiting for GitHub…</Text>
+            </View>
+            <Button label="Cancel" onPress={cancel} />
+          </Glass>
+        ) : (
+          <View style={styles.bottom}>
+            {!!(error || status.error) && <Text style={[styles.small, styles.centered, { color: colors.red }]}>{error || status.error}</Text>}
+            {starting ? <ActivityIndicator /> : <Button label="Sign in with GitHub" kind="primary" onPress={start} />}
+          </View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 24, justifyContent: 'space-between' },
+  screen: { flex: 1, padding: 24 },
+  inner: { flex: 1, width: '100%', maxWidth: SIGN_IN_MAX_WIDTH, alignSelf: 'center', justifyContent: 'space-between' },
   top: { alignItems: 'center', gap: 10, marginTop: 48 },
   icon: { width: 96, height: 96, borderRadius: 22 },
   title: { fontSize: 34, fontWeight: '700' },
@@ -97,6 +100,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 28, padding: 20, gap: 14, alignItems: 'center' },
   body: { fontSize: 17, textAlign: 'center' },
   small: { fontSize: 14, lineHeight: 19 },
+  centered: { textAlign: 'center' },
   code: { fontFamily: mono, fontSize: 34, fontWeight: '600', letterSpacing: 4 },
   actions: { flexDirection: 'row', gap: 10 },
   waiting: { flexDirection: 'row', gap: 8, alignItems: 'center' },

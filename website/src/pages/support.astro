@@ -13,12 +13,12 @@ const sections = [
 ] as const;
 ---
 <Page title="Support" current="support" eyebrow="HELP WHEN YOU NEED IT."
-  heading="VENKY Code on your phone."
-  description="Help for the VENKY Code mobile app: what it does, what you need, how to connect it to your computer, and where to report a problem."
-  lede="The VENKY Code app for iPhone and Android follows and answers the coding agents running on your computers. Here is how to set it up and what to do when something goes wrong.">
+  heading="VENKY Code on your devices."
+  description="Help for the VENKY Code mobile app (iPhone, iPad, and Android) and web companion: what it does, what you need, how to connect it to your computer, delete your account, and report a problem."
+  lede="The VENKY Code app for iPhone, iPad, and Android — plus the optional Safari web companion — follows and answers the coding agents running on your computers. Here is how to set it up and what to do when something goes wrong.">
   <Fragment slot="hero">
     <div class="legal-summary page-rise">
-      <div><b>A remote, not a runner.</b><span>Your computer does the work. The phone never runs code.</span></div>
+      <div><b>A remote, not a runner.</b><span>Your computer does the work. The phone, tablet, or browser never runs code.</span></div>
       <div><b>End-to-end encrypted.</b><span>The relay between your devices can’t read your tasks.</span></div>
       <div><b>Free and open source.</b><span>No ads, no tracking, no subscription.</span></div>
     </div>
@@ -29,7 +29,7 @@ const sections = [
     <article class="legal-prose">
       <section id="about" aria-labelledby="about-title">
         <h2 id="about-title">What the app is</h2>
-        <p>The mobile app is a viewer and controller for the VENKY Code desktop app. One inbox lists the tasks on all your computers. Open one to read its turns as they stream, approve or deny a tool call, answer an agent’s question, send a follow-up, stop a run, or change its model and permissions. You can also start a new task on any of your computers.</p>
+        <p>The mobile app (iPhone, iPad, and Android) and optional web companion (<code>/connect/</code>) are viewers and controllers for the VENKY Code desktop app. One inbox lists the tasks on all your computers. Open one to read its turns as they stream, approve or deny a tool call, answer an agent’s question, send a follow-up, stop a run, or change its model and permissions. You can also start a new task on any of your computers.</p>
         <p>It never runs or downloads code. Agents run on your computer, with the permissions you set there.</p>
       </section>
 
@@ -37,47 +37,53 @@ const sections = [
         <h2 id="requirements-title">What you need</h2>
         <ul>
           <li>The <a href={project.releases} target="_blank" rel="noopener noreferrer">VENKY Code desktop app</a> on macOS, Windows or Linux, kept up to date.</li>
-          <li>A GitHub account. You sign in with the same account on the phone and on every computer.</li>
-          <li>An iPhone, or an Android phone, with an internet connection. Your computer must be on and online for tasks to update.</li>
+          <li>A GitHub account. You sign in with the same account on your phone, tablet, or browser and on every computer.</li>
+          <li>An iPhone, iPad, Android phone/tablet, or modern browser (including Safari on iPhone and iPad) with an internet connection. Your computer must be on and online for tasks to update.</li>
         </ul>
       </section>
 
       <section id="connect" aria-labelledby="connect-title">
-        <h2 id="connect-title">Connect your phone</h2>
+        <h2 id="connect-title">Connect your device</h2>
         <ol>
           <li>On your computer, open VENKY Code → Settings → Remote access and sign in with GitHub.</li>
           <li>Turn on <strong>Allow remote control of this computer</strong>.</li>
-          <li>On your phone, open VENKY Code and tap Sign in with GitHub. Enter the code it shows on GitHub’s page and approve.</li>
+          <li>On your iPhone, iPad, Android device, or the web companion (<code>/connect/</code>), open VENKY Code and tap Sign in with GitHub. Enter the code it shows on GitHub’s page and approve.</li>
           <li>Your computer appears under Computers, and its tasks in the Inbox.</li>
         </ol>
-        <p>Want to look around first? Tap <strong>Explore the demo</strong> on the sign-in screen. It shows sample computers and tasks and needs no account.</p>
+        <p>Connect requires a live GitHub account signed in on both your device and an isolated paired desktop — there is no offline demo mode. If you are reviewing a store submission, use the isolated paired test account and desktop credentials supplied in review notes.</p>
       </section>
 
       <section id="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
         <h3>My computer doesn’t show up.</h3>
-        <p>Check that it is signed in to the same GitHub account as the phone, that Allow remote control is on, and that VENKY Code is open and online. A computer that is asleep shows as offline.</p>
+        <p>Check that it is signed in to the same GitHub account as your phone, tablet, or browser, that Allow remote control is on, and that VENKY Code is open and online. A computer that is asleep shows as offline.</p>
         <h3>I sent a message while offline.</h3>
-        <p>It waits on the phone and goes out, in order, when the phone reconnects and the computer is online.</p>
+        <p>In the mobile app, it waits on the device and goes out, in order, when you reconnect and the computer is online.</p>
         <h3>Can someone else see my tasks?</h3>
         <p>Only devices signed in to your GitHub account can reach your computers, and only while remote control is on. Messages are end-to-end encrypted, so the relay can’t read them. You can remove a device from the device list at any time. Details are in the <a href="/privacy/#connect">Privacy Policy</a>.</p>
-        <h3>Does the phone need my API keys or agent logins?</h3>
+        <h3>Does the mobile app or web companion need my API keys or agent logins?</h3>
         <p>No. Agents, logins and keys stay on your computer.</p>
         <h3>The app says Connect is not configured.</h3>
-        <p>That build was made without the Connect relay settings. The store versions always have them; if you built the app yourself, see <code>mobile/README.md</code> in the repository.</p>
+        <p>That build was made without the Connect relay settings. Install an official production release to sign in; if you built the app yourself, see <code>mobile/README.md</code> in the repository.</p>
       </section>
 
       <section id="delete" aria-labelledby="delete-title">
         <h2 id="delete-title">Delete your account</h2>
-        <p>In the mobile app, open Settings → <strong>Delete account</strong>. It removes your account and every device on it from the relay right away and signs your devices out. Nothing is left on our side.</p>
-        <p>Your GitHub account is not changed. To also remove VENKY Code’s access there, open GitHub → Settings → Applications → Authorized OAuth Apps and revoke VENKY Code. If you can’t open the app, ask in GitHub issues and we’ll help.</p>
+        <p>You can delete your VENKY Code Connect account and all registered devices immediately from any Connect client:</p>
+        <ul>
+          <li><strong>Mobile app (iPhone, iPad, and Android):</strong> open Settings → <strong>Delete account</strong>.</li>
+          <li><strong>Desktop app:</strong> open Settings → Remote access → <strong>Delete Connect account</strong>. To keep your account and other devices, use <strong>Sign out</strong> or remove an individual device instead.</li>
+          <li><strong>Web companion (<code>/connect/</code>):</strong> open the signed-in account controls and select <strong>Delete account</strong>.</li>
+        </ul>
+        <p>Deleting your Connect account removes your account row and every device registered under it from the relay right away and signs your devices out. Nothing is left on our side.</p>
+        <p>Your GitHub account is not changed. To also remove VENKY Code’s access there, open GitHub → Settings → Applications → Authorized OAuth Apps and revoke VENKY Code. If you can’t open any client, open an issue in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a> and we’ll help.</p>
       </section>
 
       <section id="report" aria-labelledby="report-title">
         <h2 id="report-title">Report a problem</h2>
-        <p>Open an issue in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a>. Say which phone and app version you use (Settings shows it), what you did and what happened. Leave out task content you don’t want to be public.</p>
+        <p>Open an issue in <a href={project.issues} target="_blank" rel="noopener noreferrer">GitHub issues</a>. Say which device and app version you use (Settings shows it), what you did and what happened. Leave out task content you don’t want to be public.</p>
         <p>To report a security problem privately, follow our <a href={project.security} target="_blank" rel="noopener noreferrer">security policy</a>.</p>
-        <p>See also the <a href="/privacy/">Privacy Policy</a> and the <a href="/license/">VENKY Code License</a>.</p>
+        <p>See also the <a href="/privacy/">Privacy Policy</a> and the <a href="/license/">PandaCode License</a> (this is a fork of <a href="https://github.com/aicodeking/pandacode" target="_blank" rel="noopener noreferrer">PandaCode</a>).</p>
       </section>
     </article>
   </div>

@@ -119,7 +119,11 @@ export class Account extends DurableObject<Env> {
   }
 
   private async deleteAccount(): Promise<Response> {
-    await deleteAccountState(this.ctx, (ws, code, reason) => this.close(ws, code, reason));
+    await deleteAccountState(
+      this.ctx,
+      (ws, code, reason) => this.close(ws, code, reason),
+      () => this.buckets.clear(),
+    );
     return json({ ok: true });
   }
 

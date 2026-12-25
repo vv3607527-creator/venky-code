@@ -10,15 +10,21 @@ $installer = (Resolve-Path -LiteralPath "assets/$asset").Path
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
 if ((Get-Content -LiteralPath "$installer.sha256" -Raw).Trim() -cne "$hash  $asset") { throw 'Checksum mismatch' }
 Write-Output "Testing $asset SHA256 $hash on $arch"
+$allowUnsigned = ($env:VENKY_ALLOW_UNSIGNED -eq 'true')
 function Write-AuthenticodeSummary([string]$Label, [string]$Path) {
     $status = (Get-AuthenticodeSignature -LiteralPath $Path).Status.ToString()
-    $state = if ($status -eq 'Valid') { 'Signed' } elseif ($status -eq 'NotSigned') { 'NotSigned (preview / unsigned)' } else { "$status (preview / unverified)" }
+    $state = if ($status -eq 'Valid') { 'Signed' } elseif ($status -eq 'NotSigned') { 'NotSigned (preview / unsigned)' } else { "$status (unverified)" }
     Write-Output "$Label Authenticode status: $state"
-    if ($status -eq 'NotSigned') {
-        Write-Output "::warning::Windows $arch $Label is NotSigned (preview / unsigned)."
-    }
     if ($env:GITHUB_STEP_SUMMARY) {
         Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "Windows $arch $Label Authenticode=$status ($state)"
+    }
+    if ($status -ne 'Valid') {
+        if ($allowUnsigned) {
+            Write-Output "::warning::Windows $arch $Label is $status (preview mode enabled)."
+        } else {
+            Write-Output "::error::Windows $arch $Label Authenticode status is $status. Production builds must be signed with WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD (or pass VENKY_ALLOW_UNSIGNED=true for an explicit preview build)."
+            throw "Windows $arch $Label failed Authenticode verification: $status"
+        }
     }
 }
 Write-AuthenticodeSummary -Label 'installer' -Path $installer

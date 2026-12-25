@@ -1,6 +1,6 @@
 // Downloads the latest VENKY Code release, verifies its Tauri updater (minisign)
 // signature with node:crypto, and installs it. Zero dependencies.
-import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { accessSync, constants, copyFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // plugins.updater.pubkey from src-tauri/tauri.conf.json (a test keeps them equal).
 export const PUBKEY = 'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIxNjhBMjJBQTFERTE0NkQKUldSdEZONmhLcUpvSWZGTm5yRGNtZnU5dmJEVG14WTB0cE8wRnBPdGxyYVd4RzFwZDZ4OGlPYjcK';
 export const BASE = 'https://github.com/vv3607527-creator/venky-code/releases/latest/download';
+export const MAX_DOWNLOAD_BYTES = 250 * 1024 * 1024;
+export const MAX_METADATA_BYTES = 64 * 1024;
 export const ASSETS = {
   'darwin-arm64': 'VENKY-macOS-arm64.app.tar.gz',
   'darwin-x64': 'VENKY-macOS-x64.app.tar.gz',
@@ -47,8 +49,12 @@ const key = pk => createPublicKey({ key: Buffer.concat([SPKI_PREFIX, pk]), forma
 
 /** Verify `data` against a Tauri `.sig` file (base64 of minisign text). Throws on any mismatch. */
 export function verifyMinisign(data, sigFile, pubkey = PUBKEY) {
-  const pub = b64(lines(b64(pubkey))[1]);
+  if (typeof sigFile !== 'string' || !sigFile.trim()) throw new Error('Missing or empty signature.');
+  const pubLines = lines(b64(pubkey));
+  if (!pubLines[1]) throw new Error('Bad public key.');
+  const pub = b64(pubLines[1]);
   const sigLines = lines(b64(sigFile));
+  if (!sigLines[1]) throw new Error('Bad signature.');
   const sig = b64(sigLines[1]);
   if (pub.length !== 42 || pub.subarray(0, 2).toString() !== 'Ed') throw new Error('Bad public key.');
   if (sig.length !== 74) throw new Error('Bad signature.');
@@ -63,6 +69,19 @@ export function verifyMinisign(data, sigFile, pubkey = PUBKEY) {
   if (!sigLines[2]?.startsWith(prefix)) throw new Error('Signature has no trusted comment.');
   const comment = Buffer.from(sigLines[2].slice(prefix.length));
   if (!verify(null, Buffer.concat([raw, comment]), pk, b64(sigLines[3] ?? ''))) throw new Error('Signature comment does not match.');
+}
+
+/** Verify `data` against a `.sha256` sidecar file. Throws on bad format, wrong filename, or mismatch. */
+export function verifySha256(data, sidecarText, assetName) {
+  const match = /^([a-fA-F0-9]{64})(?:[ \t]+\*?([^\r\n]+))?\r?\n?$/.exec(String(sidecarText ?? ''));
+  if (!match) throw new Error(`Invalid SHA-256 sidecar format for ${assetName}.`);
+  const [, expectedHex, listedName] = match;
+  if (listedName !== undefined && listedName !== assetName) {
+    throw new Error(`SHA-256 sidecar names ${listedName}, expected ${assetName}.`);
+  }
+  const actual = createHash('sha256').update(data).digest();
+  const expected = Buffer.from(expectedHex.toLowerCase(), 'hex');
+  if (!timingSafeEqual(actual, expected)) throw new Error('SHA-256 checksum does not match the download.');
 }
 
 function escapeExec(path) {
@@ -95,23 +114,76 @@ export function copyAtomic(source, target, mode) {
   }
 }
 
-async function download(url, file) {
-  const response = await fetch(url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(`Download failed (${response.status}) for ${url}`);
-  const total = Number(response.headers.get('content-length')) || 0;
+export const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+export async function download(url, file, { maxBytes = MAX_DOWNLOAD_BYTES, maxRedirects = MAX_REDIRECTS, fetchImpl = fetch, allowNotFound = false, quiet = false } = {}) {
+  let currentUrl = url;
+  let response;
+  for (let hops = 0; ; hops += 1) {
+    let parsed;
+    try { parsed = new URL(currentUrl); } catch { throw new Error(`Invalid download URL: ${currentUrl}`); }
+    if (parsed.protocol !== 'https:') {
+      throw new Error(`Refusing non-HTTPS download URL: ${currentUrl}`);
+    }
+    response = await fetchImpl(parsed.toString(), { redirect: 'manual' });
+    if (REDIRECT_STATUSES.has(response.status)) {
+      await response.body?.cancel?.().catch(() => {});
+      if (hops >= maxRedirects) throw new Error(`Too many redirects (${maxRedirects}) for ${file}.`);
+      const location = response.headers?.get?.('location');
+      if (!location) throw new Error(`Redirect (${response.status}) missing Location header for ${file}.`);
+      let next;
+      try { next = new URL(location, parsed); } catch { throw new Error(`Invalid redirect URL for ${file}: ${location}`); }
+      if (next.protocol !== 'https:') {
+        throw new Error(`Refusing non-HTTPS redirect for ${file}: ${next.toString()}`);
+      }
+      currentUrl = next.toString();
+      continue;
+    }
+    break;
+  }
+  if (response.url) {
+    let finalUrl;
+    try { finalUrl = new URL(response.url); } catch { throw new Error(`Invalid final download URL for ${file}.`); }
+    if (finalUrl.protocol !== 'https:') {
+      await response.body?.cancel?.().catch(() => {});
+      throw new Error(`Refusing non-HTTPS redirect for ${file}: ${response.url}`);
+    }
+  }
+  if (allowNotFound && response.status === 404) return null;
+  if (!response.ok) throw new Error(`Download failed (${response.status}) for ${currentUrl}`);
+  const contentLength = response.headers?.get?.('content-length');
+  const total = contentLength ? Number(contentLength) : 0;
+  if (Number.isFinite(total) && total > maxBytes) {
+    await response.body?.cancel?.().catch(() => {});
+    throw new Error(`Download for ${file} exceeds maximum allowed size (${maxBytes} bytes).`);
+  }
+  if (!response.body) throw new Error(`Download response for ${file} had no body.`);
+  const reader = response.body.getReader();
   const chunks = [];
   let got = 0;
   let shown = 0;
-  for await (const chunk of response.body) {
-    chunks.push(chunk);
-    got += chunk.length;
-    if (got - shown < 1e6 && got < total) continue;
-    shown = got;
-    const mb = (got / 1e6).toFixed(1);
-    process.stderr.write(`\rDownloading ${file}: ${mb} MB${total ? ` (${Math.floor(got / total * 100)}%)` : ''}`);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = Buffer.from(value);
+      got += chunk.length;
+      if (got > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Download for ${file} exceeds maximum allowed size (${maxBytes} bytes).`);
+      }
+      chunks.push(chunk);
+      if (quiet || (got - shown < 1e6 && (!total || got < total))) continue;
+      shown = got;
+      const mb = (got / 1e6).toFixed(1);
+      process.stderr.write(`\rDownloading ${file}: ${mb} MB${total ? ` (${Math.floor(got / total * 100)}%)` : ''}`);
+    }
+  } finally {
+    reader.releaseLock();
   }
-  process.stderr.write('\n');
-  return Buffer.concat(chunks);
+  if (!quiet) process.stderr.write('\n');
+  return Buffer.concat(chunks, got);
 }
 
 function run(command, args, options = {}) {
@@ -171,14 +243,27 @@ function installLinux(appImage) {
   return target;
 }
 
-export async function install({ dryRun = false } = {}) {
+export async function install({ dryRun = false, base = BASE, pubkey = PUBKEY, fetchImpl = fetch, quiet = false } = {}) {
   const asset = assetFor();
   const dir = mkdtempSync(join(tmpdir(), 'venky-'));
   try {
     const file = join(dir, asset);
-    const [data, sig] = [await download(`${BASE}/${asset}`, asset), await download(`${BASE}/${asset}.sig`, `${asset}.sig`)];
-    verifyMinisign(data, sig.toString('utf8'));
+    const data = await download(`${base}/${asset}`, asset, { maxBytes: MAX_DOWNLOAD_BYTES, fetchImpl, quiet });
+    const sig = await download(`${base}/${asset}.sig`, `${asset}.sig`, { maxBytes: MAX_METADATA_BYTES, fetchImpl, quiet });
+    verifyMinisign(data, sig.toString('utf8'), pubkey);
     console.log('Signature verified.');
+    const shaSidecar = await download(`${base}/${asset}.sha256`, `${asset}.sha256`, {
+      maxBytes: MAX_METADATA_BYTES,
+      fetchImpl,
+      allowNotFound: true,
+      quiet,
+    });
+    if (shaSidecar !== null) {
+      verifySha256(data, shaSidecar.toString('utf8'), asset);
+      console.log('SHA-256 verified.');
+    } else {
+      console.error(`Warning: no .sha256 sidecar found for ${asset}; proceeding with verified minisign signature.`);
+    }
     if (dryRun) return console.log('Dry run: nothing installed.');
     writeFileSync(file, data);
     const where = process.platform === 'darwin' ? installMac(file, dir) : process.platform === 'win32' ? installWindows(file) : installLinux(file);
