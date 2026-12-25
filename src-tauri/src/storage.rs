@@ -341,7 +341,8 @@ fn record_interrupted_work(db: &Connection, sid: Option<&str>) -> Result<usize> 
     for session_id in sids {
         if let Some(notice) = interrupted_work_summary(db, &session_id)? {
             db.execute(
-                "INSERT INTO messages(session_id,role,content,created_at) VALUES(?1,'status',?2,?3)",
+                "INSERT INTO restart_notices(session_id,notice,created_at) VALUES(?1,?2,?3)
+                 ON CONFLICT(session_id) DO UPDATE SET notice=excluded.notice,created_at=excluded.created_at",
                 params![session_id, notice, timestamp],
             ).map_err(|e| e.to_string())?;
             recorded += 1;
@@ -397,7 +398,9 @@ impl Store {
             CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
               role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id, id);
-            CREATE INDEX IF NOT EXISTS messages_handoffs ON messages(session_id, id) WHERE role='handoff';").map_err(|e| e.to_string())?;
+            CREATE INDEX IF NOT EXISTS messages_handoffs ON messages(session_id, id) WHERE role='handoff';
+            CREATE TABLE IF NOT EXISTS restart_notices(session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+              notice TEXT NOT NULL, created_at INTEGER NOT NULL);").map_err(|e| e.to_string())?;
         let version: i64 = db
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(|e| e.to_string())?;
@@ -1772,6 +1775,9 @@ impl Store {
         } else {
             self.start_turn_message(sid, content)?
         };
+        self.db
+            .execute("DELETE FROM restart_notices WHERE session_id=?1", [sid])
+            .map_err(|e| e.to_string())?;
         transaction.commit().map_err(|e| e.to_string())?;
         Ok(message_id)
     }
@@ -1901,23 +1907,13 @@ impl Store {
         settle_unfinished_subagents(&self.db, Some(sid), status)
     }
 
-    /// Returns the newest unconsumed restart interruption notice for `sid` (before the next user/coordination turn).
+    /// Returns the unconsumed restart interruption notice for `sid` (cleared on the next user/coordination turn).
     pub fn pending_restart_notice(&self, sid: &str) -> Result<Option<String>> {
-        let pattern = format!(
-            "{}%",
-            RESTART_NOTICE_PREFIX
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        );
         let notice: Option<String> = self
             .db
             .query_row(
-                "SELECT content FROM messages
-                 WHERE session_id=?1 AND role='status' AND content LIKE ?2 ESCAPE '\\'
-                   AND id > COALESCE((SELECT MAX(id) FROM messages WHERE session_id=?1 AND role IN ('user','coordination')), 0)
-                 ORDER BY id DESC LIMIT 1",
-                params![sid, pattern],
+                "SELECT notice FROM restart_notices WHERE session_id=?1",
+                [sid],
                 |row| row.get(0),
             )
             .optional()
@@ -1951,7 +1947,8 @@ impl Store {
         settle_interrupted_teams(&tx, Some(sid))?;
         if let Some(notice) = notice {
             tx.execute(
-                "INSERT INTO messages(session_id,role,content,created_at) VALUES(?1,'status',?2,?3)",
+                "INSERT INTO restart_notices(session_id,notice,created_at) VALUES(?1,?2,?3)
+                 ON CONFLICT(session_id) DO UPDATE SET notice=excluded.notice,created_at=excluded.created_at",
                 params![sid, notice, now()],
             )
             .map_err(|e| e.to_string())?;
@@ -2227,8 +2224,10 @@ mod tests {
         let second = store.create_session(&other_project.id, "codex", "gpt-5", "full").unwrap();
         store.message(&second.id, "user", "Speed up query by 100% using index_name").unwrap();
         let draft = store.create_session(&task.project_id, "codex", "gpt-5", "full").unwrap();
+        store.update(&draft.id, Some("oauth secret draft title".into()), None, None, None).unwrap();
         store.mark_draft(&draft.id).unwrap();
-        store.message(&draft.id, "user", "oauth secret draft text").unwrap();
+        let is_draft: i64 = store.db.query_row("SELECT draft FROM sessions WHERE id=?1", [&draft.id], |r| r.get(0)).unwrap();
+        assert_eq!(is_draft, 1);
         let bot_session = store.create_session(&task.project_id, "codex", "gpt-5", "full").unwrap();
         store.message(&bot_session.id, "assistant", "oauth private bot thread").unwrap();
         store.db.execute(
@@ -2327,8 +2326,15 @@ mod tests {
         // Sending a new user turn consumes the pending notice so subsequent turns don't repeat it.
         reopened.begin_task_turn(&sid, "Continue").unwrap();
         assert_eq!(reopened.pending_restart_notice(&sid).unwrap(), None);
+        let status_rows: i64 = reopened.db.query_row(
+            "SELECT COUNT(*) FROM messages WHERE session_id=?1 AND role='status'",
+            [&sid],
+            |r| r.get(0),
+        ).unwrap();
+        assert_eq!(status_rows, 0, "restart notices must not shift message counts");
 
-        // Reopening again after reconciliation does not duplicate notices.
+        // Reopening again after finishing the turn does not recreate a notice.
+        reopened.finish_task_turn(&sid, true, false).unwrap();
         drop(reopened);
         let reopened_again = Store::open(&db_path).unwrap();
         assert_eq!(reopened_again.pending_restart_notice(&sid).unwrap(), None);
@@ -2379,11 +2385,17 @@ mod tests {
         // A second stale-run read before a new turn must neither re-settle the team nor duplicate the notice.
         store.reconcile_stale_run(&sid).unwrap();
         let notice_count: i64 = store.db.query_row(
-            "SELECT COUNT(*) FROM messages WHERE session_id=?1 AND role='status'",
+            "SELECT COUNT(*) FROM restart_notices WHERE session_id=?1",
             [&sid],
             |r| r.get(0),
         ).unwrap();
         assert_eq!(notice_count, 1);
+        let status_rows: i64 = store.db.query_row(
+            "SELECT COUNT(*) FROM messages WHERE session_id=?1 AND role='status'",
+            [&sid],
+            |r| r.get(0),
+        ).unwrap();
+        assert_eq!(status_rows, 0);
         let gen_after: i64 = store.db.query_row(
             "SELECT json_extract(content,'$.generation') FROM architect_teams WHERE session_id=?1",
             [&sid],
