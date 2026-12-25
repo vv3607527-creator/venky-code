@@ -1,13 +1,13 @@
 {
   "name": "venky-mobile",
-  "version": "1.0.0",
+  "version": "0.3.54",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.23",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
-    "expo": "~58.0.19",
+    "expo": "~58.1.5",
     "expo-asset": "~58.0.18",
     "expo-blur": "~58.0.5",
     "expo-clipboard": "~58.0.4",
@@ -69,6 +69,11 @@
           "expo-widgets"
         ]
       }
+    }
+  },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.23"
     }
   }
 }

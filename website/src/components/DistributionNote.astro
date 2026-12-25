@@ -7,6 +7,7 @@ const { id } = Astro.props;
   <p id={id} class="distribution-note">
     <strong>{distribution.platforms}</strong> · Alpha preview<br>
     <span>Mac: {distribution.requirements}. {distribution.signingNotice}</span><br>
-    <span>Windows x64 and arm64: unsigned installer. Linux x86_64 and aarch64: AppImage for Ubuntu 22.04+.</span>
+    <span>Windows x64 and arm64: unsigned installer. Linux x86_64 and aarch64: AppImage for Ubuntu 22.04+. Android: development-signed preview APK on GitHub Releases.</span><br>
+    <span>CLI installer: <code>npx venky-code</code> (pending npm publication).</span>
   </p>
 )}

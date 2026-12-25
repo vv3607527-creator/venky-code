@@ -5,7 +5,7 @@
 //
 //   node scripts/release/sbom.mjs <assets-dir> <out-dir> <version> <commit> <inventory-dir>
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -16,13 +16,22 @@ import { targets } from './common.mjs';
 const run = promisify(execFile);
 const LIMIT = 512 * 1024 * 1024;
 
-/** Assets that get their own SBOM: the installers, plus the macOS updater archives. */
+export const ANDROID_ASSET = 'VENKY-Android-arm64.apk';
+export const EXTRA_NPM_SUBJECTS = Object.freeze([
+  { name: 'venky-mobile-npm', kind: 'npm lockfile', platform: 'mobile', lockfile: 'mobile/package-lock.json' },
+  { name: 'venky-website-npm', kind: 'npm lockfile', platform: 'website', lockfile: 'website/package-lock.json' },
+  { name: 'venky-relay-npm', kind: 'npm lockfile', platform: 'relay', lockfile: 'relay/package-lock.json' },
+  { name: 'venky-npx-npm', kind: 'npm package (zero deps)', platform: 'npx', lockfile: 'packages/npx/package-lock.json', packageJson: 'packages/npx/package.json' },
+]);
+
+/** Assets that get their own SBOM: the installers, macOS updater archives, and Android APK when present. */
 export function packagedAssets(names) {
-  const wanted = new Set(Object.values(targets).flatMap(t => [t.asset, t.updaterAsset]));
+  const wanted = new Set([...Object.values(targets).flatMap(t => [t.asset, t.updaterAsset]), ANDROID_ASSET]);
   return names.filter(name => wanted.has(name)).sort();
 }
 
 export function platformOf(name) {
+  if (name === ANDROID_ASSET) return 'android/arm64-v8a';
   const entry = Object.entries(targets).find(([, t]) => t.asset === name || t.updaterAsset === name);
   return entry ? `${entry[1].platform}/${entry[1].arch}` : 'unknown';
 }
@@ -41,6 +50,7 @@ const SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Negligible', 'Unknown'
 
 /** Scan status: "scanned" needs a complete inventory and a grype run that finished. */
 export function scanStatus(inventory, { report, error }) {
+  if (inventory.zeroDeps) return { status: 'not-applicable', reason: 'zero dependencies declared' };
   if (inventory.status !== 'ok') return { status: 'not-scanned', reason: 'inventory incomplete' };
   if (error) return { status: 'failed', reason: `grype failed: ${error}` };
   const severities = Object.fromEntries(SEVERITIES.map(s => [s, 0]));
@@ -51,10 +61,15 @@ export function scanStatus(inventory, { report, error }) {
   return { status: 'scanned', findings: (report?.matches ?? []).length, severities };
 }
 
-export function coverage({ version, commit, scanners, dbBuilt, entries, notes }) {
-  const incomplete = entries.filter(e => e.inventory.partial || e.inventory.status !== 'ok' || e.scan.status !== 'scanned');
+export function coverage({ version, commit, scanners, dbBuilt, entries, notes, npmPackages }) {
+  const incomplete = entries.filter(e => {
+    if (e.inventory.zeroDeps && e.inventory.status === 'ok' && e.scan.status === 'not-applicable') return false;
+    return e.inventory.partial || e.inventory.status !== 'ok' || e.scan.status !== 'scanned';
+  });
   return {
-    version, commit, scanners, vulnerabilityDbBuilt: dbBuilt ?? 'unknown', entries, notes,
+    version, commit, scanners, vulnerabilityDbBuilt: dbBuilt ?? 'unknown', entries,
+    ...(npmPackages ? { npmPackages } : {}),
+    notes,
     complete: incomplete.length === 0, incomplete: incomplete.map(e => e.name),
   };
 }
@@ -62,22 +77,36 @@ export function coverage({ version, commit, scanners, dbBuilt, entries, notes })
 export function markdown(report) {
   const rows = report.entries.map(e => {
     const scan = e.scan.status === 'scanned' ? `${e.scan.findings} finding(s)` : `${e.scan.status}${e.scan.reason ? `: ${e.scan.reason}` : ''}`;
-    const inventory = e.inventory.status === 'ok' ? `${e.inventory.components} components${e.inventory.partial ? ' (partial, no Rust inventory)' : ''}` : `**incomplete** (${e.inventory.reason})`;
+    const inventory = e.inventory.zeroDeps
+      ? `0 components (zero deps declared)`
+      : e.inventory.status === 'ok'
+        ? `${e.inventory.components} components${e.inventory.partial ? ' (partial, no Rust inventory)' : ''}`
+        : `**incomplete** (${e.inventory.reason})`;
     return `| \`${e.name}\` | ${e.platform} | \`${e.sha256 ?? 'n/a'}\` | ${e.kind} | ${inventory} | ${scan} |`;
   });
+  const npmSection = Array.isArray(report.npmPackages) && report.npmPackages.length
+    ? [
+      '## npm Package Coverage', '',
+      '| Package | Lockfile | Status | Detail |',
+      '| --- | --- | --- | --- |',
+      ...report.npmPackages.map(pkg => `| \`${pkg.directory}\` | \`${pkg.lockfile ?? 'none'}\` | ${pkg.status} | ${pkg.detail} |`),
+      '',
+    ]
+    : [];
   return [
     `# Security scan coverage for VENKY Code ${report.version}`, '',
     `Commit \`${report.commit}\`. Scanners: ${Object.entries(report.scanners).map(([n, v]) => `${n} ${v}`).join(', ')}. Vulnerability database built: ${report.vulnerabilityDbBuilt}.`, '',
     report.complete ? 'All listed inventories were identified and scanned.' : `**Coverage is incomplete** for: ${report.incomplete.map(n => `\`${n}\``).join(', ')}. An incomplete inventory is not a clean scan.`, '',
     '| Subject | Platform | SHA-256 | Kind | Inventory | Vulnerability scan |', '| --- | --- | --- | --- | --- | --- |', ...rows, '',
+    ...npmSection,
     '## Limits', '', ...report.notes.map(n => `- ${n}`), '',
   ].join('\n');
 }
 
 const NOTES = [
-  'DMGs are mounted read-only and AppImages extracted before inventory. Syft lists identifiable packages, including embedded Rust metadata. NSIS and updater archives are inspected as files. A scan cannot prove every bundled library was identified.',
-  'The Rust and npm SBOMs come from Cargo.lock and package-lock.json at the release commit and describe build dependencies, not a verified inventory of any one installer.',
-  'The website, the relay and the npx package are not shipped in the desktop app and are excluded.',
+  'DMGs are mounted read-only and AppImages extracted before inventory. Syft lists identifiable packages, including embedded Rust metadata. NSIS, updater archives, and the Android ARM64 APK (when present) are inspected directly as files. A scan cannot prove every bundled library was identified.',
+  'The Rust and npm SBOMs come from Cargo.lock and package-lock.json files at the release commit and describe build dependencies, not a verified inventory of any one installer.',
+  'npm lockfiles are recorded for root (`.`), `mobile/`, `website/`, and `relay/`; `packages/npx/` declares zero dependencies (verified against `packages/npx/package.json`) and has no lockfile.',
   'Host-provided libraries are outside the artifact inventory.',
   'Findings are reported, not gating. Checksums and signatures are separate provenance checks and are unchanged.',
 ];
@@ -133,6 +162,41 @@ async function scan(inventoryResult, file) {
   return scanStatus(inventoryResult, { report });
 }
 
+export async function inspectNpmPackage(spec, rootDir = process.cwd()) {
+  const lockPath = resolve(rootDir, spec.lockfile);
+  if (existsSync(lockPath)) {
+    return { mode: 'scan', source: [`file:${lockPath}`], lockfile: spec.lockfile };
+  }
+  if (spec.packageJson) {
+    const pkgPath = resolve(rootDir, spec.packageJson);
+    if (existsSync(pkgPath)) {
+      const pkg = JSON.parse(await readFile(pkgPath, 'utf8'));
+      const depCount = ['dependencies', 'devDependencies', 'optionalDependencies']
+        .reduce((sum, field) => sum + Object.keys(pkg[field] ?? {}).length, 0);
+      if (depCount === 0) {
+        return {
+          mode: 'zero-deps',
+          lockfile: null,
+          inventory: { status: 'ok', components: 0, zeroDeps: true, reason: `no lockfile; zero dependencies declared in ${spec.packageJson}` },
+          scan: { status: 'not-applicable', reason: 'zero dependencies declared' },
+        };
+      }
+      return {
+        mode: 'incomplete',
+        lockfile: null,
+        inventory: { status: 'incomplete', components: 0, reason: `${spec.packageJson} declares ${depCount} dependency(ies) without ${spec.lockfile}` },
+        scan: { status: 'not-scanned', reason: 'inventory incomplete' },
+      };
+    }
+  }
+  return {
+    mode: 'incomplete',
+    lockfile: null,
+    inventory: { status: 'incomplete', components: 0, reason: `missing ${spec.lockfile}` },
+    scan: { status: 'not-scanned', reason: 'inventory incomplete' },
+  };
+}
+
 async function main() {
   const [assets, out, releaseVersion, commit, inventories] = process.argv.slice(2);
   if (!assets || !out || !releaseVersion || !commit || !inventories) throw new Error('Usage: sbom.mjs <assets-dir> <out-dir> <version> <commit> <inventory-dir>');
@@ -141,25 +205,51 @@ async function main() {
   const grypeVersion = JSON.parse((await tool('grype', ['version', '-o', 'json'])).out ?? '{}').version;
   const subjects = [
     ...packagedAssets(await readdir(assets)).map(name => ({ name, kind: 'artifact', platform: platformOf(name), source: [`file:${resolve(assets, name)}`], path: resolve(assets, name) })),
-    { name: 'venky-npm', kind: 'npm lockfile', platform: 'all', source: ['file:package-lock.json'] },
+    { name: 'venky-npm', kind: 'npm lockfile', platform: 'all', source: ['file:package-lock.json'], directory: '.', lockfile: 'package-lock.json' },
     { name: 'venky-rust', kind: 'Cargo.lock', platform: 'all', source: ['file:src-tauri/Cargo.lock'] },
+    ...EXTRA_NPM_SUBJECTS.map(spec => ({ ...spec, directory: spec.lockfile.replace(/\/package-lock\.json$/, '') })),
   ];
   const entries = [];
+  const npmPackages = [];
   for (const subject of subjects) {
     const file = resolve(out, `${subject.name}.cdx.json`);
     const sha = subject.path ? await sha256(subject.path) : undefined;
     const payload = /\.(dmg|AppImage)$/.test(subject.name);
-    const inv = payload
-      ? await payloadInventory(inventories, subject.name, sha, file)
-      : await inventory(subject.source, file);
-    const result = await scan(inv, file);
-    entries.push({ name: subject.name, kind: payload ? 'unpacked contents' : subject.kind, platform: subject.platform, sha256: sha, sbom: inv.status === 'ok' ? basename(file) : undefined, inventory: inv, scan: result });
+    let inv;
+    let result;
+    let inspectedLock = subject.lockfile;
+    if (subject.lockfile && subject.directory !== '.') {
+      const checked = await inspectNpmPackage(subject);
+      inspectedLock = checked.lockfile;
+      if (checked.mode === 'scan') {
+        inv = await inventory(checked.source, file);
+        result = await scan(inv, file);
+      } else {
+        inv = checked.inventory;
+        result = checked.scan;
+      }
+    } else {
+      inv = payload
+        ? await payloadInventory(inventories, subject.name, sha, file)
+        : await inventory(subject.source, file);
+      result = await scan(inv, file);
+    }
+    entries.push({ name: subject.name, kind: payload ? 'unpacked contents' : subject.kind, platform: subject.platform, sha256: sha, sbom: inv.status === 'ok' && !inv.zeroDeps ? basename(file) : undefined, inventory: inv, scan: result });
+    if (subject.directory) {
+      const status = inv.zeroDeps ? 'zero-deps' : (inv.status === 'ok' && result.status === 'scanned' ? 'scanned' : 'incomplete');
+      const detail = inv.zeroDeps
+        ? inv.reason
+        : result.status === 'scanned'
+          ? `${inv.components} components, ${result.findings} finding(s)`
+          : (result.reason ?? inv.reason ?? inv.status);
+      npmPackages.push({ directory: subject.directory, lockfile: inspectedLock, status, detail });
+    }
     console.log(`${subject.name}: inventory ${inv.status}, scan ${result.status}`);
   }
   const db = await tool('grype', ['db', 'status', '-o', 'json']);
   const dbBuilt = db.out ? JSON.parse(db.out).built : undefined;
 
-  const report = coverage({ version: releaseVersion, commit, scanners: { syft: syftVersion ?? 'unknown', grype: grypeVersion ?? 'unknown' }, dbBuilt, entries, notes: NOTES });
+  const report = coverage({ version: releaseVersion, commit, scanners: { syft: syftVersion ?? 'unknown', grype: grypeVersion ?? 'unknown' }, dbBuilt, entries, npmPackages, notes: NOTES });
   await writeFile(resolve(out, 'SBOM-COVERAGE.json'), `${JSON.stringify(report, null, 2)}\n`);
   await writeFile(resolve(out, 'SBOM-COVERAGE.md'), markdown(report));
   if (!report.complete) console.log(`::warning::SBOM/scan coverage is incomplete for: ${report.incomplete.join(', ')}`);

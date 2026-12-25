@@ -3,12 +3,14 @@ import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../connect/client.ts';
 import type { TaskSummary } from '../connect/types.ts';
 import { useConnect } from '../store/index.ts';
 import { Choice } from '../ui/Choice.tsx';
 import { HarnessLogo } from '../ui/harness.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { SHEET_MAX_WIDTH } from '../ui/layout.ts';
 import { useModelOptions } from '../ui/models.ts';
 import { MODES } from '../ui/status.tsx';
 import { useColors } from '../ui/theme.ts';
@@ -25,6 +27,7 @@ export default function TaskSettings() {
 
 function Form({ deviceId, sessionId, task }: { deviceId: string; sessionId: string; task: TaskSummary }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [settings, setSettings] = useState<Settings>({ provider: task.provider, model: task.model, effort: task.effort, mode: task.mode });
   const options = useModelOptions(deviceId, settings.provider);
   const configure = async (change: Partial<Settings>) => {
@@ -40,7 +43,9 @@ function Form({ deviceId, sessionId, task }: { deviceId: string; sessionId: stri
   };
   const efforts = options.efforts(settings.model);
   return (
-    <ScrollView style={{ backgroundColor: colors.grouped }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={{ backgroundColor: colors.grouped }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+      contentInsetAdjustmentBehavior="automatic">
       <View style={[styles.group, { backgroundColor: colors.card }]}>
         <Row icon={<HarnessLogo id={settings.provider} size={18} />} label="Harness">
           {options.harnesses.length > 0 ? <Choice value={settings.provider} options={options.harnesses} onChange={provider => provider !== settings.provider && configure({ provider, model: 'default', effort: null })} />
@@ -76,7 +81,7 @@ function Row({ icon, label, children, last }: { icon: ReactNode; label: string; 
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 8 },
+  page: { padding: 16, gap: 8, width: '100%', maxWidth: SHEET_MAX_WIDTH, alignSelf: 'center' },
   group: { borderRadius: 16, paddingHorizontal: 14, borderCurve: 'continuous' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 50, gap: 10 },
   icon: { width: 22, alignItems: 'center' },

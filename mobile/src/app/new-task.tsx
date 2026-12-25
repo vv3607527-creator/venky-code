@@ -2,7 +2,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Choice } from '../ui/Choice.tsx';
+import { SHEET_MAX_WIDTH } from '../ui/layout.ts';
 import { ProjectTile } from '../ui/ProjectTile.tsx';
 import { Button } from '../ui/requests.tsx';
 import { MODES } from '../ui/status.tsx';
@@ -11,6 +13,7 @@ import { useNewTask } from '../ui/useNewTask.ts';
 
 export default function NewTask() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ device?: string }>();
   const form = useNewTask(params.device);
   const { hosts, deviceId, list, projectId, provider, options, model, effort, efforts, mode, worktree, starting, pick } = form;
@@ -27,7 +30,9 @@ export default function NewTask() {
 
   if (!hosts.length) return <Text style={[styles.empty, { color: colors.secondary }]}>No computer with remote access is online.</Text>;
   return (
-    <ScrollView style={{ backgroundColor: colors.grouped }} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={{ backgroundColor: colors.grouped }}
+      contentContainerStyle={[styles.form, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+      keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
       <View style={[styles.group, { backgroundColor: colors.card }]}>
         <Row label="Computer"><Choice value={deviceId} options={hosts.map(h => ({ value: h.id, label: h.name }))} onChange={form.pickDevice} /></Row>
         <Row label="Project">{list ? <View style={styles.project}><ProjectTile deviceId={deviceId} projectId={projectId} name={list.projects.find(p => p.id === projectId)?.name ?? ''} /><Choice value={projectId} options={list.projects.map(p => ({ value: p.id, label: p.name }))} onChange={id => pick({ projectId: id })} /></View> : <ActivityIndicator />}</Row>
@@ -57,7 +62,7 @@ function Row({ label, children, last }: { label: string; children: ReactNode; la
 }
 
 const styles = StyleSheet.create({
-  form: { padding: 16, gap: 16 },
+  form: { padding: 16, gap: 16, width: '100%', maxWidth: SHEET_MAX_WIDTH, alignSelf: 'center' },
   group: { borderRadius: 16, paddingHorizontal: 14 },
   project: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, gap: 12 },

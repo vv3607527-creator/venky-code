@@ -286,17 +286,101 @@ fn reconcile_inactive_task(
     // machine until `cloud_agents::resume` re-attaches and finishes it.
     if matches!(task.status.as_str(), "running" | "waiting") && !agents.contains_key(&task.id) && task.remote_device.is_none()
         && !cloud_agents::load(store, &task.id).ok().flatten().is_some_and(|cloud| cloud.active()) {
-        if let Err(error) = store.finish_task_turn(&task.id, false, true) {
+        if let Err(error) = store.reconcile_stale_run(&task.id) {
             eprintln!("Could not persist interrupted task state: {error}");
-        }
-        if let Err(error) = store.finish_subagents(&task.id, "stopped") {
-            eprintln!("Could not persist interrupted subagent state: {error}");
         }
         task.status = "interrupted".into();
         task.task_stage = "in_progress".into();
         task.completed_at = None;
     }
     task
+}
+
+const CANCELLED_DURING_STARTUP: &str = "__VENKY_CANCELLED_DURING_STARTUP__";
+
+/// Tracks per-session startup cancellation tokens before a run is registered in `AppState::agents`.
+/// Kept outside `AppState` fields so unrelated test harnesses constructing `AppState` stay intact.
+#[derive(Default)]
+struct StartupCancels(Mutex<HashMap<String, Arc<AtomicBool>>>);
+
+struct StartupGuard<'a> {
+    map: &'a StartupCancels,
+    session_id: String,
+    token: Arc<AtomicBool>,
+}
+
+impl StartupCancels {
+    fn begin<'a>(&'a self, session_id: &str) -> StartupGuard<'a> {
+        let token = Arc::new(AtomicBool::new(false));
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(session_id.to_string(), token.clone());
+        StartupGuard {
+            map: self,
+            session_id: session_id.to_string(),
+            token,
+        }
+    }
+
+    fn cancel(&self, session_id: &str) -> bool {
+        let map = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        if let Some(token) = map.get(session_id) {
+            token.store(true, Ordering::SeqCst);
+            return true;
+        }
+        false
+    }
+}
+
+impl StartupGuard<'_> {
+    fn token(&self) -> Arc<AtomicBool> {
+        self.token.clone()
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.token.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for StartupGuard<'_> {
+    fn drop(&mut self) {
+        let mut map = self.map.0.lock().unwrap_or_else(|poison| poison.into_inner());
+        if map
+            .get(&self.session_id)
+            .is_some_and(|current| Arc::ptr_eq(current, &self.token))
+        {
+            map.remove(&self.session_id);
+        }
+    }
+}
+
+fn startup_cancels() -> &'static StartupCancels {
+    static CANCELS: std::sync::OnceLock<StartupCancels> = std::sync::OnceLock::new();
+    CANCELS.get_or_init(StartupCancels::default)
+}
+
+#[cfg(test)]
+mod startup_cancel_tests {
+    use super::*;
+
+    #[test]
+    fn startup_cancels_marks_active_guard_without_leaking_or_clobbering_newer_launch() {
+        let cancels = StartupCancels::default();
+        assert!(!cancels.cancel("missing"));
+        let first = cancels.begin("s1");
+        assert!(!first.is_cancelled());
+        assert!(cancels.cancel("s1"));
+        assert!(first.is_cancelled());
+
+        let second = cancels.begin("s1");
+        assert!(!second.is_cancelled());
+        drop(first);
+        assert!(cancels.cancel("s1"), "dropping older guard must not clear newer guard");
+        assert!(second.is_cancelled());
+        drop(second);
+        assert!(!cancels.cancel("s1"), "dropped guard must leave no stale entry");
+    }
 }
 
 #[cfg(test)]
@@ -1372,6 +1456,9 @@ fn prepare_task_run_in_project(
     if state.shutdown.load(Ordering::SeqCst) != 0 {
         return Err("VENKY Code is shutting down.".into());
     }
+    if stopped.load(Ordering::SeqCst) {
+        return Err(CANCELLED_DURING_STARTUP.into());
+    }
     if agents.contains_key(&session_id) || terminal::harness_running(&state.terminals, &session_id)?
     {
         return Err("This task is already running in an agent or harness console.".into());
@@ -1457,7 +1544,7 @@ fn prepare_task_run_in_project(
     {
         return Err(context_recovery::RECOVERY_REQUIRED.into());
     }
-    let (prompt, context_handoff) = if goal_control {
+    let (mut prompt, context_handoff) = if goal_control {
         if needs_context {
             context_recovery::queue(&store, &session_id)?;
         }
@@ -1465,6 +1552,12 @@ fn prepare_task_run_in_project(
     } else {
         context_recovery::prepare(&store, &session, &prompt)?
     };
+    if !goal_control {
+        if let Some(notice) = store.pending_restart_notice(&session_id)? {
+            prompt.push_str("\n\n");
+            prompt.push_str(&notice);
+        }
+    }
     let turn_started = std::time::Instant::now();
     let turn_message_id = if admission.goal.is_some() {
         if matches!(admission.goal, Some(goal_state::GoalRequest::Set { .. })) {
@@ -1703,11 +1796,17 @@ async fn launch_operation_admitted(
     if state.shutdown.load(Ordering::SeqCst) != 0 {
         return Err("VENKY Code is shutting down.".into());
     }
+    let startup = startup_cancels().begin(&session_id);
     let command = if goal.is_none() && team_admission.is_none() && !cloud_attach {
         prepare_command(&state, &session_id, text.as_deref()).await?
     } else {
         None
     };
+    if startup.is_cancelled() {
+        let _ = app.emit("agent-event", event(&session_id, "done", "Turn stopped"));
+        tray::refresh(&app);
+        return Ok(());
+    }
     let goal_request = goal.as_ref().map(|g| g.request.clone());
     let goal_reply = Arc::new(Mutex::new(goal.map(|g| g.reply)));
     let image_ids = image_ids.unwrap_or_default();
@@ -1739,21 +1838,8 @@ async fn launch_operation_admitted(
         })
         .collect::<Result<Vec<_>>>()?;
     let (tx, rx) = unbounded_channel();
-    let stopped = Arc::new(AtomicBool::new(false));
-    let PreparedRun {
-        mut config,
-        restore_stage,
-        turn_message_id,
-        turn_started,
-        context_handoff,
-        run_id,
-        pending_approvals,
-        pending_requests,
-        subagents,
-        assistant,
-        last_event,
-        team,
-    } = prepare_task_run_in_project(
+    let stopped = startup.token();
+    let prepared = prepare_task_run_in_project(
         &state,
         session_id.clone(),
         text,
@@ -1767,7 +1853,30 @@ async fn launch_operation_admitted(
             team: team_admission,
             cloud_attach,
         },
-    )?;
+    );
+    drop(startup);
+    let PreparedRun {
+        mut config,
+        restore_stage,
+        turn_message_id,
+        turn_started,
+        context_handoff,
+        run_id,
+        pending_approvals,
+        pending_requests,
+        subagents,
+        assistant,
+        last_event,
+        team,
+    } = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) if error == CANCELLED_DURING_STARTUP => {
+            let _ = app.emit("agent-event", event(&session_id, "done", "Turn stopped"));
+            tray::refresh(&app);
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
     if !cloud_attach && turn_message_id > 0 && (!attachment_ids.is_empty() || attachment_text.contains("(moodboard ID: ")) {
         match app.path().app_data_dir() {
             Ok(app_data_dir) => {
@@ -2276,14 +2385,12 @@ async fn stop_session(
     if cloud_agents::transport::is_cloud(&session_id) {
         cloud_agents::tasks::stop_run(&app, &session_id);
     }
-    if let Some(tx) = state
-        .agents
-        .lock()
-        .map_err(|e| e.to_string())?
-        .get(&session_id)
-    {
+    let agents = state.agents.lock().map_err(|e| e.to_string())?;
+    if let Some(tx) = agents.get(&session_id) {
         tx.send(RunInput::Stop)
             .map_err(|_| "Agent has stopped.".to_string())?;
+    } else {
+        startup_cancels().cancel(&session_id);
     }
     Ok(())
 }
@@ -3097,6 +3204,22 @@ async fn search_text(
     blocking(move || workspace::search_text(&root, &query, match_case, whole_word, regex)).await
 }
 #[tauri::command]
+async fn search_tasks(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<serde_json::Value>> {
+    let store = state.store.clone();
+    let limit = limit.unwrap_or(50).clamp(1, 50);
+    blocking(move || {
+        store
+            .lock()
+            .map_err(|e| e.to_string())?
+            .search_all_tasks(&query, limit)
+    })
+    .await
+}
+#[tauri::command]
 async fn read_file(
     state: State<'_, AppState>,
     project_id: String,
@@ -3137,6 +3260,10 @@ async fn workspace_image(
     blocking(move || workspace::image_data_url(&root, &path)).await
 }
 
+#[tauri::command]
+async fn remote_delete_account(app: tauri::AppHandle) -> Result<serde_json::Value> {
+    remote::delete_account(&app).await
+}
 #[tauri::command]
 async fn remote_resubscribe(app: tauri::AppHandle) -> Result<()> {
     remote::mirror::subscribe_soon(&app);
@@ -3579,6 +3706,7 @@ pub fn run() {
                 remote::remote_sign_in_finish,
                 remote::remote_sign_in_cancel,
                 remote::remote_sign_out,
+                remote_delete_account,
                 remote::remote_set_host_enabled,
                 remote::remote_devices,
                 remote::remote_revoke_device,
@@ -3825,6 +3953,7 @@ pub fn run() {
                 list_files,
                 search_files,
                 search_text,
+                search_tasks,
                 read_file,
                 read_document_file,
                 design::design_list,

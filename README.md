@@ -147,7 +147,7 @@ information:
 | Jev decision model list (optional) | `openrouter.ai` | Only when you choose OpenRouter for Jev decisions and open the model menu or press Refresh; no key is sent |
 | Jev decisions on OpenRouter (optional) | `openrouter.ai` | Only when you choose OpenRouter in Settings → Agents → Jev and run a decision check; sends the selected evidence with your key |
 | Cloud agents (optional): the task's checkout, prompt and harness login go to the machine you chose; VENKY Code checks on its active runs | The cloud provider you connected | Only for tasks you start on a cloud provider; while a run is active and at launch to re-attach |
-| VENKY Code Connect (optional): GitHub sign-in, then the relay that forwards your devices' end-to-end encrypted messages | `github.com`, the VENKY Code relay | Only after you sign in under Settings → Remote access; nothing before |
+| VENKY Code Connect (optional): GitHub sign-in, then the relay that forwards your devices' end-to-end encrypted messages | `github.com`, the VENKY Code relay | Only after you sign in under Settings → Remote access; nothing before. `DELETE /v1/account` removes relay account data and all registered devices (mobile, plus desktop & web companion in the `0.3.54` candidate PR). |
 
 ## Install
 
@@ -162,29 +162,46 @@ Download the latest build from
 | Windows arm64 | [`VENKY-Windows-arm64-setup.exe`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Windows-arm64-setup.exe) | Windows 11 on ARM (Snapdragon X and similar) |
 | Linux x64 | [`VENKY-Linux-x86_64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-x86_64.AppImage) | Ubuntu 22.04+ or compatible, X11 or XWayland |
 | Linux arm64 | [`VENKY-Linux-aarch64.AppImage`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Linux-aarch64.AppImage) | Ubuntu 24.04+ aarch64 or compatible, X11 or XWayland |
-| Android (arm64) | [`VENKY-Android-arm64.apk`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Android-arm64.apk) | Android ARM64 (`arm64-v8a`), package ID `ai.venky.mobile` |
+| Android (arm64) | [`VENKY-Android-arm64.apk`](https://github.com/vv3607527-creator/venky-code/releases/latest/download/VENKY-Android-arm64.apk) | Android ARM64 (`arm64-v8a`), package ID `ai.venky.mobile` (`v0.3.53` preview is debug-signed) |
 
-On iOS/iPadOS there is no App Store release yet; install via TestFlight / EAS /
-Xcode once Apple credentials are configured, or use the companion PWA
-(`mobile/pwa/`). Demo mode has been removed on Android and iOS, so mobile
-requires a configured Connect relay and GitHub OAuth app.
+On iOS/iPadOS there is no App Store release yet; native iPadOS is enabled in config
+(`supportsTablet: true` in `mobile/app.json`, pending real iPad build and device
+verification). Install via TestFlight / EAS / Xcode once Apple credentials are
+configured, or use the companion PWA (`mobile/pwa/`). Demo mode has been removed on
+Android and iOS, so mobile requires a configured Connect relay and GitHub OAuth app.
 
-Or from a terminal: `npx venky` downloads the latest signed desktop build,
-verifies its signature and installs it (on macOS it is signed locally for you,
-so no Gatekeeper prompt). `npx venky --dry-run` only downloads and verifies.
+From a terminal (**pending npm publication — not yet operational**): `npx venky-code`
+will download the latest desktop build from GitHub Releases, verify its minisign
+updater signature (and `.sha256` sidecar when present), and install it (on macOS it
+runs `--local-sign` locally so preview builds bypass Gatekeeper). `npx venky-code
+--dry-run` only downloads and verifies. (`venky` on npm belongs to an unrelated
+publisher, so the package was renamed to `venky-code` in the `0.3.54` candidate PR.)
 
 With [Homebrew](https://brew.sh): `brew install --cask vv3607527-creator/homebrew-venky/venky`
 on macOS, or `brew install vv3607527-creator/homebrew-venky/venky` on Linux
 ([details](docs/homebrew.md)).
 
-Preview release builds are unsigned / ad-hoc signed until store and OS
-certificates are added, so your OS will warn the first time:
+### Preview builds vs production releases
+
+- **Production releases (`.github/workflows/release.yml`):** fail-closed on tag pushes
+  (`vX.Y.Z`). Starting in the `0.3.54` candidate PR, production tags require macOS
+  Developer ID + notarization, Windows Authenticode, Android release keystore, Tauri
+  updater key, Connect relay/OAuth vars, blocking SBOM scanning (including the Android
+  APK), and npm publishing credentials (`NPM_TOKEN` or trusted publishing).
+- **Manual QA preview builds (`.github/workflows/preview.yml`):** `workflow_dispatch`
+  only; produces unsigned/ad-hoc desktop packages and
+  `VENKY-Android-arm64-development.apk` without creating a GitHub Release, writing
+  `latest.json`, or publishing to npm.
+
+Published `v0.3.53` preview builds are unsigned / ad-hoc signed (updater `.sig` files
+and `latest.json` are minisign-signed with the Tauri updater key, while OS code signing
+certificates are not yet configured), so your OS will warn the first time:
 
 - **macOS:** preview builds carry an ad-hoc signature and are not notarized, so
   macOS refuses to open them, and **Open Anyway** in **System Settings → Privacy
   & Security** does not always clear it. Run `xattr -dr com.apple.quarantine
-  "/Applications/VENKY Code.app"` once instead; `npx venky` signs the app locally
-  and needs no such step.
+  "/Applications/VENKY Code.app"` once instead (once published, `npx venky-code` signs
+  the app locally and avoids this step).
 - **Windows:** without Authenticode signing, if SmartScreen appears, click
   **More info → Run anyway**.
 - **Linux:** `chmod +x VENKY-Linux-x86_64.AppImage` (or `-aarch64`), then run it. Some
@@ -192,15 +209,15 @@ certificates are added, so your OS will warn the first time:
   Older Tauri AppImages default to X11 (XWayland on Wayland) while keeping
   `GDK_BACKEND` overridable (e.g. `GDK_BACKEND=wayland ./VENKY-Linux-x86_64.AppImage`);
   Tauri CLI 2.12 builds leave `GDK_BACKEND` unset so GTK picks its backend natively.
-- **Android:** without a configured release keystore, preview APKs are signed with
-  a generated debug/development key for sideloading only (they will not upgrade in
-  place once a release keystore is enabled). Verify the `.sha256` checksum and
-  enable **Install unknown apps** only while installing.
+- **Android:** `v0.3.53` preview APKs are signed with a generated debug/development key
+  for sideloading only (they will not upgrade in place once a release keystore is
+  enabled). Verify the `.sha256` checksum and enable **Install unknown apps** only
+  while installing.
 
 Each file has a `.sha256` checksum beside it. Once installed, VENKY Code updates
 itself: it checks the latest release, downloads a newer version in the background,
-verifies its signature, and restarts to install it when no agent is working and
-you've stepped away (or when you click **Restart to update**). In Settings → About,
+verifies its minisign signature, and restarts to install it when no agent is working
+and you've stepped away (or when you click **Restart to update**). In Settings → About,
 **Notify me** checks but asks first (**Install and restart** / **Later**), and **Off**
 stops checking. On Linux only the AppImage updates itself; an unpacked AppImage or a
 package just reports new versions. See [platform support](docs/platform-support.md) for details.
@@ -240,7 +257,9 @@ npm run desktop        # same as: npm run tauri dev
 `npm run dev` serves only the frontend. In a regular browser it runs a labeled,
 device-local sample workspace for UI work; files, Git and terminals are
 simulated there. `npm run tauri build` makes a local installer, and
-`npm run release:build` builds the release asset for your OS (see
+`npm run release:build` builds the release asset for your OS (use
+`.github/workflows/preview.yml` for unsigned QA preview builds and
+`.github/workflows/release.yml` for production-gated tag releases — see
 [releasing](docs/releasing.md)).
 
 The website lives in [website/](website/): `npm run site:dev` and

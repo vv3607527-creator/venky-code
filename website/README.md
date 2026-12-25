@@ -1,11 +1,13 @@
 # VENKY Code website
 
-The static VENKY Code website: the landing page (desktop app and iPhone app), the changelog,
-the privacy policy, mobile app support and the VENKY Code License (MIT-based). VENKY Code is free, open source and collects nothing,
-and the site follows suit: no cookies, no analytics, no remote fonts or scripts, and no
-third-party requests of any kind. Downloads link to
-[GitHub Releases](https://github.com/aicodeking/pandacode/releases/latest); the source is at
-[github.com/aicodeking/pandacode](https://github.com/aicodeking/pandacode).
+The static VENKY Code website: the landing page (desktop app and iPhone, iPad, Android,
+and Safari web companion), the changelog, the privacy policy, mobile/web support and the
+PandaCode License (MIT-based with fork attribution). VENKY Code is free, open source and
+collects nothing, and the site follows suit: no cookies, no analytics, no remote fonts or
+scripts, and no third-party requests of any kind. Downloads link to
+[GitHub Releases](https://github.com/vv3607527-creator/venky-code/releases/latest); the
+source is at [github.com/vv3607527-creator/venky-code](https://github.com/vv3607527-creator/venky-code)
+(fork of [PandaCode](https://github.com/aicodeking/pandacode)).
 
 ## Development
 
@@ -21,9 +23,10 @@ background dev server with `npm --prefix website exec astro -- dev stop`.
 
 - `src/pages/index.astro` is the landing page. Links to the repository, releases, issues
   and security policy come from `project` in `src/lib/distribution.ts`, next to the
-  unsigned-build notes shown under the download buttons (`DistributionNote.astro`).
-- `src/components/MobileApp.astro` presents the iPhone app (VENKY Code Connect) with resized
-  copies of `docs/app-store/screenshots` in `public/assets/mobile-*.webp`.
+  signing/preview-build notes shown under the download buttons (`DistributionNote.astro`).
+- `src/components/MobileApp.astro` presents VENKY Code Connect for iPhone, iPad, Android,
+  and the Safari web companion (`/connect/`) using an explicitly labeled conceptual CSS
+  wireframe until real paired VENKY Code screenshots are captured.
 - `src/components/OpenSource.astro` explains the license, no account, no telemetry and
   how to build from source. Keep its commands in step with the repository README.
 - `src/components/NewFeatures.astro` is the What's New bento: each card's scene plays its
@@ -49,10 +52,11 @@ behavior changes. The license page must match `LICENSE` in the repository root.
 
 ## Content Security Policy
 
-`public/_headers` sets a strict CSP: `'self'` only, with no inline scripts or styles.
-Write styles in `.css` files or Astro `<style>` blocks (bundled into external CSS),
-never `style=""` attributes or inline `<script>` bodies. After a build, check that
-`dist/**/*.html` contains no `<style` or ` style="`.
+`public/_headers` (and root `vercel.json` / `website/vercel.json`) sets a strict CSP:
+`'self'` only, with no inline scripts or styles. Write styles in `.css` files or Astro
+`<style>` blocks (bundled into external CSS), never `style=""` attributes or inline
+`<script>` bodies. After a build, check that `dist/**/*.html` contains no `<style` or
+` style="`.
 
 ## Build and deploy
 
@@ -64,8 +68,16 @@ Output is `website/dist`. `verify-assets.mjs` rejects app archives, installers,
 signatures and checksum files in static assets: **builds belong on GitHub Releases,
 never in `website/public` or `website/dist`.**
 
-The site deploys as a static-assets-only Cloudflare Worker (`wrangler.jsonc`, Worker
-name `venky-site`, serving `./dist` with `_headers` applied). From `website/`:
+The public site URL is `https://venky-code.vercel.app` (configured via root `vercel.json`
+and `website/vercel.json` so Vercel builds `website/` and serves `website/dist` with
+trailing slashes and strict CSP headers). The App Store and Google Play privacy and
+support URLs are `/privacy/` and `/support/` (with `/support/#delete` for account deletion).
+Connect clients talk to the configured relay URL (`VENKYCODE_RELAY_URL` /
+`EXPO_PUBLIC_VENKYCODE_RELAY_URL`).
+
+You can also deploy `website/dist` as a static-assets-only Cloudflare Worker
+(`wrangler.jsonc`, Worker name `venky-site`, serving `./dist` with `_headers` applied).
+From `website/`:
 
 ```sh
 ASTRO_TELEMETRY_DISABLED=1 npm run build
@@ -73,19 +85,13 @@ npx wrangler login        # once; or set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACC
 npx wrangler deploy
 ```
 
-The public site, https://venky.bambooed.ai (the App Store privacy and support URLs:
-`/privacy/` and `/support/`), is a second Worker, `venky-site-bambooed`, with the same
-assets and a custom-domain route in `wrangler.bambooed.jsonc`. It is separate so that
-deploying it never changes `venky-site` or the relay at `relay.bambooed.ai`:
+`wrangler.bambooed.jsonc` is kept only as a legacy alternate custom-domain config and is
+not used for `venky-code.vercel.app`.
 
-```sh
-ASTRO_TELEMETRY_DISABLED=1 npm run build
-npx wrangler deploy -c wrangler.bambooed.jsonc
-```
-
-Redeploy it after every content change, and check that `/`, `/privacy/` and `/support/`
-return 200. No account ID or secret is stored in the repository. Any other static host works too:
-serve `dist/` and apply the headers from `public/_headers`.
+Redeploy after every content change, and check that `/`, `/privacy/`, `/support/`,
+`/changelog/`, and `/license/` return 200. No account ID or secret is stored in the
+repository. Any other static host works too: serve `dist/` and apply the headers from
+`public/_headers`.
 
 ## Tests
 

@@ -2914,6 +2914,21 @@ fn split_jev_host(host: Option<ToolHost>) -> (Option<ToolHost>, Option<ToolHost>
     ((!host.tools.is_empty()).then_some(host), Some(jev))
 }
 
+fn drain_startup_stop(
+    input: &mut UnboundedReceiver<RunInput>,
+    buffered: &mut VecDeque<RunInput>,
+) -> bool {
+    loop {
+        match input.try_recv() {
+            Ok(RunInput::Stop) | Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
+                return true;
+            }
+            Ok(other) => buffered.push_back(other),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => return false,
+        }
+    }
+}
+
 async fn run_process_with_tools(
     config: RunConfig,
     sink: Sink,
@@ -2922,6 +2937,10 @@ async fn run_process_with_tools(
     image_blocks: Vec<Value>,
     host: Option<ToolHost>,
 ) -> Result<(), String> {
+    let mut startup_inputs = VecDeque::new();
+    if drain_startup_stop(&mut input, &mut startup_inputs) {
+        return Ok(());
+    }
     let mcp_tool_names: HashSet<String> = {
         host.as_ref()
             .into_iter()
@@ -2985,6 +3004,13 @@ async fn run_process_with_tools(
     let _pi_bridge = if matches!(config.provider.as_str(), "pi" | "omp") {
         Some(pi::Bridge::configure(&mut command, &config.mode, mcp.as_ref())?)
     } else { None };
+    if drain_startup_stop(&mut input, &mut startup_inputs) {
+        if let Some(server) = &mcp {
+            server.stop();
+        }
+        drop(spare);
+        return Ok(());
+    }
     let (mut child, mut group) = if let Some(spare) = spare {
         (spare.child, spare.group)
     } else {
@@ -3007,6 +3033,17 @@ async fn run_process_with_tools(
         let group = ProcessGroup::register(child.id());
         (child, group)
     };
+    if drain_startup_stop(&mut input, &mut startup_inputs) {
+        if let Some(server) = &mcp {
+            server.stop();
+        }
+        if let Some(pid) = group.0 {
+            kill_group(pid);
+        }
+        let _ = child.kill().await;
+        drop(group);
+        return Ok(());
+    }
     let mut stdin = child.stdin.take().ok_or("Provider stdin unavailable")?;
     let mut stdout = child.stdout.take().ok_or("Provider stdout unavailable")?;
     let stderr = child.stderr.take().ok_or("Provider stderr unavailable")?;
@@ -3036,76 +3073,89 @@ async fn run_process_with_tools(
             sink(protocol.event("status", "Waiting for Antigravity startup", None));
         }
         loop {
-            tokio::select! {
-                action=input.recv(),if input_open && !stopped=>{
-                    match action {
-                        Some(RunInput::Goal{request,reply})=>{let step=protocol.goal_control(request,reply);if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}},
-                        Some(RunInput::CodexRequest{method,params,reply})=>{let step=protocol.codex_control(method,params,reply);apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;},
-                        Some(RunInput::Steer{id,text,reply})=>{let step=protocol.steer(id,text,reply);apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;},
-                        Some(RunInput::Approval{request_id,approved})=>{if !mcp.as_ref().is_some_and(|server|server.approve(&request_id,approved)) {let step=protocol.approval_step(&request_id,approved); apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;}},
-                        Some(RunInput::UserInput{request_id,response,reply})=>{
-                            match if protocol.config.provider=="muse" {protocol.muse_user_input(&request_id,response)} else {protocol.user_input(&request_id,response)} {
-                                Ok(step)=>{let result=apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await.map(|_|());if let Some(reply)=reply {let _=reply.send(result.clone());}result?;},
-                                Err(error)=>{if let Some(reply)=reply {let _=reply.send(Err(error));}},
-                            }
-                        },
-                        Some(RunInput::Stop)|None=>{
-                            if let Some(server) = &mcp { server.stop(); }
-                            if let Some(step)=protocol.stop_goal() {
-                                input_open=false;
-                                sink(protocol.event("status","Pausing goal",None));
-                                jobs.abort_all(); queued.clear();
-                                let cancel=protocol.cancel_requests();
-                                apply_step(&mut protocol,cancel,&sink,&mut stdin,&mut jobs,&mut queued).await?;
-                                if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
+            let pending_action = if input_open && !stopped {
+                startup_inputs.pop_front().map(Some)
+            } else {
+                None
+            };
+            let action = if pending_action.is_some() {
+                pending_action
+            } else {
+                tokio::select! {
+                    action=input.recv(),if input_open && !stopped=>Some(action),
+                    completed=jobs.join_next(),if !jobs.is_empty() && !stopped=>{
+                        let (id,response)=completed.ok_or("Host tool task disappeared")?.map_err(|_|"Host tool task failed")?;
+                        if protocol.host.as_mut().is_some_and(|host|host.finish(&id)) {
+                            host_tools::write_response(&mut stdin,&response).await?;
+                        }
+                        apply_step(&mut protocol,Step::default(),&sink,&mut stdin,&mut jobs,&mut queued).await?;
+                        None
+                    },
+                    _=tokio::time::sleep_until(deadline),if stopped || protocol.phase==0=>{
+                        if stopped{break Ok(());}break Err("Agent initialization timed out. Check the CLI's login and configuration in a terminal.".into());
+                    },
+                    _=tokio::time::sleep_until(protocol.goals.deadline().unwrap_or_else(||tokio::time::Instant::now()+Duration::from_secs(86400))),if protocol.goals.deadline().is_some()=>{
+                        let step=protocol.goal_tick();
+                        if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
+                        None
+                    },
+                    read=stdout.read(&mut buf)=>{
+                        let count=read.map_err(|e|format!("Provider stream failed: {e}"))?;
+                        if count==0 {if stopped{break Ok(());}break Err("Agent exited before completing its response".into());}
+                        // Retained bytes contain no newline: only scan this read.
+                        // Rescanning the entire partial frame makes large tool
+                        // results quadratic and can starve other concurrent runs.
+                        let previous_len=bytes.len();
+                        bytes.extend_from_slice(&buf[..count]);
+                        let mut consumed=0;
+                        for end in bytes.iter().enumerate().skip(previous_len).filter_map(|(i,b)|if *b==b'\n'{Some(i)}else{None}).collect::<Vec<_>>() {
+                            let line=&bytes[consumed..end];consumed=end+1;
+                            if line.len()>MAX_FRAME{return Err("Provider sent an oversized JSON message".into());}
+                            if line.iter().all(u8::is_ascii_whitespace){continue;}
+                            let value:Value=serde_json::from_slice(line).map_err(|e|format!("Invalid provider JSON: {e}"))?;
+                            if stopped {
+                                if pi::stop_settled(&protocol.config.provider, &value) {return Ok(());}
                                 continue;
                             }
-                            input_open=false;stopped=true;sink(protocol.event("status","Stopping agent",None));
+                            let step=protocol.receive(value)?;
+                            if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
+                        }
+                        bytes.drain(..consumed);
+                        if bytes.len()>MAX_FRAME{return Err("Provider output exceeded the message size limit".into());}
+                        None
+                    },
+                }
+            };
+            if let Some(action) = action {
+                match action {
+                    Some(RunInput::Goal{request,reply})=>{let step=protocol.goal_control(request,reply);if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}},
+                    Some(RunInput::CodexRequest{method,params,reply})=>{let step=protocol.codex_control(method,params,reply);apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;},
+                    Some(RunInput::Steer{id,text,reply})=>{let step=protocol.steer(id,text,reply);apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;},
+                    Some(RunInput::Approval{request_id,approved})=>{if !mcp.as_ref().is_some_and(|server|server.approve(&request_id,approved)) {let step=protocol.approval_step(&request_id,approved); apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await?;}},
+                    Some(RunInput::UserInput{request_id,response,reply})=>{
+                        match if protocol.config.provider=="muse" {protocol.muse_user_input(&request_id,response)} else {protocol.user_input(&request_id,response)} {
+                            Ok(step)=>{let result=apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await.map(|_|());if let Some(reply)=reply {let _=reply.send(result.clone());}result?;},
+                            Err(error)=>{if let Some(reply)=reply {let _=reply.send(Err(error));}},
+                        }
+                    },
+                    Some(RunInput::Stop)|None=>{
+                        if let Some(server) = &mcp { server.stop(); }
+                        if let Some(step)=protocol.stop_goal() {
+                            input_open=false;
+                            sink(protocol.event("status","Pausing goal",None));
                             jobs.abort_all(); queued.clear();
-                            let step=protocol.cancel_requests();
-                            let _=tokio::time::timeout(Duration::from_millis(500),apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued)).await;
-                            let _=tokio::time::timeout(Duration::from_millis(500),write_json(&mut stdin,&protocol.cancel())).await;deadline=tokio::time::Instant::now()+Duration::from_secs(3);
-                        },
-                    }
-                },
-                completed=jobs.join_next(),if !jobs.is_empty() && !stopped=>{
-                    let (id,response)=completed.ok_or("Host tool task disappeared")?.map_err(|_|"Host tool task failed")?;
-                    if protocol.host.as_mut().is_some_and(|host|host.finish(&id)) {
-                        host_tools::write_response(&mut stdin,&response).await?;
-                    }
-                    apply_step(&mut protocol,Step::default(),&sink,&mut stdin,&mut jobs,&mut queued).await?;
-                },
-                _=tokio::time::sleep_until(deadline),if stopped || protocol.phase==0=>{
-                    if stopped{break Ok(());}break Err("Agent initialization timed out. Check the CLI's login and configuration in a terminal.".into());
-                },
-                _=tokio::time::sleep_until(protocol.goals.deadline().unwrap_or_else(||tokio::time::Instant::now()+Duration::from_secs(86400))),if protocol.goals.deadline().is_some()=>{
-                    let step=protocol.goal_tick();
-                    if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
-                },
-                read=stdout.read(&mut buf)=>{
-                    let count=read.map_err(|e|format!("Provider stream failed: {e}"))?;
-                    if count==0 {if stopped{break Ok(());}break Err("Agent exited before completing its response".into());}
-                    // Retained bytes contain no newline: only scan this read.
-                    // Rescanning the entire partial frame makes large tool
-                    // results quadratic and can starve other concurrent runs.
-                    let previous_len=bytes.len();
-                    bytes.extend_from_slice(&buf[..count]);
-                    let mut consumed=0;
-                    for end in bytes.iter().enumerate().skip(previous_len).filter_map(|(i,b)|if *b==b'\n'{Some(i)}else{None}).collect::<Vec<_>>() {
-                        let line=&bytes[consumed..end];consumed=end+1;
-                        if line.len()>MAX_FRAME{return Err("Provider sent an oversized JSON message".into());}
-                        if line.iter().all(u8::is_ascii_whitespace){continue;}
-                        let value:Value=serde_json::from_slice(line).map_err(|e|format!("Invalid provider JSON: {e}"))?;
-                        if stopped {
-                            if pi::stop_settled(&protocol.config.provider, &value) {return Ok(());}
+                            let cancel=protocol.cancel_requests();
+                            apply_step(&mut protocol,cancel,&sink,&mut stdin,&mut jobs,&mut queued).await?;
+                            if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
                             continue;
                         }
-                        let step=protocol.receive(value)?;
-                        if apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued).await? {return Ok(());}
-                    }
-                    bytes.drain(..consumed);
-                    if bytes.len()>MAX_FRAME{return Err("Provider output exceeded the message size limit".into());}
-                },
+                        input_open=false;stopped=true;sink(protocol.event("status","Stopping agent",None));
+                        jobs.abort_all(); queued.clear();
+                        let step=protocol.cancel_requests();
+                        let _=tokio::time::timeout(Duration::from_millis(500),apply_step(&mut protocol,step,&sink,&mut stdin,&mut jobs,&mut queued)).await;
+                        let _=tokio::time::timeout(Duration::from_millis(500),write_json(&mut stdin,&protocol.cancel())).await;deadline=tokio::time::Instant::now()+Duration::from_secs(3);
+                    },
+                }
             }
         }
     }.await;
@@ -3142,6 +3192,23 @@ async fn run_process_with_tools(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn drain_startup_stop_preserves_other_inputs_and_detects_stop_or_disconnect() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut buffered = std::collections::VecDeque::new();
+        assert!(!super::drain_startup_stop(&mut rx, &mut buffered));
+        tx.send(super::RunInput::Approval { request_id: "r1".into(), approved: true }).unwrap();
+        assert!(!super::drain_startup_stop(&mut rx, &mut buffered));
+        assert_eq!(buffered.len(), 1);
+        tx.send(super::RunInput::Stop).unwrap();
+        assert!(super::drain_startup_stop(&mut rx, &mut buffered));
+
+        let (tx2, mut rx2) = tokio::sync::mpsc::unbounded_channel::<super::RunInput>();
+        drop(tx2);
+        let mut buffered2 = std::collections::VecDeque::new();
+        assert!(super::drain_startup_stop(&mut rx2, &mut buffered2));
+    }
+
     #[test]
     fn opencode_choices_keep_only_saved_models_and_retain_unavailable_ids() {
         let model = super::ModelInfo {

@@ -57,4 +57,6 @@ test('Windows and Android signing flags toggle preview warnings accurately', () 
   assert.match(cli, /signed and notarized/);
   assert.match(cli, /Authenticode signed/);
   assert.match(cli, /Release-signed/);
+  assert.match(cli, /`npx venky-code`/);
+  assert.doesNotMatch(cli, /`npx venky`/);
 });

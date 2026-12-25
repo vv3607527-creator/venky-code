@@ -104,3 +104,20 @@ test('toggles reach the backend, invalid regex is reported, and opening a match 
   await expect(searchInput(page)).toHaveValue('createSearchIndex');
   await expect(page.locator('.search-line').first()).toBeVisible();
 });
+
+test('Threads mode searches across threads via search_tasks and opens the matching session', async ({ page }) => {
+  await open(page);
+  await openInspectorTab(page, 'tab-search');
+  await tab(page, 'tab-search').click();
+  await page.getByRole('button', { name: 'Threads', exact: true }).click();
+  const threadsInput = page.getByRole('searchbox', { name: 'Search in threads' });
+  await expect(threadsInput).toBeFocused();
+  await threadsInput.fill('native workspace');
+  const section = page.getByRole('region', { name: 'Matching threads' });
+  const hit = section.locator('.search-thread[data-search-session="session-4"]');
+  await expect(hit).toBeVisible();
+  await expect(hit.locator('mark').first()).toHaveText(/native workspace/i);
+  await expect.poll(async () => (await calls(page, 'search_tasks')).at(-1)?.args).toMatchObject({ query: 'native workspace', limit: 50 });
+  await hit.click();
+  await expect(page.locator('.task-item.selected')).toHaveAttribute('data-id', 'session-4');
+});

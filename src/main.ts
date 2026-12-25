@@ -1,7 +1,7 @@
 import { decodeHandoff, historicalProvider } from './provider-handoff';
 import { bindThreadReordering, compareThreadOrder, threadGroupRows } from './thread-order';
 import { FOLDER_LIMIT, PROJECT_LIMIT, folderGroups, readCollapsed, shownTasks } from './sidebar-tree';
-import { COMPLETED_OPEN_KEY, REVIEW_WINDOW, UNREVIEWED_KEY, needsReview, readOpen, sidebarSections } from './sidebar-sections';
+import { COMPLETED_OPEN_KEY, REVIEW_WINDOW, UNREVIEWED_KEY, needsReview, readOpen, sidebarSections, sidebarStatus } from './sidebar-sections';
 import './styles.css';
 import './smooth.css';
 import './wallpapers.css';
@@ -360,6 +360,7 @@ const searchPanel = createSearchPanel({
   call,
   context: () => project() ? workspaceContext() : null,
   open: path => run(openFile(path, 'file')),
+  openSession: sessionId => run(selectSession(sessionId)),
 });
 const fileTabs = createFileTabs({
   call,
@@ -990,8 +991,13 @@ function renderNavigation(): void {
     const startedAt = live?.startedAt ?? s.lastPromptAt;
     const elapsed = isRunning(s.id) && startedAt != null ? formatDuration(now - startedAt) : '';
     const age = elapsed || (activityAt == null ? '' : responseAge(activityAt, now));
-    const status = live && (live.approvals.size || live.inputs.size) || s.status === 'waiting_approval' ? 'attention' : isRunning(s.id) ? 'running' : limitActive(s, now) ? 'limited' : '';
-    const statusLabel = status === 'attention' ? live?.inputs.size ? 'Needs your answer' : 'Needs approval' : status === 'limited' ? `Usage limit · ${resetLabel(s.limitedUntil, now)}` : 'Running';
+    const status = sidebarStatus({
+      task: s,
+      running: isRunning(s.id),
+      needsAttention: Boolean(live && (live.approvals.size || live.inputs.size) || s.status === 'waiting_approval'),
+      limited: limitActive(s, now),
+    });
+    const statusLabel = status === 'attention' ? live?.inputs.size ? 'Needs your answer' : 'Needs approval' : status === 'limited' ? `Usage limit · ${resetLabel(s.limitedUntil, now)}` : status === 'failed' ? 'Last run failed' : 'Running';
     // Three lines, like a card: where (app icon, checkout, age), what (title), and the branch,
     // linked pull request or issue, and the agent working on it.
     const checkout = s.worktreePath ? s.worktreePath.split(/[\\/]/).filter(Boolean).pop() ?? p?.name ?? 'Project' : p?.name ?? 'Project';
@@ -2833,12 +2839,13 @@ function onAgent(event: AgentEvent): void {
     const finishing = { stream: state.streams.get(event.sessionId) ?? stream(event.sessionId), finishedAt: Date.now() };
     clearAgentInputs(finishing.stream);
     finishingStreams.set(event.sessionId, finishing);
-    state.streams.delete(event.sessionId); if (s) s.status = 'idle';
+    state.streams.delete(event.sessionId);
     // A turn that finished out of view waits in Needs review.
     if (s && s.id !== state.sessionId) { (unreviewed ??= readCollapsed(localStorage, UNREVIEWED_KEY)).add(s.id); saveUnreviewed(); }
     updateWorkTimer();
     // A failed or stopped run holds the queue; a clean finish sends the next queued message.
     const ending = runEndings.get(event.sessionId); runEndings.delete(event.sessionId);
+    if (s) s.status = ending === 'failed' ? 'error' : ending === 'stopped' ? 'interrupted' : 'idle';
     // Hold even an empty queue: a message saved a moment later must not slip past a failure or limit.
     const first = sendFirst.get(event.sessionId);
     if (first?.stopping) sendFirst.set(event.sessionId, { id: first.id });

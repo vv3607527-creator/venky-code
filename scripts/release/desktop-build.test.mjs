@@ -1,33 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPlan, builtArtifact, checksumLine, macosNotaryArgs, macosSigning, stapleTicket, windowsSigning } from './build.mjs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WINDOWS_SIGN_SCRIPT, WINDOWS_TIMESTAMP_URL, buildPlan, builtArtifact, checksumLine, macosNotaryArgs, macosSigning, signingEnvironment, stapleTicket, windowsSigning } from './build.mjs';
 import { appImageBundleOptions } from './common.mjs';
 
-const env = { VENKYCODE_LICENSE_PUBLIC_KEY: 'stale', VENKYCODE_UPDATE_PUBLIC_KEY: 'stale', TAURI_SIGNING_PRIVATE_KEY: 'stale', APPLE_ID: 'someone', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Someone', PATH: 'test-path' };
+const previewEnv = { VENKY_ALLOW_UNSIGNED: 'true', VENKYCODE_LICENSE_PUBLIC_KEY: 'stale', VENKYCODE_UPDATE_PUBLIC_KEY: 'stale', TAURI_SIGNING_PRIVATE_KEY: 'stale', APPLE_ID: 'someone', APPLE_SIGNING_IDENTITY: 'Developer ID Application: Someone', PATH: 'test-path' };
 const config = plan => JSON.parse(plan.args.at(-1));
 
 test('builds require the native host and never forward old license keys or Apple variables to Windows and Linux', () => {
   for (const [target, platform] of [['windows-x86_64', 'win32'], ['windows-aarch64', 'win32'], ['linux-x86_64', 'linux']]) {
     const arch = target === 'windows-aarch64' ? 'arm64' : 'x64';
-    const plan = buildPlan(target, env, platform, arch);
+    const plan = buildPlan(target, previewEnv, platform, arch);
     for (const name of ['APPLE_ID', 'APPLE_SIGNING_IDENTITY', 'VENKYCODE_LICENSE_PUBLIC_KEY', 'VENKYCODE_UPDATE_PUBLIC_KEY']) assert.equal(plan.env[name], undefined, name);
     assert.equal(plan.env.PATH, 'test-path');
     assert.equal(plan.signing.mode, 'unsigned');
     // The update signing key is the one secret a build needs: it signs the in-app update file.
     assert.equal(plan.env.TAURI_SIGNING_PRIVATE_KEY, 'stale');
     assert.equal(config(plan).bundle.createUpdaterArtifacts, true);
-    assert.equal(config(buildPlan(target, { PATH: 'p' }, platform, arch)).bundle.createUpdaterArtifacts, false);
+    assert.equal(config(buildPlan(target, { PATH: 'p', VENKY_ALLOW_UNSIGNED: 'true' }, platform, arch)).bundle.createUpdaterArtifacts, false);
     assert.equal(config(plan).plugins, undefined);
-    assert.throws(() => buildPlan(target, env, 'darwin', 'arm64'), /native/);
+    assert.throws(() => buildPlan(target, previewEnv, 'darwin', 'arm64'), /native/);
   }
-  assert.throws(() => buildPlan('darwin-aarch64', env, 'darwin', 'x64'), /native/);
-  assert.throws(() => buildPlan('darwin-x86_64', env, 'darwin', 'arm64'), /native/);
-  assert.ok(buildPlan('darwin-x86_64', { PATH: 'p' }, 'darwin', 'x64').args.includes('x86_64-apple-darwin'));
-  assert.equal(env.APPLE_ID, 'someone', 'the caller environment is unchanged');
+  assert.throws(() => buildPlan('darwin-aarch64', previewEnv, 'darwin', 'x64'), /native/);
+  assert.throws(() => buildPlan('darwin-x86_64', previewEnv, 'darwin', 'arm64'), /native/);
+  assert.ok(buildPlan('darwin-x86_64', { PATH: 'p', ALLOW_UNSIGNED_MACOS: 'true' }, 'darwin', 'x64').args.includes('x86_64-apple-darwin'));
+  assert.equal(previewEnv.APPLE_ID, 'someone', 'the caller environment is unchanged');
 });
 
 test('Windows installs per user, bootstraps WebView2 and links the C++ runtime statically', () => {
-  const plan = buildPlan('windows-x86_64', { ...env, STATIC_VCRUNTIME: 'false' }, 'win32', 'x64');
+  const plan = buildPlan('windows-x86_64', { ...previewEnv, STATIC_VCRUNTIME: 'false' }, 'win32', 'x64');
   assert.equal(plan.env.STATIC_VCRUNTIME, 'true');
   assert.deepEqual(config(plan).bundle.windows.webviewInstallMode, { type: 'downloadBootstrapper', silent: true });
   assert.equal(config(plan).bundle.windows.nsis.installMode, 'currentUser');
@@ -35,8 +38,22 @@ test('Windows installs per user, bootstraps WebView2 and links the C++ runtime s
   assert.equal(buildPlan('linux-x86_64', { STATIC_VCRUNTIME: 'false' }, 'linux', 'x64').env.STATIC_VCRUNTIME, 'false');
 });
 
-test('Windows Authenticode signing requires both secrets, uses signCommand safely, and strips secrets on other OSes', () => {
-  assert.deepEqual(windowsSigning({}), { mode: 'unsigned' });
+test('production mode fails closed on macOS and Windows without signing credentials', () => {
+  assert.throws(() => macosSigning({}), /Developer ID signing and notarization/);
+  assert.throws(() => buildPlan('darwin-aarch64', { PATH: 'p' }, 'darwin', 'arm64'), /Developer ID signing and notarization/);
+  assert.throws(() => windowsSigning({}), /Authenticode signing/);
+  assert.throws(() => buildPlan('windows-x86_64', { PATH: 'p' }, 'win32', 'x64'), /Authenticode signing/);
+  assert.throws(() => windowsSigning({ ALLOW_UNSIGNED_MACOS: 'true' }), /Authenticode signing/);
+  assert.deepEqual(macosSigning({ ALLOW_UNSIGNED_MACOS: 'true' }), { mode: 'adhoc', identity: '-' });
+  assert.deepEqual(macosSigning({ VENKY_ALLOW_UNSIGNED: 'true' }), { mode: 'adhoc', identity: '-' });
+  assert.deepEqual(windowsSigning({ VENKY_ALLOW_UNSIGNED: 'true' }), { mode: 'unsigned' });
+});
+
+test('Windows Authenticode signing uses HTTPS timestamp and avoids passing password on CLI args', async () => {
+  assert.equal(WINDOWS_TIMESTAMP_URL, 'https://timestamp.digicert.com');
+  assert.doesNotMatch(WINDOWS_SIGN_SCRIPT, /(?:^|\s)\/p(?:\s|$)/);
+  assert.match(WINDOWS_SIGN_SCRIPT, /\$env:WINDOWS_CERT_PASSWORD/);
+  assert.match(WINDOWS_SIGN_SCRIPT, /Remove\(\$cert\)/);
   assert.throws(() => windowsSigning({ WINDOWS_CERT_PFX: 'secret-pfx' }), /both WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD/);
   assert.throws(() => windowsSigning({ WINDOWS_CERT_PASSWORD: 'secret-password' }), /both WINDOWS_CERT_PFX and WINDOWS_CERT_PASSWORD/);
   const signedEnv = { WINDOWS_CERT_PFX: 'cGZ4', WINDOWS_CERT_PASSWORD: 'secret-password', PATH: 'p' };
@@ -55,22 +72,47 @@ test('Windows Authenticode signing requires both secrets, uses signCommand safel
   const linux = buildPlan('linux-x86_64', signedEnv, 'linux', 'x64');
   assert.equal(linux.env.WINDOWS_CERT_PFX, undefined);
   assert.equal(linux.env.WINDOWS_CERT_PASSWORD, undefined);
-  const mac = buildPlan('darwin-aarch64', signedEnv, 'darwin', 'arm64');
+  const mac = buildPlan('darwin-aarch64', { ...signedEnv, VENKY_ALLOW_UNSIGNED: 'true' }, 'darwin', 'arm64');
   assert.equal(mac.env.WINDOWS_CERT_PFX, undefined);
   assert.equal(mac.env.WINDOWS_CERT_PASSWORD, undefined);
+  const psCheck = await readFile(new URL('./check-windows.ps1', import.meta.url), 'utf8');
+  assert.match(psCheck, /\$env:VENKY_ALLOW_UNSIGNED -eq 'true'/);
+  assert.match(psCheck, /throw "Windows \$arch \$Label failed Authenticode verification: \$status"/);
+  const macCheck = await readFile(new URL('./check-macos.sh', import.meta.url), 'utf8');
+  assert.match(macCheck, /VENKY_ALLOW_UNSIGNED:-false/);
+  assert.match(macCheck, /PUBLISHING:-true/);
+});
+
+test('signingEnvironment reads valid key files, preserves minisign keys, and rejects bad paths', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'venky-key-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const keyText = 'untrusted comment: minisign secret key\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n';
+  const keyFile = join(dir, 'tauri.key');
+  const emptyFile = join(dir, 'empty.key');
+  await writeFile(keyFile, keyText);
+  await writeFile(emptyFile, '  \n');
+
+  assert.equal((await signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: keyFile })).TAURI_SIGNING_PRIVATE_KEY, keyText.trim());
+  assert.equal((await signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: keyText })).TAURI_SIGNING_PRIVATE_KEY, keyText.trim());
+  const b64Key = Buffer.from(keyText).toString('base64');
+  assert.equal((await signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: b64Key })).TAURI_SIGNING_PRIVATE_KEY, b64Key);
+  await assert.rejects(() => signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: emptyFile }), /file is empty/);
+  await assert.rejects(() => signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: join(dir, 'missing.key') }), /Invalid TAURI_SIGNING_PRIVATE_KEY/);
+  await assert.rejects(() => signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: dir }), /Invalid TAURI_SIGNING_PRIVATE_KEY/);
+  await assert.rejects(() => signingEnvironment({ TAURI_SIGNING_PRIVATE_KEY: 'not-a-key-or-path' }), /Invalid TAURI_SIGNING_PRIVATE_KEY/);
 });
 
 test('Linux bundles the external-link helper without changing Mac or Windows bundles', () => {
   const expected = { linux: { appimage: { files: { '/usr/bin/xdg-open': '/usr/bin/xdg-open' } } } };
   assert.deepEqual(appImageBundleOptions('linux-x86_64'), expected);
   assert.deepEqual(appImageBundleOptions('linux-aarch64'), expected);
-  assert.deepEqual(config(buildPlan('linux-x86_64', env, 'linux', 'x64')).bundle.linux, expected.linux);
+  assert.deepEqual(config(buildPlan('linux-x86_64', previewEnv, 'linux', 'x64')).bundle.linux, expected.linux);
   assert.deepEqual(appImageBundleOptions('darwin-aarch64'), {});
-  assert.equal(config(buildPlan('windows-x86_64', env, 'win32', 'x64')).bundle.linux, undefined);
+  assert.equal(config(buildPlan('windows-x86_64', previewEnv, 'win32', 'x64')).bundle.linux, undefined);
 });
 
-test('macOS falls back to an ad-hoc signature and drops partial Apple credentials', () => {
-  const plan = buildPlan('darwin-aarch64', { APPLE_ID: 'someone', PATH: 'p' }, 'darwin', 'arm64');
+test('macOS preview mode falls back to an ad-hoc signature and drops partial Apple credentials', () => {
+  const plan = buildPlan('darwin-aarch64', { APPLE_ID: 'someone', VENKY_ALLOW_UNSIGNED: 'true', PATH: 'p' }, 'darwin', 'arm64');
   assert.equal(plan.signing.mode, 'adhoc');
   assert.equal(plan.env.APPLE_SIGNING_IDENTITY, '-');
   assert.equal(plan.env.APPLE_ID, undefined);

@@ -4,6 +4,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../connect/client.ts';
 import type { Message, ToolActivity } from '../connect/types.ts';
 import { elapsedLabel } from '../store/inbox.ts';
@@ -13,7 +14,9 @@ import { parseToolMessage, subagentActive, subagentName } from '../store/trace.t
 import { workerActive, workerLabel, type Team, type TeamWorker } from '../store/team.ts';
 import { useBackdrop } from '../ui/Backdrop.tsx';
 import { harnessName } from '../ui/harness.tsx';
+import { READABLE_MAX_WIDTH } from '../ui/layout.ts';
 import { Markdown } from '../ui/Markdown.tsx';
+import { useDetailLeftInset } from '../ui/split.tsx';
 import { ModelBadge, WorkerNamesContext } from '../ui/ToolCards.tsx';
 import { StatusMark, ToolRow, useNow } from '../ui/Trace.tsx';
 import { mono, useColors } from '../ui/theme.ts';
@@ -117,12 +120,16 @@ export default function AgentScreen() {
   const { device = '', session = '', kind = 'worker', id = '' } = useLocalSearchParams<{ device: string; session: string; kind: string; id: string }>();
   const colors = useColors();
   const backdrop = useBackdrop();
+  const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const team = useTeam(device, session, kind === 'worker');
   const worker = team && team !== 'outdated' ? team.workers.find(w => w.id === id) : undefined;
   const agent = useConnect(s => (kind === 'subagent' ? s.live[taskKey(device, session)]?.subagents?.find(a => a.id === id) : undefined));
   const now = useNow(!!agent && subagentActive(agent));
   return (
-    <ScrollView style={{ backgroundColor: backdrop.background }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={{ backgroundColor: backdrop.background }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
+      contentInsetAdjustmentBehavior="automatic">
       {worker && team && team !== 'outdated' && <WorkerDetail deviceId={device} sessionId={session} worker={worker} team={team} />}
       {agent && (
         <>
@@ -143,7 +150,7 @@ export default function AgentScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12, paddingBottom: 48 },
+  page: { padding: 16, gap: 12, paddingBottom: 48, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   spinner: { marginTop: 40 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   statusText: { flex: 1, fontSize: 14, fontVariant: ['tabular-nums'], textTransform: 'capitalize' },

@@ -4,16 +4,18 @@ import { configured } from "./config.ts";
 import { type Env, fail, json } from "./env.ts";
 import { githubUser } from "./github.ts";
 import { MAX_FRAME_BYTES } from "./limits.ts";
-import { isKnownRoute } from "./routes.ts";
+import { clientIp, healthRoute, isKnownRoute } from "./routes.ts";
 import { signToken, verifyToken } from "./token.ts";
 import { parseDevice } from "./validate.ts";
 
 export { Account };
 
 const stub = (env: Env, acct: string) => env.ACCOUNT.get(env.ACCOUNT.idFromName(acct));
+const validGen = (gen: unknown): number | undefined =>
+  typeof gen === "number" && Number.isInteger(gen) && gen >= 0 ? gen : undefined;
 
 async function authGithub(request: Request, env: Env): Promise<Response> {
-  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const ip = clientIp(request.headers);
   if (!(await env.AUTH_LIMITER.limit({ key: ip })).success) return fail(429, "too many sign-in attempts");
   if (!(await env.GLOBAL_AUTH_LIMITER.limit({ key: "all" })).success) return fail(429, "too many sign-in attempts");
   const read = await readJsonCapped(request, MAX_FRAME_BYTES);
@@ -29,7 +31,7 @@ async function authGithub(request: Request, env: Env): Promise<Response> {
   const res = await stub(env, user.id).fetch("https://account/internal/register", { method: "POST", body: JSON.stringify(device) });
   if (!res.ok) return res;
   const { gen } = (await res.json().catch(() => ({}))) as { gen?: unknown };
-  const token = await signToken(env.SESSION_SECRET, user.id, device.id, Math.floor(Date.now() / 1000), typeof gen === "number" ? gen : undefined);
+  const token = await signToken(env.SESSION_SECRET, user.id, device.id, Math.floor(Date.now() / 1000), validGen(gen));
   return json({ token, account: user });
 }
 
@@ -37,6 +39,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+    const health = healthRoute(path, request.method);
+    if (health) return health;
     if (!configured(env, path === "/v1/auth/github")) return fail(500, "server error");
     if (path === "/v1/auth/github") return request.method === "POST" ? authGithub(request, env) : fail(405, "method not allowed");
 
@@ -56,6 +60,6 @@ export default {
     const res = await stub(env, claims.acct).fetch(new Request(request, { headers }));
     if (path !== "/v1/token" || !res.ok) return res;
     const { gen } = (await res.json().catch(() => ({}))) as { gen?: unknown };
-    return json({ token: await signToken(env.SESSION_SECRET, claims.acct, claims.dev, Math.floor(Date.now() / 1000), typeof gen === "number" ? gen : undefined) });
+    return json({ token: await signToken(env.SESSION_SECRET, claims.acct, claims.dev, Math.floor(Date.now() / 1000), validGen(gen)) });
   },
 } satisfies ExportedHandler<Env>;

@@ -11,7 +11,17 @@ section{min-width:0;padding:16px;background:color-mix(in srgb,CanvasText 6%,Canv
 button,textarea,select,input{border-radius:12px;min-height:48px;padding:10px;font:inherit;max-width:100%;width:100%;margin:6px 0;border:1px solid GrayText}
 button{cursor:pointer}
 #start,#send button:first-of-type{background:AccentColor;color:AccentColorText;font-weight:600}
-#logout{width:auto}
+#logout,#account-actions button{width:auto}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.actions button{width:auto}
+.danger{border-color:#c94a4a;color:#c94a4a}
+.request-card{margin:10px 0;padding:12px;border-radius:12px;border:1px solid GrayText}
+.request-card pre{margin:6px 0}
+#delete-confirm{margin:10px 0;max-width:42rem}
+#activity{font-size:.9rem;opacity:.85;margin:4px 0}
+#messages{white-space:pre-wrap;overflow-wrap:anywhere}
+#new-task-panel{margin:12px 0}
+#new-task-panel summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 textarea{min-height:100px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem}
 #code{display:block;letter-spacing:.12em;font-size:1.4rem}
