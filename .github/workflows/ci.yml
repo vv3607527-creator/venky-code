@@ -173,7 +173,7 @@ jobs:
       - run: bash scripts/qa/simulator-inventory.sh
   companion:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'companion' || inputs.lab == 'safari-pwa' || inputs.lab == 'safari-control')
-    runs-on: ${{ inputs.lab == 'safari-control' && 'macos-26' || inputs.lab == 'safari-pwa' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.lab == 'safari-control' && 'macos-26' || inputs.lab == 'safari-pwa' && 'macos-26' || 'ubuntu-24.04' }}
     timeout-minutes: 22
     strategy:
       fail-fast: false

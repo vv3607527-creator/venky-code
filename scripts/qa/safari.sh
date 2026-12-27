@@ -6,7 +6,7 @@ if [[ -n ${QA_SAFARI_DEVICE:-} ]]; then
   runtime_suffix=26-4
   devices=("$QA_SAFARI_DEVICE")
 else
-  # macOS 15 defaults to Xcode 16.4. Use its matching iOS 26.2 runtime.
+  # Use Xcode 26.2 and its matching iOS runtime on the macOS 26 host.
   export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
   [[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
   runtime_suffix=26-2
@@ -104,7 +104,7 @@ for runtime, devices in reversed(list(runtimes.items())):
         break
 else:
     sys.exit("No installed iOS "+sys.argv[2]+" "+sys.argv[1]+" simulator")' "$device" "$runtime_suffix")
-  bounded 240 xcrun simctl bootstatus "$id" -b
+  bounded 420 xcrun simctl bootstatus "$id" -b
   # Native openurl can start the browser by itself. A failed container query is
   # useful diagnostic evidence but does not establish whether Safari will open.
   bounded 35 xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null || echo "Safari app container service did not answer for $device"
