@@ -100,6 +100,7 @@ try {
 if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.Application]::DoEvents()
+    if (![Environment]::UserInteractive -or $Application.SessionId -eq 0 -or $Application.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) { throw 'No interactive test session. No input sent.' }
     [VenkyWindow]::Focus($hwnd)
     Start-Sleep -Seconds 1
     if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true' -and [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
@@ -107,6 +108,33 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
         Write-Output "Owned window title-bar click delivered: $clicked"
         Start-Sleep -Milliseconds 750
     }
+    if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+        $request = Start-Job -ArgumentList ([long]$hwnd),$Application.Id -ScriptBlock {
+            param([long]$Window,[int]$OwnerId)
+            $ErrorActionPreference = 'Stop'
+            Add-Type -AssemblyName UIAutomationClient
+            Add-Type -AssemblyName UIAutomationTypes
+            $root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Window)
+            if ($root.Current.ProcessId -ne $OwnerId) { throw 'Wrong root owner' }
+            $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Open project')
+            $control = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)
+            if (!$control -or !$control.Current.IsEnabled -or !$control.Current.IsKeyboardFocusable -or $control.Current.IsOffscreen) { return $false }
+            $control.SetFocus()
+            for ($i=0; $i -lt 12; $i++) {
+                Start-Sleep -Milliseconds 250
+                if ($control.Current.HasKeyboardFocus) { return $true }
+            }
+            return $false
+        }
+        try {
+            if (!(Wait-Job -Job $request -Timeout 10)) { Stop-Job -Job $request; throw 'Focus request timed out. No keys sent.' }
+            $got = Receive-Job -Job $request
+            Write-Output "Owned control focus confirmed: $got"
+            if (!$got) {throw 'Focus unavailable on owned control. No input sent.'}
+        } finally { Remove-Job -Job $request -Force }
+    }
+    $Application.Refresh()
+    if ($Application.HasExited -or !$Application.Responding -or $Application.MainWindowHandle -ne $hwnd -or [VenkyWindow]::ForegroundProcess() -ne $Application.Id) { throw 'Foreground PID mismatch. No input sent.' }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
         $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
         Write-Output "::warning::Focus unavailable. App session $($Application.SessionId), probe session $session, foreground PID $([VenkyWindow]::ForegroundProcess()). No keyboard input sent."
@@ -140,7 +168,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     if ($LASTEXITCODE -ne 0) { throw 'Could not initialize temporary project' }
 
     function Send-VerifiedAppKeys([string]$Keys) {
-        if ($Application.HasExited -or !$Application.Responding -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+        if ($Application.HasExited -or !$Application.Responding -or [VenkyWindow]::ForegroundProcess() -ne $Application.Id -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
             throw 'App lost focus before input'
         }
         [System.Windows.Forms.SendKeys]::SendWait($Keys)
