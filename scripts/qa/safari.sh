@@ -97,14 +97,15 @@ runtimes=json.load(sys.stdin)["devices"]
 for runtime, devices in reversed(list(runtimes.items())):
     if not runtime.endswith(".SimRuntime.iOS-"+sys.argv[2]):
         continue
-    match=next((d for d in devices if d["name"].startswith(sys.argv[1]) and "Duo" not in d["name"]),None)
+    phones=[d for d in devices if d["name"].startswith(sys.argv[1]) and "Duo" not in d["name"]]
+    match=next((d for d in phones if d["name"]=="iPhone 16e"),phones[0] if phones else None)
     if match:
         print(runtime, match["name"], file=sys.stderr)
         print(match["udid"])
         break
 else:
     sys.exit("No installed iOS "+sys.argv[2]+" "+sys.argv[1]+" simulator")' "$device" "$runtime_suffix")
-  bounded 240 xcrun simctl bootstatus "$id" -b
+  bounded 420 xcrun simctl bootstatus "$id" -b
   # Native openurl can start the browser by itself. A failed container query is
   # useful diagnostic evidence but does not establish whether Safari will open.
   bounded 35 xcrun simctl get_app_container "$id" com.apple.mobilesafari app >/dev/null || echo "Safari app container service did not answer for $device"

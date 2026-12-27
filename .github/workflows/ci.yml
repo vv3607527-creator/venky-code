@@ -178,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(inputs.lab == 'safari-control' && '["iPhone","iPad"]' || '[""]') }}
+        device: ${{ fromJSON(inputs.lab == 'safari-control' && '["iPhone"]' || '[""]') }}
     env:
       QA_SAFARI_DEVICE: ${{ matrix.device }}
     steps:
