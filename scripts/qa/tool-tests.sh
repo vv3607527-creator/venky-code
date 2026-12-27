@@ -198,6 +198,13 @@ PY
     if ((attempt < 3)); then sleep 35; fi
   done
   if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
+  # Pay the first AXe framework load before the mandatory checks.
+  # On a fresh three-core host the SpringBoard boot workload can linger.
+  sleep 35
+  warm=0
+  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
+  echo "AXe first load exit=$warm"
+  sleep 12
   probe inventory xcrun simctl list devices booted -j
   selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
@@ -229,6 +236,21 @@ PY
   if (( failed != 0 )); then
     echo "::error::Simulator readiness failed; original application assertion not executed"
     exit 1
+  fi
+  # The Rust resolver queries available devices. Verify that exact path,
+  # including the selected UDID, after AXe and CoreDevice have launched.
+  if [[ $family == duo ]]; then
+    sleep 75
+    for sample in 1 2; do
+      label="resolver-$sample"
+      started=$SECONDS
+      if ! bounded 20 xcrun simctl list devices available -j >"$RUNNER_TEMP/$label.json" || ! selected_booted "$RUNNER_TEMP/$label.json"; then
+        echo "::error::Device resolver readiness failed before original Rust case"
+        exit 1
+      fi
+      echo "SIMULATOR_PROBE $label exit=0 duration=$((SECONDS-started))s"
+      if (( sample == 1 )); then sleep 15; fi
+    done
   fi
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
@@ -311,6 +333,21 @@ print(phones[-1]["udid"])')
   fi
   sleep 8
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib screen_dimensions_from_new_xcode_capabilities
+  # The Rust resolver queries available devices. Verify that exact path,
+  # including the selected UDID, after AXe and CoreDevice have launched.
+  if [[ $family == duo ]]; then
+    sleep 75
+    for sample in 1 2; do
+      label="resolver-$sample"
+      started=$SECONDS
+      if ! bounded 20 xcrun simctl list devices available -j >"$RUNNER_TEMP/$label.json" || ! selected_booted "$RUNNER_TEMP/$label.json"; then
+        echo "::error::Device resolver readiness failed before original Rust case"
+        exit 1
+      fi
+      echo "SIMULATOR_PROBE $label exit=0 duration=$((SECONDS-started))s"
+      if (( sample == 1 )); then sleep 15; fi
+    done
+  fi
   export VENKY_QA_SIMULATOR="$id"
   check live_booted_simulator_answers_every_call
   check live_agent_loop_sees_points_and_acts
