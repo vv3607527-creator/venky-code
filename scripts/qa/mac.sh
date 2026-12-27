@@ -43,15 +43,20 @@ func exercise(_ app: NSRunningApplication) throws {
         }), let number = window["kCGWindowNumber"] as? Int else { throw QAError("Missing foreground window for application PID") }
         return number
     }
+    guard let source = CGEventSource(stateID:.hidSystemState) else { throw QAError("Input source unavailable") }
     func press(_ code: CGKeyCode, _ flags: CGEventFlags = []) throws {
-        for down in [true,false] {
+        func send(_ key: CGKeyCode, _ down: Bool, _ modifiers: CGEventFlags) throws {
             _ = try owner()
-            guard let e = CGEvent(keyboardEventSource:nil, virtualKey:code, keyDown:down) else { throw QAError("Key creation failed") }
-            e.flags = flags
-            e.postToPid(pid)
-            Thread.sleep(forTimeInterval: 0.10)
+            guard let e = CGEvent(keyboardEventSource:source, virtualKey:key, keyDown:down) else { throw QAError("Key creation failed") }
+            e.flags = modifiers
+            e.post(tap:.cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.12)
         }
-        Thread.sleep(forTimeInterval: 0.5)
+        if flags.contains(.maskCommand) { try send(55,true,.maskCommand) }
+        try send(code,true,flags)
+        try send(code,false,flags)
+        if flags.contains(.maskCommand) { try send(55,false,[]) }
+        Thread.sleep(forTimeInterval: 0.9)
     }
     func paste(_ value: String) throws {
         _ = try owner()
@@ -83,6 +88,7 @@ func exercise(_ app: NSRunningApplication) throws {
         throw QAError("No visible \(label)")
     }
     try press(53)
+    try verify("initial workspace", [["project","task","chat"]])
     try press(43,.maskCommand)
     try verify("Settings", [["settings","general"],["appearance","providers","skills","updates","keyboard shortcuts"]])
     try press(53)
