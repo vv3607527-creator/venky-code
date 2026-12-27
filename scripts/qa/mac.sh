@@ -83,14 +83,21 @@ func exercise(_ app: NSRunningApplication) throws {
                 print("Verified \(label) in owned Mac window")
                 return
             }
-            for word in ["settings","general","agent","project","terminal","folder","command","welcome","browse","open","task","chat"] where words.contains(word) { print("Landmark:",word) }
+            for word in ["settings","general","agent","project","terminal","folder","command","welcome","browse","open","task","chat","palette","go to anything","appearance","search","new task","open project","keyboard"] where words.contains(word) { print("Landmark:",word) }
         }
         throw QAError("No visible \(label)")
     }
     try press(53)
     try verify("initial workspace", [["project","task","chat"]])
-    try press(43,.maskCommand)
-    try verify("Settings", [["settings","general"],["appearance","providers","skills","updates","keyboard shortcuts"]])
+    // Report Settings separately. A failed keyboard check still fails this job.
+    var settingsFailure: Error?
+    do {
+        try press(43,.maskCommand)
+        try verify("Settings", [["settings","general"],["appearance","providers","skills","updates","keyboard shortcuts"]])
+    } catch {
+        print("::error::Settings shortcut not confirmed:",error)
+        settingsFailure = error
+    }
     try press(53)
     try press(40,.maskCommand)
     try paste("Open project")
@@ -110,6 +117,7 @@ func exercise(_ app: NSRunningApplication) throws {
            let edit = try? String(contentsOfFile:fixture + "/fixture.txt", encoding:.utf8),
            git == " M fixture.txt\n", edit == "baseline\nnative\n" {
             print("Mac foreground keys, project selection, native terminal cwd, tracked edit and Git status verified")
+            if let failure = settingsFailure { throw failure }
             return
         }
     }
