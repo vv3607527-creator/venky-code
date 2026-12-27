@@ -198,6 +198,13 @@ PY
     if ((attempt < 3)); then sleep 35; fi
   done
   if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
+  # Pay the first AXe framework load before the mandatory checks.
+  # On a fresh three-core host the SpringBoard boot workload can linger.
+  sleep 35
+  warm=0
+  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
+  echo "AXe first load exit=$warm"
+  sleep 12
   probe inventory xcrun simctl list devices booted -j
   selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
@@ -218,7 +225,7 @@ PY
     probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
     [[ -s "$RUNNER_TEMP/readiness.png" ]] || failed=1
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
-    sleep 7
+    sleep 15
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
   fi
