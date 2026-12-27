@@ -31,10 +31,10 @@ PY
   fi
 }
 if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated || ${LAB:-} == sim-host-control || ${LAB:-} == sim-headless || ${LAB:-} == sim-duo-headless ) ]]; then
-  # Use the paired iOS 27.2 phone and Duo runtimes on this disposable host.
+  # Use the dedicated iOS 27.1 Duo runtime on this disposable host.
   if [[ $LAB == sim-headless || $LAB == sim-duo-headless ]]; then
-    export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
-    [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 27.2 unavailable'; exit 1; }
+    export DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer
+    [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 27.1 unavailable'; exit 1; }
   fi
   case "$QA_SIM_CASE" in
     live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
@@ -198,6 +198,12 @@ PY
     if ((attempt < 3)); then sleep 35; fi
   done
   if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
+  # Start CoreDevice discovery in advance on this new host, without
+  # replacing the required display, helper or screenshot checks.
+  pre=0
+  bounded 90 xcrun devicectl device info displays --device "$id" --json-output "$RUNNER_TEMP/discover.json" >/dev/null 2>&1 || pre=$?
+  echo "CoreDevice first enumeration exit=$pre"
+  sleep 80
   # Pay the first AXe framework load before the mandatory checks.
   # On a fresh three-core host the SpringBoard boot workload can linger.
   sleep 35
@@ -240,7 +246,19 @@ PY
   # The Rust resolver queries available devices. Verify that exact path,
   # including the selected UDID, after AXe and CoreDevice have launched.
   if [[ $family == duo ]]; then
-    sleep 75
+    # Sample while the post-boot load drains. These measurements are never
+    # substitutes for the two 20 second probes or the timed native assertions.
+    for pre in 1 2 3; do
+      sysctl vm.swapusage || true
+      uptime
+      began=$SECONDS
+      rc=0
+      bounded 70 xcrun simctl list devices available -j > "$RUNNER_TEMP/duo-inventory.json" || rc=$?
+      duration=$((SECONDS-began))
+      echo "Inventory warm-up $pre status=$rc duration=${duration}s"
+      if (( rc == 0 && duration < 6 )) && selected_booted "$RUNNER_TEMP/duo-inventory.json"; then break; fi
+      sleep 45
+    done
     for sample in 1 2; do
       label="resolver-$sample"
       started=$SECONDS
@@ -336,7 +354,19 @@ print(phones[-1]["udid"])')
   # The Rust resolver queries available devices. Verify that exact path,
   # including the selected UDID, after AXe and CoreDevice have launched.
   if [[ $family == duo ]]; then
-    sleep 75
+    # Sample while the post-boot load drains. These measurements are never
+    # substitutes for the two 20 second probes or the timed native assertions.
+    for pre in 1 2 3; do
+      sysctl vm.swapusage || true
+      uptime
+      began=$SECONDS
+      rc=0
+      bounded 70 xcrun simctl list devices available -j > "$RUNNER_TEMP/duo-inventory.json" || rc=$?
+      duration=$((SECONDS-began))
+      echo "Inventory warm-up $pre status=$rc duration=${duration}s"
+      if (( rc == 0 && duration < 6 )) && selected_booted "$RUNNER_TEMP/duo-inventory.json"; then break; fi
+      sleep 45
+    done
     for sample in 1 2; do
       label="resolver-$sample"
       started=$SECONDS
