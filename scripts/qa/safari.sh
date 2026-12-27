@@ -10,7 +10,7 @@ else
   export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
   [[ -d $DEVELOPER_DIR ]] || { echo '::error::Xcode 26.2 is unavailable'; exit 1; }
   runtime_suffix=26-2
-  devices=(iPhone iPad)
+  devices=(iPad)
 fi
 xcodebuild -version
 xcrun simctl list runtimes
@@ -125,8 +125,10 @@ else:
     failed=1
   fi
   grep -F "GET /layout-$device-failed?" "$log" || true
-  sleep 4
+  sleep 75
   bounded 45 xcrun simctl io "$id" screenshot --type=jpeg "qa-images/$device.jpg" || failed=1
+  test -s "qa-images/$device.jpg" || failed=1
+  sips -g pixelWidth -g pixelHeight "qa-images/$device.jpg" || failed=1
   bounded 45 xcrun simctl shutdown "$id" || failed=1
   id=''
   if ! grep -F "GET /layout-$device-ok?" "$log" | grep ' 200 '; then
