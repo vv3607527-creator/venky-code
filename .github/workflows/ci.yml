@@ -245,7 +245,14 @@ jobs:
           npm ci --no-audit
           npx --no-install expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain
+          if ! ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            if grep -Eqi 'foojay-resolver-convention|Could not resolve.*plugin|Could not GET|Read timed out|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout' "$RUNNER_TEMP/gradle.log"; then
+              echo "::warning::Transient Gradle plugin resolution failure detected; retrying assembleRelease once"
+              ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain
+            else
+              exit 1
+            fi
+          fi
       - name: Boot emulator, install, exercise and uninstall
         timeout-minutes: 15
         env:
