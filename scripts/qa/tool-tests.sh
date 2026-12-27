@@ -31,7 +31,11 @@ PY
   fi
 }
 if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone-isolated || ${LAB:-} == sim-host-control || ${LAB:-} == sim-headless || ${LAB:-} == sim-duo-headless ) ]]; then
-  # One case per new hosted runner and fresh simulator.
+  # Use the paired iOS 27.2 phone and Duo runtimes on this disposable host.
+  if [[ $LAB == sim-headless || $LAB == sim-duo-headless ]]; then
+    export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+    [[ -d "$DEVELOPER_DIR" ]] || { echo '::error::Xcode 27.2 unavailable'; exit 1; }
+  fi
   case "$QA_SIM_CASE" in
     live_booted_simulator_answers_every_call|live_agent_loop_sees_points_and_acts) family=phone ;;
     live_duo_folds_shows_both_displays_and_taps_the_inner_one|live_duo_taps_by_label_and_point_on_the_inner_display) family=duo ;;
@@ -132,7 +136,10 @@ PY
   }
   trap cleanup EXIT
   # Boot before displaying the device, so GUI launch does not race CoreSimulator boot.
-  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
+  if ! bounded 420 xcrun simctl bootstatus "$id" -b; then
+    echo '::error::Device boot failed before readiness checks'
+    exit 1
+  fi
   # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
   # Launch the UI that is actually installed and preserve the real simctl test
   # even when GUI activation is unavailable.
@@ -166,7 +173,33 @@ PY
       failed=1
     fi
   }
+  # First boot may complete long before the device services are responsive.
+  # Warm-up is outside all application measurements and never replaces a probe.
+  echo 'Letting post-boot services settle before the independent readiness checks'
+  sleep 90
+  selected_booted() {
+    python3 - "$id" "$1" <<'PY'
+import json,sys
+devices=json.load(open(sys.argv[2]))['devices']
+sys.exit(0 if any(d['udid']==sys.argv[1] and d['state']=='Booted' for ds in devices.values() for d in ds) else 1)
+PY
+  }
+  ready=false
+  for attempt in 1 2 3; do
+    start=$SECONDS
+    state=0
+    bounded 60 xcrun simctl list devices booted -j >"$RUNNER_TEMP/settle.json" || state=$?
+    elapsed=$((SECONDS-start))
+    echo "SIMULATOR_SETTLE attempt=$attempt exit=$state duration=${elapsed}s"
+    if ((state == 0 && elapsed < 20)) && selected_booted "$RUNNER_TEMP/settle.json"; then
+      ready=true
+      break
+    fi
+    if ((attempt < 3)); then sleep 35; fi
+  done
+  if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
   probe inventory xcrun simctl list devices booted -j
+  selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
   if [[ $family == duo ]]; then
     # Duo exposes two display targets. A bare screenshot is rejected as ambiguous.
@@ -185,9 +218,11 @@ PY
     probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
     [[ -s "$RUNNER_TEMP/readiness.png" ]] || failed=1
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
+    sleep 7
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
   fi
+  sleep 3
   probe accessibility axe describe-ui --udid "$id"
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
