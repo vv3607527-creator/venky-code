@@ -29,6 +29,7 @@ jobs:
             ['fedora','ubuntu-24.04','linux-x86_64','x86_64','fedora:44']
           ]
           const lane = process.env.LANE
+          if (!['linux-ui', 'linux-ui-x64', 'fedora', 'debian'].includes(lane)) throw Error('Linux QA branch only')
           const include = rows.filter(([id,,,,image]) => lane === id || (lane === 'windows-ui-x64' && id === 'windows') || (lane === 'windows-ui-arm' && id === 'windows-arm') || (lane === 'windows-ui' && id.startsWith('windows')) || ((lane === 'linux-ui-x64' || lane === 'linux-x64-final') && id === 'linux') || (lane === 'linux-ui' && (id.startsWith('linux') || image)) || lane === 'candidate' || ((lane === 'desktop' || lane === 'desktop-final' || lane === 'qa-packages') && !image))
             .map(([id,os,target,arch,image]) => ({id,os,target,arch,image:image||'',reuse:lane==='linux-ui-x64'||lane==='linux-ui'||lane==='candidate'||!!image}))
           if (!include.length) throw Error('Unknown lane')
@@ -45,7 +46,7 @@ jobs:
       EXPECTED_ARCH: ${{ matrix.arch }}
       RELEASE_TARGET: ${{ matrix.target }}
       QA_LABEL: ${{ matrix.id }}
-      QA_ATSPI_FALLBACK: ${{ inputs.lane == 'linux-x64-final' }}
+      QA_ATSPI_FALLBACK: ${{ matrix.id == 'linux' }}
       QA_INTERACT: ${{ matrix.reuse || inputs.lane == 'linux-x64-final' || inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui') }}
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') || inputs.lane == 'desktop-final' && startsWith(matrix.id, 'windows') }}
       QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && (inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui')) && '49220' || '' }}
@@ -67,25 +68,45 @@ jobs:
         id: version
         shell: bash
         run: echo "version=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
-      # Reuse lanes intentionally pin the verified 0.3.52 release run (d6bc940);
-      # update run-id, SHA and artifact prefix when refreshing the baseline or
-      # after the 14-day artifact retention window expires.
+      # Isolated 0.3.54 interaction run. Check the exact producer, not unrelated
+      # platform jobs in the same workflow. Check the AppImage again before use.
       - if: matrix.reuse
-        name: Check trusted candidate provenance
+        name: Verify native Linux package producer
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           test "$GITHUB_REPOSITORY" = vv3607527-creator/venky-code
-          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/50429187099 --jq '[.head_sha,.conclusion,.path]|join(" ")')" = 'd6bc940ff6137db68a2b67f2c495d2590ed6f244 success .github/workflows/release.yml'
-          echo "Testing [0.3.52 at d6bc940](https://github.com/$GITHUB_REPOSITORY/actions/runs/50429187099), not a fresh build." >> "$GITHUB_STEP_SUMMARY"
+          case "$EXPECTED_ARCH" in
+            x86_64) job=161171267703 ;;
+            aarch64) job=161171267721 ;;
+            *) exit 1 ;;
+          esac
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" --jq '[.run_id,.head_sha,.conclusion]|join(" ")')" = '52122760369 61c16e0a0b4238acb99977ad420914b9fb15e183 success'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52122760369" --jq '[.event,.path]|join(" ")')" = 'workflow_dispatch .github/workflows/ci.yml'
       - if: matrix.reuse
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          run-id: 50429187099
+          run-id: 52122760369
           github-token: ${{ github.token }}
-          name: venky-0.3.52-${{ matrix.target }}
+          name: qa-package-${{ matrix.target }}
           path: assets
+      - if: matrix.reuse
+        name: Check source, architecture and pinned AppImage SHA-256
+        shell: bash
+        working-directory: assets
+        run: |
+          set -euo pipefail
+          grep -Fx 'source_commit=61c16e0a0b4238acb99977ad420914b9fb15e183' provenance.txt
+          grep -Fx "target=linux-$EXPECTED_ARCH" provenance.txt
+          case "$EXPECTED_ARCH" in
+            x86_64) hash=3b2046f82b33bef1d1eeb398eb9e5796cca559198aab5b837f2dcbbb2d12596f ;;
+            aarch64) hash=a3ce840fc2697aa3beb5e31a1376f2f659f9a33210431e7a6d0d10a0fcf2c73d ;;
+            *) exit 1 ;;
+          esac
+          echo "$hash  VENKY-Linux-$EXPECTED_ARCH.AppImage" | sha256sum --check -
+          echo "Testing verified $EXPECTED_ARCH AppImage from [61c16e0](https://github.com/$GITHUB_REPOSITORY/actions/runs/52122760369)." >> "$GITHUB_STEP_SUMMARY"
       - if: runner.os == 'Linux' && !matrix.image
         name: Install Linux runtime and headers
         run: |
