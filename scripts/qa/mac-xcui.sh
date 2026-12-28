@@ -63,7 +63,12 @@ main=obj('PBXGroup',sourceTree='<group>',children=sources+[group])
 proj=obj('PBXProject',attributes={'TargetAttributes':{tests:{'TestTargetID':app}}},buildConfigurationList=configs(dict(SDKROOT='macosx',MACOSX_DEPLOYMENT_TARGET='15.0',CLANG_ENABLE_MODULES='YES')),mainGroup=main,productRefGroup=group,projectDirPath='',projectRoot='',developmentRegion='en',knownRegions=['en','Base'],compatibilityVersion='Xcode 14.0',targets=[app,tests])
 proxy=obj('PBXContainerItemProxy',containerPortal=proj,proxyType=1,remoteGlobalIDString=app,remoteInfo='KeyboardControl')
 objects[tests]['dependencies']=[obj('PBXTargetDependency',target=app,targetProxy=proxy)]
-(root/'project.pbxproj').write_text(json.dumps(dict(archiveVersion=1,objectVersion=56,classes={},objects=objects,rootObject=proj)))
+def openstep(value):
+    if isinstance(value,dict):
+        return "{\n"+"".join(str(k)+" = "+openstep(v)+";\n" for k,v in value.items())+"}"
+    if isinstance(value,list): return "("+"".join(openstep(v)+"," for v in value)+")"
+    return json.dumps(str(value))
+(root/'project.pbxproj').write_text('// !$*UTF8*$!\n'+openstep(dict(archiveVersion=1,objectVersion=56,classes={},objects=objects,rootObject=proj))+'\n')
 def ref(key):
     n=objects[key]
     return '<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="'+key+'" BuildableName="'+objects[n['productReference']]['path']+'" BlueprintName="'+n['name']+'" ReferencedContainer="container:Probe.xcodeproj"/>'
@@ -75,10 +80,12 @@ entries=''.join('<BuildActionEntry buildForTesting="YES" buildForRunning="YES" b
 <LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0">{ref(app)}</BuildableProductRunnable></LaunchAction>
 </Scheme>''')
 PY
-plutil -convert xml1 Probe.xcodeproj/project.pbxproj
+plutil -lint Probe.xcodeproj/project.pbxproj
+xcodebuild -list -project Probe.xcodeproj
 status=0
 xcodebuild test -project Probe.xcodeproj -scheme Probe -derivedDataPath "$probe/dd" -destination 'platform=macOS' -parallel-testing-enabled NO -maximum-test-execution-time-allowance 160 -test-timeouts-enabled YES > "$probe/xcode.log" 2>&1 || status=$?
-grep -Ei 'error:|test case|verification|PROBE_STAGE|executed [0-9]+ test|TEST (SUCCEEDED|FAILED)|accessibility permission|unable to launch|failed to start|testing failed' "$probe/xcode.log" | cut -c1-360 | tail -n 55 || true
+if (( status )); then head -n 16 "$probe/xcode.log" | cut -c1-300; fi
+grep -Ei 'error:|crashed|assertion failure|exception|test case|verification|PROBE_STAGE|executed [0-9]+ test|TEST (SUCCEEDED|FAILED)|accessibility permission|unable to launch|failed to start|testing failed' "$probe/xcode.log" | cut -c1-360 | tail -n 55 || true
 if (( status )); then exit "$status"; fi
 grep -F 'PROBE_STAGE control passed' "$probe/xcode.log"
 grep -F 'PROBE_STAGE terminal and Git passed' "$probe/xcode.log"
