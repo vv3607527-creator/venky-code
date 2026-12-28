@@ -29,6 +29,20 @@ if [[ ${QA_DISTRIBUTION_DETAILS:-false} == true ]]; then
   fi
   if command -v syspolicy_check >/dev/null; then
     syspolicy_check distribution "$app" || echo 'Distribution assessment rejected'
+    # Never run the control. Compare the read-only policy diagnostic against a minimal development binary.
+    control="$RUNNER_TEMP/PolicyControl.app"
+    mkdir -p "$control/Contents/MacOS"
+    printf 'int main(void){return 0;}\n' | xcrun clang -x c - -o "$control/Contents/MacOS/PolicyControl"
+    python3 - "$control/Contents/Info.plist" <<'PY'
+import plistlib,sys
+plist=dict(CFBundleExecutable="PolicyControl",CFBundleIdentifier="invalid.example.policycontrol",CFBundleName="PolicyControl",CFBundleVersion="1",CFBundleShortVersionString="1.0",CFBundlePackageType="APPL")
+with open(sys.argv[1],"wb") as f: plistlib.dump(plist,f)
+PY
+    codesign --force -s - --options runtime "$control"
+    codesign --verify --strict --deep "$control"
+    echo 'Start policy control (no application code or assets)'
+    syspolicy_check distribution "$control" || echo 'Control rejected'
+    echo 'End policy control'
   fi
 fi
 developer=no

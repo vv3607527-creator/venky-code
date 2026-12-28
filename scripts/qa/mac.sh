@@ -110,9 +110,37 @@ func exercise(_ app: NSRunningApplication) throws {
         guard let win = windows.first(where: { $0["kCGWindowNumber"] as? Int == number }),
               let r = rect(win) else { throw QAError("Workspace bounds unavailable") }
         let p = CGPoint(x:r.minX + r.width*box.midX, y:r.minY + r.height*(1-box.midY))
-        guard r.insetBy(dx:20,dy:45).contains(p),
-              windows.first(where:{ (rect($0)?.contains(p) ?? false) && ($0["kCGWindowAlpha"] as? Double ?? 1) > 0 })?["kCGWindowNumber"] as? Int == number
-              else { throw QAError("Workspace heading is occluded") }
+        guard r.insetBy(dx:20,dy:45).contains(p) else { throw QAError("Heading is outside the content bounds") }
+        let system = AXUIElementCreateSystemWide()
+        func hit() -> Bool {
+            let stack = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String:Any]] ?? []
+            let covering = stack.filter { (rect($0)?.contains(p) ?? false) && ($0["kCGWindowAlpha"] as? Double ?? 1) > 0 }
+            for item in covering.prefix(5) {
+                let ownerName = item["kCGWindowOwnerName"] as? String ?? "unknown"
+                print("At heading:",ownerName,"layer",item["kCGWindowLayer"] as? Int ?? -1,"target",item["kCGWindowNumber"] as? Int == number)
+            }
+            var item: AXUIElement?
+            var hitPID: pid_t = 0
+            let err = AXUIElementCopyElementAtPosition(system,Float(p.x),Float(p.y),&item)
+            if let item { AXUIElementGetPid(item,&hitPID) }
+            print("AX hit result",err.rawValue,"owned",hitPID == pid,"focus",focusedRole())
+            let direct = covering.first?["kCGWindowNumber"] as? Int == number
+            return direct && (hitPID == pid || hitPID == 0)
+        }
+        let session = CGSessionCopyCurrentDictionary() as? [String:Any] ?? [:]
+        let locked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
+        let onConsole = session["kCGSSessionOnConsoleKey"] as? Bool
+        print("Session locked",locked,"on console",String(describing:onConsole),"active app",app.isActive)
+        let clear = hit()
+        guard !locked, onConsole != false else { throw QAError("Graphical login unavailable") }
+        if !clear {
+            guard let raw = ax(target,"AXFocusedWindow"), CFGetTypeID(raw) == AXUIElementGetTypeID() else { throw QAError("App lacks a focused window") }
+            _ = try owner()
+            let status = AXUIElementPerformAction(raw as! AXUIElement, kAXRaiseAction as CFString)
+            print("Raise app window result",status.rawValue)
+            RunLoop.current.run(until:Date(timeIntervalSinceNow:2))
+            guard hit() else { throw QAError("Heading remains occluded") }
+        }
         for type in [CGEventType.leftMouseDown, .leftMouseUp] {
             guard try owner() == number, let e = CGEvent(mouseEventSource:source,mouseType:type,mouseCursorPosition:p,mouseButton:.left) else { throw QAError("Lost owned workspace") }
             e.setIntegerValueField(.mouseEventClickState, value:1)
