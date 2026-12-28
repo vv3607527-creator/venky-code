@@ -33,10 +33,11 @@ func exercise(_ app: NSRunningApplication) throws {
     print("Preflight AX=\(trusted), post=\(input), capture=\(capture)")
     guard trusted && input && capture else { throw QAError("Hosted session lacks input or capture permission") }
     app.activate(options: [])
-    Thread.sleep(forTimeInterval: 1)
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
     func owner() throws -> Int {
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.04))
         let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String:Any]] ?? []
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+        guard app.isActive, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               !app.isTerminated, let window = windows.first(where: {
             let box = $0["kCGWindowBounds"] as? [String:Any]
             return $0["kCGWindowOwnerPID"] as? Int32 == pid && $0["kCGWindowLayer"] as? Int == 0 && (box?["Width"] as? Int ?? 0) > 480
@@ -85,6 +86,7 @@ func exercise(_ app: NSRunningApplication) throws {
             e.postToPid(pid)
             Thread.sleep(forTimeInterval: 0.12)
         }
+        guard let win = ax(target,"AXFocusedWindow"), CFGetTypeID(win) == AXUIElementGetTypeID() else { throw QAError("No focused application window") }
         print("Targeted key",code,"command",flags.contains(.maskCommand),"focus",focusedRole())
         try send(code,true,flags)
         try send(code,false,flags)
@@ -124,8 +126,16 @@ func exercise(_ app: NSRunningApplication) throws {
             let err = AXUIElementCopyElementAtPosition(system,Float(p.x),Float(p.y),&item)
             if let item { AXUIElementGetPid(item,&hitPID) }
             print("AX hit result",err.rawValue,"owned",hitPID == pid,"focus",focusedRole())
-            let direct = covering.first?["kCGWindowNumber"] as? Int == number
-            return direct && (hitPID == pid || hitPID == 0)
+            // The Dock's layer 20 spans the desktop on these hosted images.
+            // Require the actual hit in the owned app and the first normal window.
+            let normal = covering.first(where: { $0["kCGWindowLayer"] as? Int == 0 })
+            guard normal?["kCGWindowNumber"] as? Int == number, err == .success,
+                  let systemHit = item, app.isActive, hitPID == pid else { return false }
+            var appHit: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(target,Float(p.x),Float(p.y),&appHit) == .success,
+                  let appHit else { return false }
+            print("Both hit tests agree",CFEqual(systemHit,appHit))
+            return CFEqual(systemHit,appHit)
         }
         let session = CGSessionCopyCurrentDictionary() as? [String:Any] ?? [:]
         let locked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
@@ -193,6 +203,7 @@ func exercise(_ app: NSRunningApplication) throws {
         settingsFailure = error
     }
     try press(53)
+    try verify("workspace after Escape", [["choose a project","open a project"]])
     try press(40,.maskCommand)
     try verify("command palette", [["go to anything","search tasks and commands","to navigate"]])
     try paste("Open project")
@@ -245,7 +256,7 @@ for _ in 0..<40 {
     do { try exercise(app) } catch { print("::error::Mac keyboard QA failed",error); status = 5 }
     guard app.terminate() else { exit(3) }
     for _ in 0..<20 {
-        Thread.sleep(forTimeInterval: 0.5)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
         if app.isTerminated { print("Normal termination observed"); exit(status) }
     }
     exit(4)
