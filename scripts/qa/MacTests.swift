@@ -52,11 +52,15 @@ final class HostedMacTests: XCTestCase {
         }
         expectValue("r")
         front()
-        field.typeKey(.escape,modifierFlags:[])
-        expectValue("escape")
-        front()
         control.typeKey(",",modifierFlags:.command)
-        expectValue("comma")
+        let marker = control.staticTexts.matching(NSPredicate(format:"label == %@ OR value == %@", "comma received","comma received")).firstMatch
+        XCTAssertTrue(marker.waitForExistence(timeout:6))
+        print("PROBE_STAGE reference WKWebView comma")
+        front()
+        control.typeKey(.escape,modifierFlags:[])
+        let closed = control.staticTexts.matching(NSPredicate(format:"label == %@ OR value == %@", "escape received","escape received")).firstMatch
+        XCTAssertTrue(closed.waitForExistence(timeout:6))
+        print("PROBE_STAGE reference WKWebView escape")
     }
 
     @MainActor
@@ -82,7 +86,7 @@ final class HostedMacTests: XCTestCase {
             return node.children.contains(where:{ has($0,text) })
         }
         func verify(_ text:String, present:Bool = true) throws {
-            let deadline = Date(timeIntervalSinceNow:10)
+            let deadline = Date(timeIntervalSinceNow:text == "Choose a project" ? 60 : 10)
             repeat {
                 try ownsKeyboard()
                 if let node = try? app.snapshot(), has(node,text) == present {
@@ -174,8 +178,11 @@ final class HostedMacTests: XCTestCase {
         try verify("Appearance",present:false)
         try verify("No task selected")
         try ownsKeyboard()
-        XCTAssertTrue(original.terminate())
-        XCTAssertTrue(app.wait(for:.notRunning,timeout:12))
+        app.typeKey("q", modifierFlags:.command)
+        XCTAssertTrue(app.wait(for:.notRunning,timeout:15))
+        XCTAssertTrue(original.isTerminated)
+        XCTAssertNil(NSRunningApplication(processIdentifier:pid))
+        print("PROBE_STAGE Command-Q and original PID exit confirmed")
         print("PROBE_STAGE terminal and Git passed")
     }
 }

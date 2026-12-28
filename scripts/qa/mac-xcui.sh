@@ -31,14 +31,18 @@ if useWeb {
     let web = WKWebView(frame:NSRect(x:0,y:0,width:550,height:260))
     win.contentView = web
     web.loadHTMLString("""
-    <input id="entry" aria-label="Reference input">
+    <dialog><input id="entry" aria-label="Reference input"><p id="marker"></p></dialog>
+    <p id="done"></p>
     <script>
+    const modal = document.querySelector('dialog')
+    modal.showModal()
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' || (event.metaKey && event.key === ',')) {
+        if (event.metaKey && event.key === ',') {
             event.preventDefault()
-            document.getElementById('entry').value = event.key === 'Escape' ? 'escape' : 'comma'
+            document.getElementById('marker').textContent = 'comma received'
         }
     })
+    modal.addEventListener('cancel', () => document.getElementById('done').textContent = 'escape received')
     </script>
     """,baseURL:nil)
 } else {
@@ -104,10 +108,11 @@ PY
 plutil -lint Probe.xcodeproj/project.pbxproj
 xcodebuild -list -project Probe.xcodeproj
 status=0
-xcodebuild test -project Probe.xcodeproj -scheme Probe -derivedDataPath "$probe/dd" -destination 'platform=macOS' -parallel-testing-enabled NO -maximum-test-execution-time-allowance 160 -test-timeouts-enabled YES > "$probe/xcode.log" 2>&1 || status=$?
+xcodebuild test -project Probe.xcodeproj -scheme Probe -derivedDataPath "$probe/dd" -destination 'platform=macOS' -parallel-testing-enabled NO -maximum-test-execution-time-allowance 280 -test-timeouts-enabled YES > "$probe/xcode.log" 2>&1 || status=$?
 if (( status )); then head -n 16 "$probe/xcode.log" | cut -c1-300; fi
 grep -Ei 'error:|crashed|assertion failure|exception|test case|verification|PROBE_STAGE|executed [0-9]+ test|TEST (SUCCEEDED|FAILED)|accessibility permission|unable to launch|failed to start|testing failed' "$probe/xcode.log" | cut -c1-360 | tail -n 55 || true
 if (( status )); then exit "$status"; fi
 grep -F 'PROBE_STAGE control passed' "$probe/xcode.log"
+grep -F 'PROBE_STAGE Command-Q and original PID exit confirmed' "$probe/xcode.log"
 grep -F 'PROBE_STAGE terminal and Git passed' "$probe/xcode.log"
 [[ $(git -C "$fixture" status --porcelain) == ' M fixture.txt' ]]

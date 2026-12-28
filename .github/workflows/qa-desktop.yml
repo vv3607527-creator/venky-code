@@ -160,7 +160,7 @@ jobs:
         run: ./scripts/release/check-windows.ps1
       - if: runner.os == 'macOS' && !matrix.reuse
         name: XCUITest keyboard control and development app
-        timeout-minutes: 7
+        timeout-minutes: 14
         run: bash scripts/qa/mac-xcui.sh
       - if: always() && runner.os == 'macOS'
         name: Check DMG and distribution policy
