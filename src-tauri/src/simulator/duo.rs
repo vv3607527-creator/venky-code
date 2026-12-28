@@ -304,6 +304,10 @@ impl LatestWins {
     }
 }
 
+fn crosses_displays(from: Pose, to: Pose) -> bool {
+    display_for(from) != display_for(to)
+}
+
 /// Move the hinge from `from` to `to`, then wait until the matching display is active.
 /// Returns the displays as last read, so callers need not ask `devicectl` again, or
 /// `None` when `overtaken` says a newer fold is waiting, which then does the waiting.
@@ -313,8 +317,27 @@ pub fn fold(udid: &str, from: Pose, to: Pose, overtaken: &dyn Fn() -> bool) -> R
     let wanted = to != Pose::Closed;
     let last = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(u, _)| u == udid).map(|(_, at)| *at);
     std::thread::sleep(last.map_or(Duration::ZERO, |at| SETTLE.saturating_sub(at.elapsed())));
-    sweep(from.degrees(), to.degrees())?;
-    let switched = match wait(udid, wanted, RETRY_AFTER, overtaken) {
+    // Start CoreDevice discovery while the simulator helper is still running.
+    // Only a confirmed *different* display can satisfy the early check. If
+    // the first sample is stale, continue polling within the same retry budget.
+    let (sample, remaining) = if crosses_displays(from, to) {
+        std::thread::scope(|scope| -> Result<_, String> {
+            let reader = scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(450));
+                displays_with_timeout(udid, RETRY_AFTER)
+            });
+            sweep(from.degrees(), to.degrees())?;
+            let swept = Instant::now();
+            let list = reader.join().map_err(|_| "Duo display reader stopped.".to_string())?.ok();
+            let confirmed = list.filter(|ds| active(ds).map(|d| d.inner) == Some(wanted));
+            Ok((confirmed, RETRY_AFTER.saturating_sub(swept.elapsed())))
+        })?
+    } else {
+        sweep(from.degrees(), to.degrees())?;
+        (None, RETRY_AFTER)
+    };
+    if overtaken() { return Ok(None); }
+    let switched = match sample.map(Some).or_else(|| wait(udid, wanted, remaining, overtaken)) {
         Some(done) => done,
         None => {
             #[cfg(test)]
@@ -423,6 +446,14 @@ mod tests {
         }
         assert_eq!(sweep_seconds(Pose::Book.degrees(), Pose::Open.degrees()), SWEEP_SECONDS);
     }
+    #[test]
+    fn early_display_confirmation_requires_a_change_of_screen() {
+        assert!(crosses_displays(Pose::Closed, Pose::Book));
+        assert!(crosses_displays(Pose::Open, Pose::Closed));
+        assert!(!crosses_displays(Pose::Book, Pose::Open));
+        assert!(!crosses_displays(Pose::Closed, Pose::Closed));
+    }
+
     #[test]
     fn poses_pick_their_display_and_the_device_wins_over_the_record() {
         assert_eq!(display_for(Pose::Closed), "primary");
