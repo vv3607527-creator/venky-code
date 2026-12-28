@@ -16,7 +16,47 @@ final class HostedMacTests: XCTestCase {
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "invalid.example.KeyboardControl")
         field.typeKey("r",modifierFlags:[])
         XCTAssertEqual(field.value as? String, "r")
+        field.typeKey("r",modifierFlags:.shift)
+        XCTAssertEqual(field.value as? String,"rR")
         print("PROBE_STAGE control passed")
+    }
+
+    @MainActor
+    func testWebControl() throws {
+        continueAfterFailure = false
+        let control = XCUIApplication()
+        control.launchArguments = ["--qa-web"]
+        control.launch()
+        defer { control.terminate() }
+        XCTAssertTrue(control.wait(for:.runningForeground,timeout:12))
+        func front() {
+            XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "invalid.example.KeyboardControl")
+            XCTAssertEqual(control.state,.runningForeground)
+        }
+        let field = control.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout:10))
+        front()
+        field.click()
+        front()
+        field.typeKey("r",modifierFlags:[])
+        func expectValue(_ value:String) {
+            for _ in 0..<12 {
+                front()
+                if field.value as? String == value {
+                    print("PROBE_STAGE reference WKWebView",value)
+                    return
+                }
+                Thread.sleep(forTimeInterval:0.25)
+            }
+            XCTFail("Missing reference WKWebView event "+value)
+        }
+        expectValue("r")
+        front()
+        field.typeKey(.escape,modifierFlags:[])
+        expectValue("escape")
+        front()
+        control.typeKey(",",modifierFlags:.command)
+        expectValue("comma")
     }
 
     @MainActor
@@ -70,15 +110,25 @@ final class HostedMacTests: XCTestCase {
         }
         try verify("Choose a project")
         try ownsKeyboard()
-        let heading = app.staticTexts.matching(NSPredicate(format:"label == %@ OR value == %@", "Choose a project","Choose a project")).firstMatch
-        if heading.exists && heading.isHittable { heading.click() }
+        // Establish native input inside the web content before exercising shortcuts.
+        let choices = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@ OR title CONTAINS[c] %@", "Open a project", "Open a project"))
+        let open = choices.count > 0 ? choices.firstMatch : app.descendants(matching:.any)["Open a project"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout:6))
         try ownsKeyboard()
-        app.typeKey(",", modifierFlags:.command)
-        try verify("General")
-        try verify("Appearance")
+        XCTAssertTrue(open.isHittable)
+        open.click()
+        try verify("Project folder")
+        let entry = app.textFields.firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout:6))
         try ownsKeyboard()
-        app.typeKey(.escape, modifierFlags:[])
-        try verify("Appearance",present:false)
+        entry.click()
+        try ownsKeyboard()
+        entry.typeKey("r",modifierFlags:[])
+        try confirmed(entry,"r")
+        print("PROBE_STAGE VENKY plain key received")
+        try ownsKeyboard()
+        entry.typeKey(.escape, modifierFlags:[])
+        try verify("Project folder",present:false)
         try verify("Choose a project")
         try ownsKeyboard()
         app.typeKey("k", modifierFlags:.command)
@@ -111,6 +161,19 @@ final class HostedMacTests: XCTestCase {
         }
         XCTAssertEqual(try String(contentsOfFile:path,encoding:.utf8)," M fixture.txt\n")
         XCTAssertEqual(try String(contentsOfFile:fixture+"/fixture.txt",encoding:.utf8),"baseline\nnative\n")
+        print("PROBE_STAGE terminal edit and porcelain confirmed")
+        try ownsKeyboard()
+        app.typeKey("j",modifierFlags:.command)
+        try verify("Terminal 1",present:false)
+        try ownsKeyboard()
+        app.typeKey(",", modifierFlags:.command)
+        try verify("General")
+        try verify("Appearance")
+        try ownsKeyboard()
+        app.typeKey(.escape, modifierFlags:[])
+        try verify("Appearance",present:false)
+        try verify("No task selected")
+        try ownsKeyboard()
         XCTAssertTrue(original.terminate())
         XCTAssertTrue(app.wait(for:.notRunning,timeout:12))
         print("PROBE_STAGE terminal and Git passed")

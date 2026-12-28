@@ -20,17 +20,35 @@ fi
 xcodebuild -version
 cat > main.swift <<'SWIFT'
 import AppKit
+import WebKit
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let win = NSWindow(contentRect:NSRect(x:0,y:0,width:550,height:260),styleMask:[.titled,.closable],backing:.buffered,defer:false)
 let field = NSTextField(frame:NSRect(x:50,y:110,width:440,height:28))
 field.setAccessibilityLabel("Test input")
-win.contentView?.addSubview(field)
+let useWeb = CommandLine.arguments.contains("--qa-web")
+if useWeb {
+    let web = WKWebView(frame:NSRect(x:0,y:0,width:550,height:260))
+    win.contentView = web
+    web.loadHTMLString("""
+    <input id="entry" aria-label="Reference input">
+    <script>
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' || (event.metaKey && event.key === ',')) {
+            event.preventDefault()
+            document.getElementById('entry').value = event.key === 'Escape' ? 'escape' : 'comma'
+        }
+    })
+    </script>
+    """,baseURL:nil)
+} else {
+    win.contentView?.addSubview(field)
+}
 win.title = "Synthetic Keyboard Control"
 win.isReleasedWhenClosed = false
 win.center()
 win.makeKeyAndOrderFront(nil)
-win.makeFirstResponder(field)
+if !useWeb { win.makeFirstResponder(field) }
 app.activate()
 app.run()
 SWIFT
