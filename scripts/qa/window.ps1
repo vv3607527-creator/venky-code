@@ -26,53 +26,16 @@ public static class VenkyWindow {
         }
     }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
-    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     public static uint ForegroundProcess() {
         GetWindowThreadProcessId(GetForegroundWindow(), out uint processId);
         return processId;
-    }
-    public static void Focus(IntPtr window) {
-        if (SetForegroundWindow(window) || GetForegroundWindow() == window) return;
-        uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), out _);
-        uint calling = GetCurrentThreadId();
-        if (foreground == 0 || calling == foreground || !AttachThreadInput(calling, foreground, true)) return;
-        try { SetForegroundWindow(window); }
-        finally { AttachThreadInput(calling, foreground, false); }
     }
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Point { public int X, Y; }
-    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
-    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
-    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
-    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
-    public static bool ClickOwnedTitleBar(IntPtr window) {
-        // Raise without asking Windows to grant focus. Only click if the desktop
-        // confirms the hit-tested point belongs to the test app.
-        const uint noMoveSizeActivate = 0x0013;
-        if (!GetCursorPos(out Point original) ||
-            !SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, noMoveSizeActivate)) return false;
-        try {
-            if (!GetWindowRect(window, out Rect bounds)) return false;
-            var point = new Point { X = bounds.Left + (bounds.Right - bounds.Left) / 2, Y = bounds.Top + 22 };
-            if (GetAncestor(WindowFromPoint(point), 2) != window || !SetCursorPos(point.X, point.Y) ||
-                GetAncestor(WindowFromPoint(point), 2) != window) return false;
-            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-            return true;
-        } finally {
-            SetCursorPos(original.X, original.Y);
-            SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, noMoveSizeActivate);
-        }
-    }
     [DllImport("user32.dll")]
     public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 }
@@ -101,14 +64,35 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.Application]::DoEvents()
     if (![Environment]::UserInteractive -or $Application.SessionId -eq 0 -or $Application.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) { throw 'No interactive test session. No input sent.' }
-    [VenkyWindow]::Focus($hwnd)
-    Start-Sleep -Seconds 1
-    if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true' -and [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
-        $clicked = [VenkyWindow]::ClickOwnedTitleBar($hwnd)
-        Write-Output "Owned window title-bar click delivered: $clicked"
-        Start-Sleep -Milliseconds 750
+    if ($env:QA_WINDOWS_KEYBOARD_ARM -ne 'true' -or $env:EXPECTED_ARCH -ne 'arm64') { throw 'ARM64 QA lane only' }
+    function Confirm-TestDesktop {
+        $Application.Refresh()
+        if ($Application.HasExited -or !$Application.Responding -or $Application.MainWindowHandle -ne $hwnd -or
+            ![ArmDesktop]::DesktopReady($hwnd, $Application.Id, $false)) {
+            throw 'Hosted app has no active input desktop. No further input sent.'
+        }
+    }
+    function Confirm-KeyboardOwner {
+        Confirm-TestDesktop
+        if ([VenkyWindow]::ForegroundProcess() -ne $Application.Id -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd -or
+            ![ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $false)) {
+            [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+            throw 'App does not own both foreground and keyboard focus. No further input sent.'
+        }
+    }
+    Write-Output "ARM64 desktop preflight. App session=$($Application.SessionId), probe session=$([Diagnostics.Process]::GetCurrentProcess().SessionId)"
+    [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+    if (![ArmDesktop]::DesktopReady($hwnd, $Application.Id, $true)) {
+        throw 'Hosted input desktop unavailable. No activation attempted or keyboard input sent.'
     }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
+        Confirm-TestDesktop
+        $granted = [VenkyWindow]::SetForegroundWindow($hwnd)
+        Write-Output "SetForegroundWindow granted=$granted"
+        Start-Sleep -Milliseconds 750
+    }
+    if (![ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $false)) {
+        Confirm-TestDesktop
         $request = Start-Job -ArgumentList ([long]$hwnd),$Application.Id -ScriptBlock {
             param([long]$Window,[int]$OwnerId)
             $ErrorActionPreference = 'Stop'
@@ -130,9 +114,20 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
             if (!(Wait-Job -Job $request -Timeout 10)) { Stop-Job -Job $request; throw 'Focus request timed out. No keys sent.' }
             $got = Receive-Job -Job $request
             Write-Output "Owned control focus confirmed: $got"
+            [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
             if (!$got) {throw 'Focus unavailable on owned control. No input sent.'}
         } finally { Remove-Job -Job $request -Force }
     }
+    # UI Automation focus is a separate condition from actual keyboard ownership.
+    $stable = 0
+    for ($i=0; $i -lt 15; $i++) {
+        if ([ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $false)) { $stable++ } else { $stable=0 }
+        if ($stable -ge 3) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    [void][ArmDesktop]::DesktopReady($hwnd, $Application.Id, $true)
+    [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+    if ($stable -lt 3) { throw 'Owned foreground keyboard focus did not stabilize. No input sent.' }
     $Application.Refresh()
     if ($Application.HasExited -or !$Application.Responding -or $Application.MainWindowHandle -ne $hwnd -or [VenkyWindow]::ForegroundProcess() -ne $Application.Id) { throw 'Foreground PID mismatch. No input sent.' }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
@@ -142,6 +137,7 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
         return
     }
     Write-Output "Owned window has foreground keyboard focus (PID $($Application.Id))"
+    Confirm-KeyboardOwner
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
@@ -171,6 +167,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         if ($Application.HasExited -or !$Application.Responding -or [VenkyWindow]::ForegroundProcess() -ne $Application.Id -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
             throw 'App lost focus before input'
         }
+        Confirm-KeyboardOwner
         [System.Windows.Forms.SendKeys]::SendWait($Keys)
     }
     function ConvertTo-SendKeysLiteral([string]$Value) {
@@ -253,6 +250,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     Start-Sleep -Seconds 1
     Send-VerifiedAppKeys 'Open project{ENTER}'
     Start-Sleep -Seconds 1
+    Confirm-KeyboardOwner
     Set-Clipboard -Value $fixture
     Send-VerifiedAppKeys '^v'
     Send-VerifiedAppKeys '{ENTER}'

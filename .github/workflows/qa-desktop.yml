@@ -9,7 +9,7 @@ permissions:
 jobs:
   keyboard:
     if: inputs.lane == 'windows-ui-arm' && github.event.repository.visibility == 'public'
-    runs-on: windows-11-arm
+    runs-on: windows-11-vs2026-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -42,4 +42,5 @@ jobs:
           $meta = Get-Content -LiteralPath assets/provenance.txt
           if ($meta -notcontains 'source_commit=61c16e0a0b4238acb99977ad420914b9fb15e183' -or $meta -notcontains 'target=windows-aarch64') { throw 'Unexpected package' }
           if ((Get-FileHash -LiteralPath assets/VENKY-Windows-arm64-setup.exe).Hash -ne '1081eb431c5fd244c525349f0dce0cc6648462ec246ab7cf5a551544230f2f0d') { throw 'Unexpected digest' }
+          Add-Type -Path ./scripts/qa/arm-desktop.cs
           ./scripts/release/check-windows.ps1

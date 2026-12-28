@@ -66,6 +66,10 @@ try {
             throw 'No responsive main window'
         }
         Write-Output "PID $($app.Id) main window $($app.MainWindowHandle) responding"
+        if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true') {
+            [void][ArmDesktop]::DesktopReady($app.MainWindowHandle, $app.Id, $true)
+            [void][ArmDesktop]::OwnsQueue($app.MainWindowHandle, $app.Id, $true)
+        }
     }
     if ($env:QA_CAPTURE -eq 'true') { & "$PSScriptRoot/../qa/window.ps1" -Application $app }
 } finally {
