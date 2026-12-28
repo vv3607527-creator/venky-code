@@ -70,6 +70,26 @@ public static class ArmDesktop {
         }
         return ready;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point p);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr info);
+    public static bool ClickVisibleControl(IntPtr app, int pid, int x, int y) {
+        var p = new Point { X=x, Y=y };
+        IntPtr root = GetAncestor(WindowFromPoint(p), 2);
+        GetWindowThreadProcessId(root, out uint owner);
+        Console.WriteLine($"Button hit-test root={root}, owner={Owner(owner)}, target root={app}");
+        if (root != app || owner != pid || !DesktopReady(app, pid, false) || !GetCursorPos(out var saved)) return false;
+        try {
+            if (!SetCursorPos(x,y) || !GetCursorPos(out var at) || at.X != x || at.Y != y) return false;
+            if (GetAncestor(WindowFromPoint(at), 2) != app || !DesktopReady(app, pid, false)) return false;
+            mouse_event(2,0,0,0,UIntPtr.Zero);
+            mouse_event(4,0,0,0,UIntPtr.Zero);
+            return true;
+        } finally { SetCursorPos(saved.X, saved.Y); }
+    }
     public static bool OwnsQueue(IntPtr window, int pid, bool report) {
         IntPtr foreground = GetForegroundWindow();
         GetWindowThreadProcessId(foreground, out uint foregroundPid);

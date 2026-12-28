@@ -118,6 +118,41 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
             if (!$got) {throw 'Focus unavailable on owned control. No input sent.'}
         } finally { Remove-Job -Job $request -Force }
     }
+    # Cloud-only: target the visible button in the app, never another window.
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    function Find-VenkyElement([string]$Name) {
+        Confirm-TestDesktop
+        $root = [Windows.Automation.AutomationElement]::FromHandle($hwnd)
+        if ($root.Current.ProcessId -ne $Application.Id) { throw 'App ownership changed' }
+        $match = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Name)
+        $item = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,$match)
+        if ($item -and !$item.Current.IsOffscreen -and $item.Current.IsEnabled) {return $item}
+        return $null
+    }
+    function Confirm-VenkyLandmark([string]$Name) {
+        for ($i=0;$i -lt 20;$i++) {
+            Confirm-KeyboardOwner
+            if ($null -ne (Find-VenkyElement $Name)) {Write-Output "Confirmed $Name";return}
+            Start-Sleep -Milliseconds 300
+        }
+        throw "Expected app control missing: $Name"
+    }
+    $clicked=$false
+    if (![ArmDesktop]::OwnsQueue($hwnd,$Application.Id,$false)) {
+        Confirm-TestDesktop
+        $item=Find-VenkyElement 'Open a project'
+        if (!$item -or $item.Current.ControlType -ne [Windows.Automation.ControlType]::Button) {throw 'No usable Open a project button'}
+        $bounds=$item.Current.BoundingRectangle
+        if ($bounds.IsEmpty -or $bounds.Width -lt 10 -or $bounds.Height -lt 10) {throw 'Button has no usable geometry'}
+        $x=[int]($bounds.Left+$bounds.Width/2)
+        $y=[int]($bounds.Top+$bounds.Height/2)
+        Confirm-TestDesktop
+        $clicked=[ArmDesktop]::ClickVisibleControl($hwnd,$Application.Id,$x,$y)
+        Write-Output "Visible button click delivered=$clicked"
+        if (!$clicked) {throw 'Button center not available to owned app. No keys sent.'}
+        Start-Sleep -Seconds 1
+    }
     # UI Automation focus is a separate condition from actual keyboard ownership.
     $stable = 0
     for ($i=0; $i -lt 15; $i++) {
@@ -154,10 +189,19 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
         return
     }
     Write-Output "Owned window has foreground keyboard focus (PID $($Application.Id))"
+    if ($clicked) {
+        Confirm-VenkyLandmark 'Project folder'
+        Confirm-KeyboardOwner
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 750
+        Confirm-VenkyLandmark 'Choose a project'
+    }
     Confirm-KeyboardOwner
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
+    Confirm-VenkyLandmark 'Back to the workspace'
+    Confirm-VenkyLandmark 'General'
     $second = [Drawing.Bitmap]::new($width,$height,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
     try {
         $graphics = [Drawing.Graphics]::FromImage($second)
@@ -263,9 +307,12 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         return
     }
     Send-VerifiedAppKeys '{ESC}'
+    Confirm-VenkyLandmark 'Choose a project'
     Send-VerifiedAppKeys '^k'
+    Confirm-VenkyLandmark 'Go to anything'
     Start-Sleep -Seconds 1
     Send-VerifiedAppKeys 'Open project{ENTER}'
+    Confirm-VenkyLandmark 'Project folder'
     Start-Sleep -Seconds 1
     Confirm-KeyboardOwner
     Set-Clipboard -Value $fixture
@@ -273,6 +320,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     Send-VerifiedAppKeys '{ENTER}'
     Start-Sleep -Seconds 4
     $before = @(Get-AppShellIds)
+    Confirm-VenkyLandmark 'No task selected'
     Send-VerifiedAppKeys '^j'
     $created = $false
     for ($attempt = 0; $attempt -lt 10; $attempt++) {
