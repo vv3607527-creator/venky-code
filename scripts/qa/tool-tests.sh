@@ -113,6 +113,21 @@ PY
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   if [[ $family == duo ]]; then
     cargo test --locked --manifest-path src-tauri/Cargo.toml --lib simulator:: -- --test-threads=1
+    # Select the exact executable Cargo produced. Avoid another Cargo graph
+    # traversal on a hot host between the readiness gates and the live test.
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json > "$RUNNER_TEMP/cargo-artifacts.jsonl"
+    test_exe=$(python3 - "$RUNNER_TEMP/cargo-artifacts.jsonl" <<'PY'
+import json,pathlib,sys
+events=[json.loads(l) for l in open(sys.argv[1])]
+matches={e["executable"] for e in events if e.get("reason")=="compiler-artifact" and e.get("executable") and e["profile"].get("test") and e["target"]["src_path"].endswith("/src/lib.rs")}
+if len(matches)!=1: sys.exit("Expected one native library test binary")
+p=pathlib.Path(matches.pop()).resolve(strict=True)
+if not p.is_relative_to(pathlib.Path("src-tauri/target").resolve()): sys.exit("Unexpected compilation path")
+print(p)
+PY
+)
+    test_id="simulator::duo::tests::$QA_SIM_CASE"
+    "$test_exe" --ignored --list --exact "$test_id" | grep -Fx "$test_id: test"
     sysctl hw.memsize vm.swapusage
     df -h "$RUNNER_TEMP"
     uptime
@@ -217,6 +232,21 @@ PY
   bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
   echo "AXe first load exit=$warm"
   sleep 12
+  if [[ $family == duo ]]; then
+    # Give first-boot background services time to finish on a 3-core VM.
+    # Stop settling after 10 minutes and leave every test deadline intact.
+    finish=$((SECONDS+600))
+    while (( SECONDS < finish )); do
+      if python3 - <<'PY'
+import os, sys
+n=os.getloadavg()[0]
+print("Post-boot 1-minute load",round(n,1))
+sys.exit(0 if n<20 else 1)
+PY
+      then break; fi
+      sleep 45
+    done
+  fi
   probe inventory xcrun simctl list devices booted -j
   selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
@@ -279,7 +309,11 @@ PY
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
   echo "Starting native Rust case $QA_SIM_CASE"
-  bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  if [[ $family == duo ]]; then
+    (cd src-tauri && bounded 480 "$test_exe" --ignored --exact "$test_id" --test-threads=1 --nocapture) 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  else
+    bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  fi
   grep -Eq '^test result: ok\. 1 passed' "$RUNNER_TEMP/sim-case.log" || failed=1
   exit "$failed"
 elif [[ $RUNNER_OS == macOS ]]; then
