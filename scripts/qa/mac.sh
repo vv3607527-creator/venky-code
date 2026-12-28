@@ -54,7 +54,9 @@ func exercise(_ app: NSRunningApplication) throws {
         guard let raw = ax(target,"AXFocusedUIElement"), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return "none" }
         return ax(raw as! AXUIElement,"AXRole") as? String ?? "unknown"
     }
+    var search: AXUIElement?
     func snapshot() -> [String] {
+        search = nil
         guard let win = ax(target,"AXFocusedWindow"), CFGetTypeID(win) == AXUIElementGetTypeID() else {
             print("No focused AX window in target")
             return []
@@ -68,7 +70,12 @@ func exercise(_ app: NSRunningApplication) throws {
             index += 1
             if let role = ax(node,"AXRole") as? String { roles.insert(role) }
             for key in ["AXTitle","AXDescription","AXValue","AXPlaceholderValue"] {
-                if let s = ax(node,key) as? String { names.append(s.lowercased()) }
+                if let s = ax(node,key) as? String {
+                    names.append(s.lowercased())
+                    if ax(node,"AXRole") as? String == "AXButton" && s.lowercased().hasPrefix("search") {
+                        search = node
+                    }
+                }
             }
             if let children = ax(node,"AXChildren") as? [AXUIElement] {
                 queue.append(contentsOf: children.prefix(240))
@@ -83,6 +90,10 @@ func exercise(_ app: NSRunningApplication) throws {
             _ = try owner()
             guard let e = CGEvent(keyboardEventSource:source, virtualKey:key, keyDown:down) else { throw QAError("Key creation failed") }
             e.flags = modifiers
+            if let text = [43:",",40:"k",38:"j",9:"v"][Int(key)] {
+                let chars = Array(text.utf16)
+                e.keyboardSetUnicodeString(stringLength:chars.count, unicodeString:chars)
+            }
             e.postToPid(pid)
             Thread.sleep(forTimeInterval: 0.12)
         }
@@ -193,6 +204,18 @@ func exercise(_ app: NSRunningApplication) throws {
         throw QAError("No visible \(label)")
     }
     try verify("initial workspace", [["project","task","chat"],["choose a project","open a project"]], focus:true)
+    // A window can be key while its webview has never been focused.
+    // Exercise the real Search control, then require Escape to work before shortcuts.
+    _ = snapshot()
+    _ = try owner()
+    guard let button = search, AXUIElementPerformAction(button,kAXPressAction as CFString) == .success else { throw QAError("No accessible Search button") }
+    print("Activated Search on the owned webview")
+    try verify("Search control", [["go to anything","search tasks and commands","to navigate"]])
+    guard ["AXTextField","AXTextArea","AXComboBox"].contains(focusedRole()) else { throw QAError("No focused query field") }
+    try press(53)
+    try verify("Escape from Search", [["choose a project","open a project"]])
+    let closed = snapshot()
+    guard !closed.contains(where: { $0.contains("search tasks and commands") || $0.contains("go to anything") }) else { throw QAError("Escape did not close Search") }
     // Report Settings separately. A failed keyboard check still fails this job.
     var settingsFailure: Error?
     do {
@@ -204,12 +227,21 @@ func exercise(_ app: NSRunningApplication) throws {
     }
     try press(53)
     try verify("workspace after Escape", [["choose a project","open a project"]])
-    try press(40,.maskCommand)
-    try verify("command palette", [["go to anything","search tasks and commands","to navigate"]])
+    do {
+        try press(40,.maskCommand)
+        try verify("command palette", [["go to anything","search tasks and commands","to navigate"]])
+    } catch {
+        print("::error::Command K not confirmed",error)
+        settingsFailure = error
+        try press(40,.maskControl)
+        try verify("Control K diagnostic", [["go to anything","search tasks and commands","to navigate"]])
+    }
+    guard ["AXTextField","AXTextArea","AXComboBox"].contains(focusedRole()) else { throw QAError("Palette input not focused") }
     try paste("Open project")
     try verify("filtered command", [["open project"]])
     try press(36)
     try verify("project form", [["project folder","browse"]])
+    guard ["AXTextField","AXTextArea"].contains(focusedRole()) else { throw QAError("Project path input not focused") }
     try paste(fixture)
     try press(36)
     Thread.sleep(forTimeInterval: 5)
