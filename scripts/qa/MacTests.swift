@@ -155,7 +155,7 @@ final class HostedMacTests: XCTestCase {
         try verify("Terminal 1")
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout:8))
         Thread.sleep(forTimeInterval:2)
-        try paste("test \"$(pwd -P)\" = '\(fixture)' && echo native >> fixture.txt && git status --porcelain > .git/qa-result")
+        try paste("test \"$(pwd -P)\" = '\(fixture)' && echo native >> fixture.txt && git status --porcelain > .git/qa-result.tmp && mv .git/qa-result.tmp .git/qa-result")
         try ownsKeyboard()
         app.typeKey(.return,modifierFlags:[])
         let path=fixture+"/.git/qa-result"
