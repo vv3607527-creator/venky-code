@@ -157,3 +157,19 @@ The [complete strict final regression](https://github.com/vv3607527-creator/venk
 | **Total** | **1,722** | **1** | **0** | **0** |
 
 The two reference images were generated separately from pinned reference source and excluded from the candidate denominator. The execution ledger adds the observed Phase 6 result column to all 1,723 historical identities. [Ledger](qa-browser-inventory.tsv) · [Phase 6 report](qa-phase6.md)
+
+## Duo display capture follow-up on 28 December 2026
+
+The [12-job regression](https://github.com/vv3607527-creator/venky-code/actions/runs/52226796442) ran on [222d446a](https://github.com/vv3607527-creator/venky-code/commit/222d446a41ed5771ea3230dd40000068963f3d17). All 1,723 historical keys retained their prior results. The new column in the [ledger](qa-browser-inventory.tsv) matches each execution by lane, project, repository-relative path and ordered test title. Each job's inventory matched its reported totals. No duplicate keys, retries, failures or flaky results were observed.
+
+| Suite | First-attempt passes | Expected skips |
+| --- | ---: | ---: |
+| Desktop Chromium | 916 | 0 |
+| Desktop WebKit | 657 | 1 |
+| Website Chrome | 51 | 0 |
+| Website WebKit | 51 | 0 |
+| Sanitizer | 48 | 0 |
+| Candidate visual checks | 6 | 0 |
+| **Total** | **1,729** | **1** |
+
+Seven additional executions cover thread search in Chromium and the support page's removal of demo mode across six Chrome and WebKit profiles. The skipped WebKit appearance test still requires Chromium DevTools. Reference image generation is excluded. The hosted Xcode tests measure live folds and taps separately.
