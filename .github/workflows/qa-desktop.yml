@@ -20,7 +20,7 @@ jobs:
           node <<'NODE'
           const rows = [
             ['mac-intel','macos-26-intel','darwin-x86_64','x86_64'],
-            ['mac-arm','macos-26','darwin-aarch64','arm64'],
+            ['mac-arm','macos-15','darwin-aarch64','arm64'],
             ['linux','ubuntu-22.04','linux-x86_64','x86_64'],
             ['linux-arm','ubuntu-24.04-arm','linux-aarch64','aarch64'],
             ['windows','windows-2022','windows-x86_64','x64'],

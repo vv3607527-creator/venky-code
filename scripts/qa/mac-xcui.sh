@@ -14,6 +14,9 @@ git -C "$fixture" -c user.name=Fixture -c user.email=qa@example.invalid commit -
 probe=$(mktemp -d "$RUNNER_TEMP/ui-test.XXXXXX")
 cp scripts/qa/MacTests.swift "$probe/"
 cd "$probe"
+if [[ $EXPECTED_ARCH == arm64 ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+fi
 xcodebuild -version
 cat > main.swift <<'SWIFT'
 import AppKit

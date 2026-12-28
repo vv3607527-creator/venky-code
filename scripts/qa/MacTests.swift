@@ -45,7 +45,7 @@ final class HostedMacTests: XCTestCase {
             let deadline = Date(timeIntervalSinceNow:10)
             repeat {
                 try ownsKeyboard()
-                if let node = try? app.windows.firstMatch.snapshot(), has(node,text) == present {
+                if let node = try? app.snapshot(), has(node,text) == present {
                     print("PROBE_STAGE expected presence",present,text)
                     return
                 }
@@ -69,6 +69,9 @@ final class HostedMacTests: XCTestCase {
             app.typeKey("v", modifierFlags:.command)
         }
         try verify("Choose a project")
+        try ownsKeyboard()
+        let heading = app.staticTexts.matching(NSPredicate(format:"label == %@ OR value == %@", "Choose a project","Choose a project")).firstMatch
+        if heading.exists && heading.isHittable { heading.click() }
         try ownsKeyboard()
         app.typeKey(",", modifierFlags:.command)
         try verify("General")
