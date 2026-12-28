@@ -57,7 +57,17 @@ $inputBox=Find-AppControl '*Project folder*' 'Edit'
 $provider=$inputBox.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
 Confirm-OwnedRoot
 $provider.SetValue($Project)
-if ($provider.Current.Value -cne $Project) {throw 'Synthetic project path was not confirmed'}
+# WebView accessibility updates are asynchronous. Read a fresh element
+# each time and require an exact match before submitting this disposable path.
+$confirmed = $false
+for ($i=0; $i -lt 24; $i++) {
+    Start-Sleep -Milliseconds 200
+    $currentField = Find-AppControl '*Project folder*' 'Edit'
+    $value = $currentField.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+    if ($value -ceq $Project) { $confirmed=$true; break }
+}
+if (!$confirmed) {throw 'Synthetic project path was not confirmed after UIA refresh'}
+Write-Output 'UIA confirmed exact synthetic project path'
 Invoke-AppButton 'Open project'
 [void](Find-AppControl 'No task selected')
 [void](Find-AppControl '*OrbitFixture*')
