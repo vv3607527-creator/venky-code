@@ -234,14 +234,14 @@ PY
   sleep 12
   if [[ $family == duo ]]; then
     # Give first-boot background services time to finish on a 3-core VM.
-    # Stop settling after 10 minutes and leave every test deadline intact.
-    finish=$((SECONDS+600))
+    # Stop settling after 15 minutes and leave every test deadline intact.
+    finish=$((SECONDS+900))
     while (( SECONDS < finish )); do
       if python3 - <<'PY'
 import os, sys
 n=os.getloadavg()[0]
 print("Post-boot 1-minute load",round(n,1))
-sys.exit(0 if n<20 else 1)
+sys.exit(0 if n<10 else 1)
 PY
       then break; fi
       sleep 45
@@ -308,6 +308,7 @@ PY
   fi
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
+  uptime
   echo "Starting native Rust case $QA_SIM_CASE"
   if [[ $family == duo ]]; then
     (cd src-tauri && bounded 480 "$test_exe" --ignored --exact "$test_id" --test-threads=1 --nocapture) 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1

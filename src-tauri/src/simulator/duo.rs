@@ -28,6 +28,11 @@ const HELPER: &str = include_str!("duo_helper.m");
 /// (Xcode 27.1, 10 open/close cycles each: jump 5/10, 0.1 s 0/10, 0.2 s 10/10 in 0.8 s,
 /// 0.8 s 10/10 in 1.65 s). The window animates the fold itself meanwhile.
 const SWEEP_SECONDS: &str = "0.2";
+/// On opening, give SpringBoard more samples as the hinge crosses the
+/// midpoint. A missed open otherwise costs two more helper launches.
+fn sweep_seconds(from: u32, to: u32) -> &'static str {
+    if from == 0 && to > 90 { "0.45" } else { SWEEP_SECONDS }
+}
 /// A close sent right after the last switch was lost (0/10 at once, 16/16 after 0.3 s).
 const SETTLE: Duration = Duration::from_millis(500);
 /// A lost move is retried after this: switches take about 0.8 s.
@@ -304,7 +309,7 @@ impl LatestWins {
 /// `None` when `overtaken` says a newer fold is waiting, which then does the waiting.
 pub fn fold(udid: &str, from: Pose, to: Pose, overtaken: &dyn Fn() -> bool) -> Result<Option<Vec<Display>>, String> {
     let _hinge = HINGE.lock().unwrap_or_else(PoisonError::into_inner);
-    let sweep = |a: u32, b: u32| helper(udid, &["hinge-sweep".into(), a.to_string(), b.to_string(), SWEEP_SECONDS.into()]);
+    let sweep = |a: u32, b: u32| helper(udid, &["hinge-sweep".into(), a.to_string(), b.to_string(), sweep_seconds(a, b).into()]);
     let wanted = to != Pose::Closed;
     let last = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(u, _)| u == udid).map(|(_, at)| *at);
     std::thread::sleep(last.map_or(Duration::ZERO, |at| SETTLE.saturating_sub(at.elapsed())));
@@ -312,6 +317,8 @@ pub fn fold(udid: &str, from: Pose, to: Pose, overtaken: &dyn Fn() -> bool) -> R
     let switched = match wait(udid, wanted, RETRY_AFTER, overtaken) {
         Some(done) => done,
         None => {
+            #[cfg(test)]
+            eprintln!("Duo recovery after {from:?} -> {to:?}");
             helper(udid, &["hinge".into(), MIDWAY.to_string()])?;
             std::thread::sleep(SETTLE * 2);
             sweep(MIDWAY, to.degrees())?;
@@ -406,6 +413,15 @@ mod tests {
         assert_eq!(pick_runtime(&runtimes(&[new, newer, ("e", "28.0", false)])).as_deref(), Some("c"));
         assert_eq!(pick_runtime(&runtimes(&[("f", "26.10", true)])), None);
         assert!(UNAVAILABLE.contains("Xcode 27.1") && UNAVAILABLE.contains("macOS 26.6"));
+    }
+    #[test]
+    fn only_initial_opening_changes_the_sweep() {
+        for pose in [Pose::Open, Pose::Book] {
+            assert_eq!(sweep_seconds(Pose::Closed.degrees(), pose.degrees()), "0.45");
+            assert_eq!(sweep_seconds(pose.degrees(), Pose::Closed.degrees()), SWEEP_SECONDS);
+            assert_eq!(sweep_seconds(MIDWAY, pose.degrees()), SWEEP_SECONDS);
+        }
+        assert_eq!(sweep_seconds(Pose::Book.degrees(), Pose::Open.degrees()), SWEEP_SECONDS);
     }
     #[test]
     fn poses_pick_their_display_and_the_device_wins_over_the_record() {
