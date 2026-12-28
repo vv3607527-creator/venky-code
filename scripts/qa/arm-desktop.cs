@@ -30,6 +30,20 @@ public static class ArmDesktop {
     [DllImport("user32.dll", EntryPoint="GetUserObjectInformationW", ExactSpelling=true)]
     private static extern bool ReadFlag(IntPtr obj, int info, out int value, int length, out int used);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput { public uint size, tick; }
+    [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput input);
+    [DllImport("user32.dll", ExactSpelling=true)]
+    private static extern bool SystemParametersInfoW(uint action, uint param, out uint value, uint flags);
+    public static long UntilActivation() {
+        var last = new LastInput { size = (uint)Marshal.SizeOf<LastInput>() };
+        // SPI_GETFOREGROUNDLOCKTIMEOUT reads the session's policy. Never change it.
+        if (!SystemParametersInfoW(0x2000, 0, out uint interval, 0) || !GetLastInputInfo(ref last))
+            throw new InvalidOperationException("Foreground timing unavailable");
+        uint idle = unchecked((uint)Environment.TickCount - last.tick);
+        Console.WriteLine($"Foreground timeout={interval}ms, session idle={idle}ms");
+        return Math.Max(0L, (long)interval - idle);
+    }
     private static int SessionState() {
         if (!WTSQuerySessionInformationW(IntPtr.Zero, -1, 8, out var data, out int size))
             return -1;

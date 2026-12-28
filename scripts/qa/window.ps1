@@ -87,6 +87,15 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
         Confirm-TestDesktop
+        $remaining = [ArmDesktop]::UntilActivation()
+        if ($remaining -gt 215000) { throw 'Foreground idle requirement exceeds the bounded test' }
+        if ($remaining -gt 0) {
+            Write-Output "Waiting passively for the standard foreground interval"
+            Start-Sleep -Milliseconds ($remaining + 1500)
+            Confirm-TestDesktop
+            [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+            if ([ArmDesktop]::UntilActivation() -gt 0) { throw 'Session input changed. No activation or keys sent.' }
+        }
         $granted = [VenkyWindow]::SetForegroundWindow($hwnd)
         Write-Output "SetForegroundWindow granted=$granted"
         Start-Sleep -Milliseconds 750
@@ -141,6 +150,21 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
+    Confirm-KeyboardOwner
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $windowRoot = [Windows.Automation.AutomationElement]::FromHandle($hwnd)
+    if ($windowRoot.Current.ProcessId -ne $Application.Id) { throw 'Incorrect window owner' }
+    function Confirm-WorkspaceLabel([string[]]$Labels) {
+        Confirm-KeyboardOwner
+        foreach ($text in $Labels) {
+            $match = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$text)
+            $found = $windowRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$match)
+            if ($found -and !$found.Current.IsOffscreen) { Write-Output "Verified visible control $text"; return }
+        }
+        throw 'No expected visible control in owned window'
+    }
+    Confirm-WorkspaceLabel @('General','Appearance','Providers','Keyboard shortcuts')
     $second = [Drawing.Bitmap]::new($width,$height,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
     try {
         $graphics = [Drawing.Graphics]::FromImage($second)
@@ -248,8 +272,10 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
     Send-VerifiedAppKeys '{ESC}'
     Send-VerifiedAppKeys '^k'
     Start-Sleep -Seconds 1
+    Confirm-WorkspaceLabel @('Go to anything','Search tasks and commands')
     Send-VerifiedAppKeys 'Open project{ENTER}'
     Start-Sleep -Seconds 1
+    Confirm-WorkspaceLabel @('Project folder','Browse')
     Confirm-KeyboardOwner
     Set-Clipboard -Value $fixture
     Send-VerifiedAppKeys '^v'
