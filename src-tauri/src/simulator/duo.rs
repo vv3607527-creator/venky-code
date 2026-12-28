@@ -30,6 +30,12 @@ const HELPER: &str = include_str!("duo_helper.m");
 const SWEEP_SECONDS: &str = "0.2";
 /// A close sent right after the last switch was lost (0/10 at once, 16/16 after 0.3 s).
 const SETTLE: Duration = Duration::from_millis(500);
+/// The cover can report active while SpringBoard is still finishing the close.
+/// Leave the cover a full second before reopening. Time already spent on the
+/// cover counts, so there is no extra delay after a pause or on the first fold.
+fn settle_between(from: Pose, to: Pose) -> Duration {
+    if from == Pose::Closed && to != Pose::Closed { SETTLE * 2 } else { SETTLE }
+}
 /// A lost move is retried after this: switches take about 0.8 s.
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 /// How long the matching display may take to light up, polled at `SWITCH_POLL`.
@@ -307,11 +313,13 @@ pub fn fold(udid: &str, from: Pose, to: Pose, overtaken: &dyn Fn() -> bool) -> R
     let sweep = |a: u32, b: u32| helper(udid, &["hinge-sweep".into(), a.to_string(), b.to_string(), SWEEP_SECONDS.into()]);
     let wanted = to != Pose::Closed;
     let last = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(u, _)| u == udid).map(|(_, at)| *at);
-    std::thread::sleep(last.map_or(Duration::ZERO, |at| SETTLE.saturating_sub(at.elapsed())));
+    std::thread::sleep(last.map_or(Duration::ZERO, |at| settle_between(from, to).saturating_sub(at.elapsed())));
     sweep(from.degrees(), to.degrees())?;
     let switched = match wait(udid, wanted, RETRY_AFTER, overtaken) {
         Some(done) => done,
         None => {
+            #[cfg(test)]
+            eprintln!("Duo recovery after {from:?} -> {to:?}");
             helper(udid, &["hinge".into(), MIDWAY.to_string()])?;
             std::thread::sleep(SETTLE * 2);
             sweep(MIDWAY, to.degrees())?;
@@ -406,6 +414,15 @@ mod tests {
         assert_eq!(pick_runtime(&runtimes(&[new, newer, ("e", "28.0", false)])).as_deref(), Some("c"));
         assert_eq!(pick_runtime(&runtimes(&[("f", "26.10", true)])), None);
         assert!(UNAVAILABLE.contains("Xcode 27.1") && UNAVAILABLE.contains("macOS 26.6"));
+    }
+    #[test]
+    fn only_reopening_the_cover_needs_the_longer_settle() {
+        for inner in [Pose::Open, Pose::Book] {
+            assert_eq!(settle_between(Pose::Closed, inner), Duration::from_secs(1));
+            assert_eq!(settle_between(inner, Pose::Closed), SETTLE);
+        }
+        assert_eq!(settle_between(Pose::Book, Pose::Open), SETTLE);
+        assert_eq!(settle_between(Pose::Closed, Pose::Closed), SETTLE);
     }
     #[test]
     fn poses_pick_their_display_and_the_device_wins_over_the_record() {
