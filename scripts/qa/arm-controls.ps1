@@ -1,0 +1,81 @@
+# Independent accessibility checks in the fresh Windows ARM64 development install.
+# Do not use SendKeys, WebView debugging, simulated mouse input or global desktop searches.
+param([long]$Window,[int]$OwnerId,[string]$Project)
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or
+    $env:EXPECTED_ARCH -ne 'arm64' -or $env:QA_WEBVIEW_PORT) { throw 'Expected a hosted stock app' }
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Window)
+function Confirm-OwnedRoot {
+    $app = Get-Process -Id $OwnerId
+    if ($app.ProcessName -ne 'venky' -or $app.MainWindowHandle -ne [IntPtr]$Window -or $root.Current.ProcessId -ne $OwnerId) {
+        throw 'Application window identity changed'
+    }
+}
+function Find-AppControl([string]$Label,[string]$Type='') {
+    for ($i=0; $i -lt 14; $i++) {
+        Confirm-OwnedRoot
+        $elements=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $elements) {
+            try {
+                $current=$element.Current
+                if ($current.IsOffscreen -or !$current.IsEnabled) { continue }
+                if ($Type -and $current.ControlType.ProgrammaticName -ne "ControlType.$Type") { continue }
+                if ($current.Name -like $Label) { return $element }
+            } catch [Windows.Automation.ElementNotAvailableException] { continue }
+        }
+        Start-Sleep -Milliseconds 450
+    }
+    throw "Missing visible control $Label ($Type)"
+}
+function Invoke-AppButton([string]$Label) {
+    $button=Find-AppControl $Label 'Button'
+    $invoke=$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+    Confirm-OwnedRoot
+    $invoke.Invoke()
+    Start-Sleep -Milliseconds 800
+    Write-Output "UIA activated $Label"
+}
+function Get-DescendantShells {
+    $processes=@(Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,Name)
+    $known=[Collections.Generic.HashSet[uint32]]::new()
+    [void]$known.Add([uint32]$OwnerId)
+    do {
+        $old=$known.Count
+        foreach ($item in $processes) {
+            if ($known.Contains([uint32]$item.ParentProcessId)) { [void]$known.Add([uint32]$item.ProcessId) }
+        }
+    } while ($old -ne $known.Count)
+    $processes | Where-Object { $known.Contains([uint32]$_.ProcessId) -and $_.Name -in 'pwsh.exe','powershell.exe','cmd.exe' } | Select-Object -ExpandProperty ProcessId
+}
+Confirm-OwnedRoot
+[void](Find-AppControl 'Choose a project')
+Invoke-AppButton 'Open a project'
+[void](Find-AppControl 'Browse*' 'Button')
+$inputBox=Find-AppControl '*Project folder*' 'Edit'
+$provider=$inputBox.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+Confirm-OwnedRoot
+$provider.SetValue($Project)
+if ($provider.Current.Value -cne $Project) {throw 'Synthetic project path was not confirmed'}
+Invoke-AppButton 'Open project'
+[void](Find-AppControl 'No task selected')
+[void](Find-AppControl '*OrbitFixture*')
+Write-Output 'UIA verified named project and workspace'
+$before=@(Get-DescendantShells)
+Invoke-AppButton 'Toggle terminal*'
+[void](Find-AppControl '*Terminal 1*')
+$created=$false
+for ($i=0; $i -lt 8; $i++) {
+    if (@(Get-DescendantShells | Where-Object { $_ -notin $before }).Count) { $created=$true; break }
+    Start-Sleep -Seconds 1
+}
+if (!$created) { throw 'No new descendant shell observed' }
+Write-Output 'UIA verified visible terminal and new descendant shell'
+Invoke-AppButton 'Settings'
+[void](Find-AppControl 'Back to the workspace' 'Button')
+[void](Find-AppControl 'General*')
+Write-Output 'UIA verified General settings'
+Invoke-AppButton 'Back to the workspace'
+[void](Find-AppControl 'No task selected')
+Write-Output 'UIA verified return to workspace. No keyboard credit.'

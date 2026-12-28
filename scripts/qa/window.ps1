@@ -127,7 +127,24 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
     }
     [void][ArmDesktop]::DesktopReady($hwnd, $Application.Id, $true)
     [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
-    if ($stable -lt 3) { throw 'Owned foreground keyboard focus did not stabilize. No input sent.' }
+    if ($stable -lt 3) {
+        # Still fail the foreground test. Independently verify accessible controls in this process only.
+        Confirm-TestDesktop
+        $fixture = Join-Path $env:RUNNER_TEMP ('OrbitFixture'+[guid]::NewGuid().ToString('N').Substring(0,8))
+        New-Item -ItemType Directory -Path $fixture | Out-Null
+        Set-Content -LiteralPath (Join-Path $fixture 'fixture.txt') -Value baseline
+        git -C $fixture init --quiet
+        git -C $fixture add fixture.txt
+        git -C $fixture -c user.name=Fixture -c user.email=qa@example.invalid commit --quiet -m baseline
+        if ($LASTEXITCODE -ne 0) { throw 'Unusable temporary Git project' }
+        $controlJob = Start-Job -FilePath "$PSScriptRoot/arm-controls.ps1" -ArgumentList ([long]$hwnd),$Application.Id,$fixture
+        try {
+            if (!(Wait-Job -Job $controlJob -Timeout 100)) { Stop-Job -Job $controlJob; throw 'UIA controls timed out' }
+            Receive-Job -Job $controlJob -ErrorAction Continue
+        } finally { Remove-Job -Job $controlJob -Force }
+        [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+        throw 'Owned foreground keyboard focus did not stabilize. No keys sent.'
+    }
     $Application.Refresh()
     if ($Application.HasExited -or !$Application.Responding -or $Application.MainWindowHandle -ne $hwnd -or [VenkyWindow]::ForegroundProcess() -ne $Application.Id) { throw 'Foreground PID mismatch. No input sent.' }
     if ([VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
