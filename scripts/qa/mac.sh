@@ -43,19 +43,52 @@ func exercise(_ app: NSRunningApplication) throws {
         }), let number = window["kCGWindowNumber"] as? Int else { throw QAError("Missing foreground window for application PID") }
         return number
     }
+    let target = AXUIElementCreateApplication(pid)
+    func ax(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(node, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+    func focusedRole() -> String {
+        guard let raw = ax(target,"AXFocusedUIElement"), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return "none" }
+        return ax(raw as! AXUIElement,"AXRole") as? String ?? "unknown"
+    }
+    func snapshot() -> [String] {
+        guard let win = ax(target,"AXFocusedWindow"), CFGetTypeID(win) == AXUIElementGetTypeID() else {
+            print("No focused AX window in target")
+            return []
+        }
+        var queue: [AXUIElement] = [win as! AXUIElement]
+        var names = [String]()
+        var roles = Set<String>()
+        var index = 0
+        while index < min(queue.count, 240) {
+            let node = queue[index]
+            index += 1
+            if let role = ax(node,"AXRole") as? String { roles.insert(role) }
+            for key in ["AXTitle","AXDescription","AXValue","AXPlaceholderValue"] {
+                if let s = ax(node,key) as? String { names.append(s.lowercased()) }
+            }
+            if let children = ax(node,"AXChildren") as? [AXUIElement] {
+                queue.append(contentsOf: children.prefix(240))
+            }
+        }
+        print("AX nodes",index,"web area",roles.contains("AXWebArea"),"focus",focusedRole())
+        return names
+    }
     guard let source = CGEventSource(stateID:.hidSystemState) else { throw QAError("Input source unavailable") }
     func press(_ code: CGKeyCode, _ flags: CGEventFlags = []) throws {
         func send(_ key: CGKeyCode, _ down: Bool, _ modifiers: CGEventFlags) throws {
             _ = try owner()
             guard let e = CGEvent(keyboardEventSource:source, virtualKey:key, keyDown:down) else { throw QAError("Key creation failed") }
             e.flags = modifiers
-            e.post(tap:.cghidEventTap)
+            e.postToPid(pid)
             Thread.sleep(forTimeInterval: 0.12)
         }
-        if flags.contains(.maskCommand) { try send(55,true,.maskCommand) }
+        print("Targeted key",code,"command",flags.contains(.maskCommand),"focus",focusedRole())
         try send(code,true,flags)
         try send(code,false,flags)
-        if flags.contains(.maskCommand) { try send(55,false,[]) }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         Thread.sleep(forTimeInterval: 0.9)
     }
     func paste(_ value: String) throws {
@@ -65,8 +98,32 @@ func exercise(_ app: NSRunningApplication) throws {
         guard board.setString(value, forType: .string) else { throw QAError("Scratch clipboard failed") }
         try press(9,.maskCommand)
     }
-    func verify(_ label:String, _ sets:[[String]]) throws {
-        for _ in 0..<3 {
+    // Focus only the inert heading in the newly launched, foreground workspace.
+    func focusHeading(_ box: CGRect, _ number:Int) throws {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String:Any]] ?? []
+        func rect(_ win:[String:Any]) -> CGRect? {
+            guard let b = win["kCGWindowBounds"] as? [String:Any],
+                  let x = b["X"] as? Double, let y = b["Y"] as? Double,
+                  let w = b["Width"] as? Double, let h = b["Height"] as? Double else { return nil }
+            return CGRect(x:x,y:y,width:w,height:h)
+        }
+        guard let win = windows.first(where: { $0["kCGWindowNumber"] as? Int == number }),
+              let r = rect(win) else { throw QAError("Workspace bounds unavailable") }
+        let p = CGPoint(x:r.minX + r.width*box.midX, y:r.minY + r.height*(1-box.midY))
+        guard r.insetBy(dx:20,dy:45).contains(p),
+              windows.first(where:{ (rect($0)?.contains(p) ?? false) && ($0["kCGWindowAlpha"] as? Double ?? 1) > 0 })?["kCGWindowNumber"] as? Int == number
+              else { throw QAError("Workspace heading is occluded") }
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            guard try owner() == number, let e = CGEvent(mouseEventSource:source,mouseType:type,mouseCursorPosition:p,mouseButton:.left) else { throw QAError("Lost owned workspace") }
+            e.setIntegerValueField(.mouseEventClickState, value:1)
+            e.postToPid(pid)
+            Thread.sleep(forTimeInterval:0.15)
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        print("Workspace heading click delivered to app PID, focus", focusedRole())
+    }
+    func verify(_ label:String, _ sets:[[String]], focus: Bool = false) throws {
+        for attempt in 0..<(focus ? 6 : 3) {
             Thread.sleep(forTimeInterval: 1.5)
             let number = try owner()
             let cap = Process()
@@ -77,18 +134,27 @@ func exercise(_ app: NSRunningApplication) throws {
             guard cap.terminationStatus == 0 else { throw QAError("Window capture failed") }
             let ocr = VNRecognizeTextRequest()
             ocr.recognitionLevel = .accurate
-            try VNImageRequestHandler(url:frame,options:[:]).perform([ocr])
+            try VNImageRequestHandler(data:Data(contentsOf:frame),options:[:]).perform([ocr])
             let words = (ocr.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:" ").lowercased()
+            if attempt == 0 { _ = snapshot() }
             if sets.allSatisfy({ group in group.contains(where: { words.contains($0) }) }) {
+                if focus {
+                    if let heading = (ocr.results ?? []).first(where: { $0.topCandidates(1).first?.string.lowercased().contains("choose a project") == true }) {
+                        try focusHeading(heading.boundingBox, number)
+                    } else { print("No inert heading to click") }
+                }
                 print("Verified \(label) in owned Mac window")
                 return
             }
-            for word in ["settings","general","agent","project","terminal","folder","command","welcome","browse","open","task","chat","palette","go to anything","appearance","search","new task","open project","keyboard"] where words.contains(word) { print("Landmark:",word) }
+            for word in ["settings","general","agent","project","terminal","folder","command","welcome","browse","open","task","chat","palette","go to anything","appearance","search","new task","open project","keyboard","choose a project","open a project","error","loading","permission","provider","sign in","failed","no task","no project","install","to navigate","to close","commands","general","browse"] where words.contains(word) { print("Landmark:",word) }
+            if attempt == 2 {
+                let axText = snapshot().joined(separator:" ")
+                for name in ["choose a project","open a project","settings","appearance","general","go to anything","project folder","terminal 1","open project"] where axText.contains(name) { print("AX landmark:",name) }
+            }
         }
         throw QAError("No visible \(label)")
     }
-    try press(53)
-    try verify("initial workspace", [["project","task","chat"]])
+    try verify("initial workspace", [["project","task","chat"],["choose a project","open a project"]], focus:true)
     // Report Settings separately. A failed keyboard check still fails this job.
     var settingsFailure: Error?
     do {
@@ -100,6 +166,7 @@ func exercise(_ app: NSRunningApplication) throws {
     }
     try press(53)
     try press(40,.maskCommand)
+    try verify("command palette", [["go to anything","search tasks and commands","to navigate"]])
     try paste("Open project")
     try verify("filtered command", [["open project"]])
     try press(36)
@@ -107,8 +174,11 @@ func exercise(_ app: NSRunningApplication) throws {
     try paste(fixture)
     try press(36)
     Thread.sleep(forTimeInterval: 5)
+    try verify("selected workspace", [["orbitfixture","orbit fixture"],["no task selected","start a task"]])
     try press(38,.maskCommand)
     Thread.sleep(forTimeInterval: 4)
+    try verify("native terminal", [["terminal 1","terminal1"]])
+    guard ["AXTextArea","AXTextField"].contains(focusedRole()) else { throw QAError("Terminal has no focused text input") }
     try paste("test \"$(pwd -P)\" = '\(fixture)' && echo native >> fixture.txt && git status --porcelain > .git/qa-result")
     try press(36)
     for _ in 0..<15 {
