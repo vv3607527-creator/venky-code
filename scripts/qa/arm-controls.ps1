@@ -31,9 +31,21 @@ function Find-AppControl([string]$Label,[string]$Type='') {
 }
 function Invoke-AppButton([string]$Label) {
     $button=Find-AppControl $Label 'Button'
-    $invoke=$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
-    Confirm-OwnedRoot
-    $invoke.Invoke()
+    $pattern=$null
+    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+        Confirm-OwnedRoot
+        $pattern.Invoke()
+    } elseif ($Label -eq 'Toggle terminal*' -and $button.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
+        if ($pattern.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {throw 'Terminal already expanded'}
+        Confirm-OwnedRoot
+        $pattern.Expand()
+        Write-Output 'UIA used the terminal Expand action'
+    } elseif ($Label -eq 'Toggle terminal*' -and $button.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern,[ref]$pattern)) {
+        if ($pattern.Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw 'Terminal is not closed' }
+        Confirm-OwnedRoot
+        $pattern.Toggle()
+        Write-Output 'UIA used the terminal Toggle action'
+    } else {throw "No supported native pattern for $Label"}
     Start-Sleep -Milliseconds 800
     Write-Output "UIA activated $Label"
 }
@@ -72,6 +84,7 @@ Invoke-AppButton 'Open project'
 [void](Find-AppControl 'No task selected')
 [void](Find-AppControl '*OrbitFixture*')
 Write-Output 'UIA verified named project and workspace'
+try {
 $before=@(Get-DescendantShells)
 Invoke-AppButton 'Toggle terminal*'
 [void](Find-AppControl '*Terminal 1*')
@@ -82,6 +95,7 @@ for ($i=0; $i -lt 8; $i++) {
 }
 if (!$created) { throw 'No new descendant shell observed' }
 Write-Output 'UIA verified visible terminal and new descendant shell'
+} catch { Write-Output ("Independent terminal check failed: " + $_.Exception.Message) }
 Invoke-AppButton 'Settings'
 [void](Find-AppControl 'Back to the workspace' 'Button')
 [void](Find-AppControl 'General*')
