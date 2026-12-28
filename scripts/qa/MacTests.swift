@@ -37,14 +37,29 @@ final class HostedMacTests: XCTestCase {
             XCTAssertTrue(front.isActive)
             XCTAssertEqual(app.state,.runningForeground)
         }
-        func match(_ text:String) -> XCUIElement {
-            let predicate=NSPredicate(format:"label CONTAINS[c] %@ OR title CONTAINS[c] %@ OR value CONTAINS[c] %@",text,text,text)
-            return app.windows.firstMatch.descendants(matching:.any).matching(predicate).firstMatch
+        func has(_ node: XCUIElementSnapshot, _ text: String) -> Bool {
+            if [node.label,node.title,node.value as? String ?? ""].contains(where: { $0.localizedCaseInsensitiveContains(text) }) { return true }
+            return node.children.contains(where:{ has($0,text) })
         }
-        func verify(_ text:String) throws {
-            try ownsKeyboard()
-            XCTAssertTrue(match(text).waitForExistence(timeout:10),"Expected owned control: "+text)
-            print("PROBE_STAGE found "+text)
+        func verify(_ text:String, present:Bool = true) throws {
+            let deadline = Date(timeIntervalSinceNow:10)
+            repeat {
+                try ownsKeyboard()
+                if let node = try? app.windows.firstMatch.snapshot(), has(node,text) == present {
+                    print("PROBE_STAGE expected presence",present,text)
+                    return
+                }
+                Thread.sleep(forTimeInterval:0.35)
+            } while Date() < deadline
+            XCTFail("Missing UI change in owned window: "+text)
+        }
+        func confirmed(_ field:XCUIElement, _ value:String) throws {
+            for _ in 0..<12 {
+                try ownsKeyboard()
+                if field.value as? String == value { print("PROBE_STAGE confirmed focused field value"); return }
+                Thread.sleep(forTimeInterval:0.2)
+            }
+            XCTFail("Input text did not reach the target field")
         }
         func paste(_ s:String) throws {
             try ownsKeyboard()
@@ -60,7 +75,7 @@ final class HostedMacTests: XCTestCase {
         try verify("Appearance")
         try ownsKeyboard()
         app.typeKey(.escape, modifierFlags:[])
-        XCTAssertTrue(match("Appearance").waitForNonExistence(timeout:6))
+        try verify("Appearance",present:false)
         try verify("Choose a project")
         try ownsKeyboard()
         app.typeKey("k", modifierFlags:.command)
@@ -68,12 +83,12 @@ final class HostedMacTests: XCTestCase {
         let query=app.textFields.firstMatch
         XCTAssertTrue(query.waitForExistence(timeout:5))
         try paste("Open project")
-        XCTAssertEqual(query.value as? String,"Open project")
+        try confirmed(query,"Open project")
         try ownsKeyboard()
         app.typeKey(.return, modifierFlags:[])
         try verify("Project folder")
         try paste(fixture)
-        XCTAssertEqual(app.textFields.firstMatch.value as? String,fixture)
+        try confirmed(app.textFields.firstMatch,fixture)
         try ownsKeyboard()
         app.typeKey(.return, modifierFlags:[])
         try verify("OrbitFixture")
