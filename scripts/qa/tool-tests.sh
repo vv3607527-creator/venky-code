@@ -112,6 +112,10 @@ PY
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   if [[ $family == duo ]]; then
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib simulator:: -- --test-threads=1
+    sysctl hw.memsize vm.swapusage
+    df -h "$RUNNER_TEMP"
+    uptime
     # Compile the real helper before boot to distinguish a toolchain failure from
     # the simulator's CPU load. Rust still builds and signs its own helper.
     helper_status=0
@@ -130,7 +134,7 @@ PY
   cleanup() {
     # Fresh host, synthetic simulator data, bounded service log output.
     bounded 45 log show --last 5m --style compact --predicate 'process == "CoreSimulatorService" OR process == "Simulator" OR process == "DeviceHub" OR process == "CoreDeviceService" OR subsystem BEGINSWITH "com.apple.CoreSimulator"' >"$RUNNER_TEMP/sim-services.log" 2>&1 || true
-    tail -n 100 "$RUNNER_TEMP/sim-services.log" || true
+    grep -Eic "error|fail|timed out" "$RUNNER_TEMP/sim-services.log" || true
     bounded 45 xcrun simctl shutdown "$id" || true
     bounded 45 xcrun simctl delete "$id" || true
   }
@@ -204,6 +208,8 @@ PY
   bounded 90 xcrun devicectl device info displays --device "$id" --json-output "$RUNNER_TEMP/discover.json" >/dev/null 2>&1 || pre=$?
   echo "CoreDevice first enumeration exit=$pre"
   sleep 80
+  sysctl vm.swapusage
+  uptime
   # Pay the first AXe framework load before the mandatory checks.
   # On a fresh three-core host the SpringBoard boot workload can linger.
   sleep 35

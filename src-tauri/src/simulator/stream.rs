@@ -84,6 +84,10 @@ pub fn take_jpegs(buffer: &mut Vec<u8>) -> Vec<Vec<u8>> {
     }
 }
 
+fn use_axe(udid: &str, display: Option<&str>) -> bool {
+    display.is_none() && super::android::avd(udid).is_none()
+}
+
 fn run_axe(producer: &Arc<Producer>, udid: &str) -> bool {
     let Some(axe) = super::axe_path() else { return false };
     let child = Command::new(axe)
@@ -180,20 +184,15 @@ impl Streams {
         thread::spawn(move || {
             // An AXe stream that ends after delivering frames was stopped on purpose
             // or lost the device; only one that never delivered falls back.
-            // AXe streams iOS only; Android frames come from screencap. Its stream likely
-            // shows only the main display, so a Duo's inner display uses screenshots.
-            let streamed = super::android::avd(&udid).is_none() && display != Some(super::duo::INNER) && run_axe(&worker, &udid);
+            // AXe has no display selector. Use the requested simctl display for
+            // both sides of a Duo, including the first real frame after closing.
+            let streamed = use_axe(&udid, display) && run_axe(&worker, &udid);
             if !streamed && !worker.idle() {
                 run_screenshots(&worker, &udid, display);
             }
             worker.finish(None);
         });
         producer
-    }
-
-    /// Start capturing ahead of the first request, e.g. right after a fold.
-    pub fn start(&self, udid: &str, display: Option<&'static str>) {
-        self.producer(udid, display);
     }
 
     /// The newest frame after `after`, waiting up to `wait` for one to arrive.
@@ -235,6 +234,14 @@ impl Streams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duo_frames_always_use_the_selected_display() {
+        use super::super::duo::{COVER, INNER};
+        assert!(!use_axe("ios", Some(COVER)));
+        assert!(!use_axe("ios", Some(INNER)));
+        assert!(use_axe("ios", None));
+    }
 
     #[test]
     fn jpegs_are_cut_from_a_multipart_stream_across_reads() {
