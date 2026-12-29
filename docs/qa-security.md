@@ -1,4 +1,14 @@
-# Dependency review — current Phase 6 disposition
+# Phase 7 dependency review
+
+## Compatibility assessment before testing
+
+The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/52452194080) and [failing high gate](https://github.com/vv3607527-creator/venky-code/actions/runs/52452190743) at `413c365` found three high and seven moderate npm entries. The same four locks are on main at `47ad804`.
+
+- Mobile. Expo CLI 58.1.18 and @expo/code-signing-certificates 0.0.7 both accept node-forge ^1.4.0. Move only its lock entry from 1.4.5 to 1.6.0 with the registry integrity value. The engine floor and license are unchanged. No Expo SDK, React Native, Zod or Android signing changes. Test clean installs, lint diagnostics, Metro exports, mobile/relay interoperability and both Android profiles. The certificate handling advisories affect tooling. A production dependency classification alone does not establish reachability in packaged apps.
+- Website. With owner approval, test the exact website manifest and lock from [PR #5](https://github.com/vv3607527-creator/venky-code/pull/5) at `4dcaed0`. Astro stays 7.4.7 and SVGO stays 4.1.0. Even Astro 7.5.4 declares SVGO ^4.1.0. SVGO declares css-select ^6 and css-what ^7. The overrides force css-select 7.0.0 and css-what 8.1.0 outside those ranges. css-select 7 accepts domutils 4.1.2 and css-what 8.1.0. The Node >=20.19 requirement fits Astro's >=22.23.4. The lock also changes boolbase, dom-serializer, domelementtype, domhandler, entities and nth-check. ESM loading, selector parsing, matching, serialization and style inlining could break at build time. Require an SVG fixture through SVGO itself, a complete Astro build, both website engines, the full browser matrix and the unchanged high gate. Keep the override under review until SVGO supports the patched dependency graph. Do not deploy this experiment.
+- No forced mobile overrides or major SDK changes. Do not use the audit tool's proposed Expo 52 or Astro 5 downgrade. A failure blocks release even if a local reproduction succeeds.
+
+## Historical Phase 6 disposition
 
 **High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
 
