@@ -53,6 +53,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:release
+      - run: node --test website/selector.test.mjs
       - run: npm run site:build
 
   rust:
@@ -165,6 +166,7 @@ jobs:
           npm ci --no-audit --ignore-scripts
           npm ci --prefix mobile --no-audit --ignore-scripts
           node mobile/pwa/build.mjs
+          VENKY_QA_BUNDLE=mobile/pwa/dist node --test scripts/release/mobile-no-demo.test.mjs
           mkdir -p "$RUNNER_TEMP/www"
           cp -R mobile/pwa/dist "$RUNNER_TEMP/www/connect"
       - if: runner.os == 'Linux'
@@ -413,6 +415,9 @@ jobs:
           node --input-type=commonjs -e 'const c=require(process.env.RUNNER_TEMP+"/expo-config.json");if(!c.slug||!c.sdkVersion)process.exit(1);console.log("Expo config verified",c.slug,c.sdkVersion)'
           npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/metro-android"
           npx --no-install expo export --platform ios --output-dir "$RUNNER_TEMP/metro-ios"
+          for platform in android ios; do
+            VENKY_QA_BUNDLE="$RUNNER_TEMP/metro-$platform" node --test ../scripts/release/mobile-no-demo.test.mjs
+          done
   browser:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["chromium","webkit","regression","browser-complete","all"]'), inputs.lab)
     runs-on: ubuntu-24.04

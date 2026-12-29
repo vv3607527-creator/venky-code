@@ -147,7 +147,7 @@ jobs:
         env:
           QA_CAPTURE: 'true'
         run: ./scripts/release/check-windows.ps1
-      - if: inputs.lane == 'desktop-final' && matrix.id == 'windows-arm' && !cancelled() && steps.windows-build.conclusion == 'success'
+      - if: (inputs.lane == 'desktop-final' || inputs.lane == 'windows-ui') && matrix.id == 'windows-arm' && !cancelled() && steps.windows-build.conclusion == 'success'
         name: Verify foreground keyboard on installed ARM64 app
         shell: pwsh
         env:
