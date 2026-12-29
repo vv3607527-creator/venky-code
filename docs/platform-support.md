@@ -1,5 +1,9 @@
 # Desktop platform support
 
+## Hosted verification on 28 December 2026
+
+The [isolated Duo patch and native results](qa-hosted-fixes-2026-12-28.md) cover four passing Xcode simulator cases across revisions. The measured Duo frames arrived in 3.359 s and 2.111 s after ten cycles. Focused keyboard interaction, terminal commands, tracked editing, Git status and normal exit passed on Intel and Apple silicon with macOS 15 and Xcode 26.3. Intel macOS 26 UI queries timed out, and Gatekeeper rejected the ad-hoc builds. Windows ARM64 accessibility controls opened the workspace, terminal and Settings, but WWAHost blocked foreground keyboard verification. Physical-device and distribution checks remain open.
+
 ## Release status (as of 2026-12-25)
 
 - **Published `v0.3.53` (`47ad804`):** public **preview** release with unsigned/ad-hoc desktop

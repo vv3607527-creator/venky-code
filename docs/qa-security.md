@@ -9,7 +9,7 @@ Read-only `npm audit --package-lock-only --json` executed on 2026-12-25 found:
 - **Website (`website/`):** **2 high, 3 moderate** (`domutils@3.2.2` high, `css-select@6.0.0` high, `css-what@7.0.0` mod, `svgo@4.1.0` mod, `astro@7.4.7` mod) — newly surfaced high advisories compared with the December 21 run (`50739263094`)
 - **Rust (`src-tauri/Cargo.lock`):** `cargo-audit` / `cargo-deny` not installed on this Linux VM (covered partially by `release.yml` Syft/Grype SBOMs; v0.3.53 lockfile scan reported 3 Med / 3 Low: `cookie 0.18.2`, `glib 0.18.5`, `rustls 0.23.45`).
 
-Compatible remediation within `astro@7` and `expo@58` is part of the unreleased `0.3.54` candidate PR (pending verification results — do not mark resolved until verified CI audit passes). `.github/workflows/ci.yml` adds an automatic `--audit-level=high` check on PRs and pushes.
+The [27 December 2026 audit on PR #5](https://github.com/vv3607527-creator/venky-code/actions/runs/52125347100/job/161179502159) at 4dcaed09 reported zero vulnerabilities in each of the root, relay, mobile and website npm lockfiles after the Astro 7 and Expo 58 changes. The [native follow-up](qa-hosted-fixes-2026-12-28.md) changes no dependencies. This dated npm result does not cover Rust, installed binaries or future advisories. The high-severity CI gate remains enabled.
 
 ---
 

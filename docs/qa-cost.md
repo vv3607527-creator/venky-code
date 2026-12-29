@@ -1,5 +1,7 @@
 # Zero-additional-cost operating boundary
 
+See the [28 December usage and job ledger](qa-hosted-fixes-2026-12-28.md#cloud-usage) for the isolated Duo, Mac, Windows ARM64 and regression checks.
+
 Reviewed on 20 December 2026. Recheck before changing the account, repository, trigger, runner or artifact policy. No credit card, external trial, account registration, paid device farm, Codespace, larger runner, signing program or additional hosting is part of this lab.
 
 | Service | What is available and how the lab treats it |

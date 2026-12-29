@@ -2,10 +2,7 @@
 
 ## Production Readiness Matrix (`0.3.54` candidate / unreleased PR)
 
-Historical records for `0.3.52` (PR #3, merged as `47ad804`) remain intact below. Status labels
-follow strict definitions (`PASS`, `FAIL`, `BLOCKED`, `NOT TESTED`); automated checks for the
-`0.3.54` candidate PR are **pending final verifier execution** and are NOT marked `PASS` here
-until executed and recorded on the PR.
+This matrix distinguishes [PR #5 CI at 4dcaed09](https://github.com/vv3607527-creator/venky-code/actions/runs/52125347100) from the [isolated native follow-up](qa-hosted-fixes-2026-12-28.md). The Duo patch is separate from the PR. The simulator runs verify desktop control of a virtual device. Physical-device and production release checks remain open. Historical PR #3 results follow below.
 
 Published baseline: [`v0.3.53`](https://github.com/vv3607527-creator/venky-code/releases/tag/v0.3.53)
 (`47ad804`) — public **preview** release (7 unsigned/ad-hoc/debug-key installers, signed updater
@@ -13,12 +10,12 @@ Published baseline: [`v0.3.53`](https://github.com/vv3607527-creator/venky-code/
 
 | Area | Status | Notes / blocker |
 | --- | --- | --- |
-| Desktop typecheck / unit / build (`npx tsc`, `npm test`, `npm run build`) | NOT TESTED | Pending final `0.3.54` PR verifier run |
-| Release script tests (`npm run test:release`) | NOT TESTED | Baseline `47ad804` passed 63/63; pending `0.3.54` PR verifier rerun |
-| Rust checks (`cargo test` / Clippy) | NOT TESTED | Linux VM lacks `libwebkit2gtk-4.1-dev`; verify in GitHub Actions CI |
+| Desktop typecheck / unit / build (`npx tsc`, `npm test`, `npm run build`) | PASS | [PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/52125347100/job/161179502356) built the app and website and passed 173 desktop tests |
+| Release script tests (`npm run test:release`) | PASS | 74 of 74 at 4dcaed09 |
+| Rust checks (`cargo test` / Clippy) | PASS | [Linux PR CI](https://github.com/vv3607527-creator/venky-code/actions/runs/52125347100/job/161179502422) passed 1,425 tests and Clippy, with 58 tests ignored |
 | Relay & web companion unit/build (`relay/`, `mobile/pwa/`) | NOT TESTED | Pending `0.3.54` PR verifier run |
 | Mobile typecheck / unit / lint (`mobile/`, `supportsTablet: true`) | NOT TESTED | Pending `0.3.54` PR verifier run |
-| Dependency audit (`npm audit --audit-level=high`) | NOT TESTED | Baseline `47ad804`: desktop `0`, relay `0`, mobile `4 mod`, website **`2 high / 3 mod`**; pending `website-sec` remediation & verifier |
+| Dependency audit (`npm audit --audit-level=high`) | PASS | [27 December PR audit](https://github.com/vv3607527-creator/venky-code/actions/runs/52125347100/job/161179502159) reported zero vulnerabilities in all four npm lockfiles |
 | Desktop `v0.3.53` npm publish (`npx venky`) | FAIL | Run `51615887841`: `venky` already owned on npm (`E404`) + `setup-node` placeholder `NODE_AUTH_TOKEN` bypassed skip guard |
 | `npx venky-code` rename & npm publish | BLOCKED | Renamed in `0.3.54` PR; **NOT published** — requires owner `NPM_TOKEN` or npm trusted publishing |
 | Live website (`https://venky-code.vercel.app`) | FAIL | Serves desktop Vite shell; `/privacy`, `/support` return HTTP 404 until root `vercel.json` is deployed (`BLOCKED` on owner Vercel redeploy) |
@@ -30,7 +27,9 @@ Published baseline: [`v0.3.53`](https://github.com/vv3607527-creator/venky-code/
 | iOS & iPadOS App Store / TestFlight (`ai.venky.mobile`) | BLOCKED | Needs Apple Developer membership, `eas init`, `ascAppId`/`appleTeamId`, `EXPO_PUBLIC_VENKYCODE_*`, live reviewer desktop, and recaptured screenshots (incl. iPad 13") |
 | Google Play production (`ai.venky.mobile`) | BLOCKED | Needs release keystore / `eas init`, service account key, live reviewer desktop, regenerated feature graphic, and **12-tester / 14-day closed test** |
 | App Store / Play visual assets (`docs/app-store/`) | FAIL | All committed PNGs show legacy `PandaCode` branding and/or removed demo UI; must be recaptured from real paired builds |
-| Native Xcode live simulator / Duo tests (4 `#[ignore]`) | BLOCKED | Hosted runner timeouts / AXe / CoreDevice failures; requires healthy interactive Apple Silicon Mac |
+| Native Xcode live simulator / Duo tests (4 `#[ignore]`) | PASS | [Four original cases passed across hosted revisions](qa-hosted-fixes-2026-12-28.md#xcode-evidence). The Duo timing check passed with the separate patch. |
+| Native Mac keyboard | PASS on macOS 15 | [Apple silicon and Intel](qa-hosted-fixes-2026-12-28.md#mac-desktop) with Xcode 26.3 and focused input. Initial shortcut before field focus and macOS 26 remain unresolved. |
+| Windows ARM64 foreground keyboard | BLOCKED | [WWAHost covered the app button](qa-hosted-fixes-2026-12-28.md#windows-11-arm64). Keyboard shortcuts, terminal editing and Git remain unverified through this path. |
 | Physical devices (Win 11 x64/ARM64, Vivo T1 5G, tablet, iPhone/iPad Safari PWA, Fedora/Debian bare metal) | NOT TESTED | Requires owner hardware + staging deployment |
 
 ---
