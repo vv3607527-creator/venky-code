@@ -57,6 +57,11 @@ def verify(target, artifact):
         else:
             with ZipFile(BytesIO(package)) as apk:
                 require("assets/index.android.bundle" in apk.namelist(), "missing embedded JS")
+                bundle = apk.read("assets/index.android.bundle")
+                require(len(bundle) > 0, "empty embedded JS")
+                for marker in (b"EXPO_PUBLIC_VENKYCODE_DEMO", b"Explore the demo", b"Exploring the demo",
+                               b"Leave demo", b"demo-host"):
+                    require(marker not in bundle, "legacy demo marker inside APK")
                 require({p.split("/")[1] for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")}
                         == {"arm64-v8a"}, "wrong APK libraries")
     print("PACKAGE_VERIFIED", json.dumps(dict(target=target, file=filename, sha256=checksum,
