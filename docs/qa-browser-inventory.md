@@ -157,3 +157,35 @@ The [complete strict final regression](https://github.com/vv3607527-creator/venk
 | **Total** | **1,722** | **1** | **0** | **0** |
 
 The two reference images were generated separately from pinned reference source and excluded from the candidate denominator. The execution ledger adds the observed Phase 6 result column to all 1,723 historical identities. [Ledger](qa-browser-inventory.tsv) · [Phase 6 report](qa-phase6.md)
+
+## Phase 7 browser regression
+
+The [strict run](https://github.com/vv3607527-creator/venky-code/actions/runs/52453321225) at `55851711` returned failure. Eleven jobs passed. GitHub [cancelled the macOS 15 ARM64 website job](https://github.com/vv3607527-creator/venky-code/actions/runs/52453321225/job/162264586489) without assigning a host. The [Intel macOS 15 fallback](https://github.com/vv3607527-creator/venky-code/actions/runs/52455740881) at `aa77ca47` used the same website lock, Playwright profiles and zero retries. All 48 website WebKit cases passed. This recovers browser coverage across two runs. It leaves that specific ARM64 host result unavailable.
+
+Each job's TEST_TOTAL equalled the count of TEST_INVENTORY records. Matching lane, project, repository-relative path and ordered titles against the [ledger](qa-browser-inventory.tsv) produced 1,723 distinct matches, zero additions, omissions, duplicates or changed outcomes. No retries, unexpected failures or flaky cases. Every pass was on the first attempt. The appearance and reduced-transparency test in `tests/ui.spec.ts` needs Chromium DevTools and remains the one expected WebKit skip. The two visual reference images do not count as comparisons.
+
+| Engine and suite | First-attempt passes | Expected skips |
+| --- | ---: | ---: |
+| Desktop Chromium, four shards | 915 | 0 |
+| Desktop WebKit, four shards | 657 | 1 |
+| Website Chrome | 48 | 0 |
+| Website WebKit on Intel | 48 | 0 |
+| Sanitizer across both engines | 48 | 0 |
+| Visual comparisons | 6 | 0 |
+| **Total** | **1,722** | **1** |
+
+## Phase 7 follow-up at c4938c3
+
+The [strict twelve-job run](https://github.com/vv3607527-creator/venky-code/actions/runs/52506603059) used the same product code and lockfiles as the seven verified development packages. Reconciliation of TEST_TOTAL with TEST_INVENTORY recovered all 1,723 original identities. The extra ledger column `phase7_c4938c3_strict` records this run alone. It preserves the two first-attempt failures even though both affected locations passed the subsequent [focused recheck](https://github.com/vv3607527-creator/venky-code/actions/runs/52509121375).
+
+| Result | First-attempt passes | Expected skips | Unexpected failures |
+| --- | ---: | ---: | ---: |
+| Chromium desktop | 914 | 0 | 1 |
+| WebKit desktop | 656 | 1 | 1 |
+| Website, sanitizer and visual | 150 | 0 | 0 |
+| Total | 1,720 | 1 | 2 |
+
+- [Chromium](https://github.com/vv3607527-creator/venky-code/actions/runs/52506603059/job/162441665011) measured 336.4 ms against a strict limit below 250 ms in the 500-task conversation. [Two cases](https://github.com/vv3607527-creator/venky-code/actions/runs/52509121375/job/162450093656) selected by `tests/concurrency.spec.ts:109` passed on recheck.
+- [WebKit](https://github.com/vv3607527-creator/venky-code/actions/runs/52506603059/job/162441665029) did not find the composer within five seconds in the update reminder test. [One case](https://github.com/vv3607527-creator/venky-code/actions/runs/52509121375/job/162450093368) at `tests/agent-updates.spec.ts:72` passed on recheck.
+
+The original thresholds still apply. The focused reruns demonstrate intermittent results. They do not convert the later full run into a pass. Investigate timing and startup under comparable load before release.

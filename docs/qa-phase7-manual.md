@@ -2,59 +2,45 @@
 
 This guide covers the manual verification steps that cannot be completed on standard headless GitHub-hosted runners. Pair it with [the Phase 7 verification report](qa-phase7.md) for the exact candidate SHA, fresh seven-target package download links, byte counts, SHA-256 checksums, expiry timestamps, and automated CI results.
 
-> **Protection boundary — do not overwrite existing installations.**
-> - On **Windows 11 x64**, the existing VENKY Code installation (previously reported as `0.3.52`) and its per-user app data directory MUST remain untouched. Do **not** upgrade, reinstall, uninstall, migrate, or clear data on that installation without explicit owner approval.
-> - On **Vivo T1 5G (Android 14)**, the existing VENKY Code app (`ai.venky.mobile`) and its accounts, storage, cache, and relay connection MUST remain untouched. Do **not** sideload the Phase 6 or Phase 7 APK onto the device's existing profile.
-> - Do **not** reset GitHub OAuth sign-in, device pairing, relay state, or production environment variables during QA.
+> **The existing Windows app and the entire Vivo phone are protected.** This guide grants no authorization to install, launch, change settings, update, uninstall, clear data, change accounts, issue pairing codes or reset the relay. Do not use a second profile on either device. Restrict interaction to separate disposable hardware after explicit owner approval. Never post a secret or personal screenshot.
+>
+> Hold both development DMGs pending investigation of the fatal internal XProtect error. Do not disable or override security controls.
 
 ## 1. Read-only inspection of the existing Windows installation (no launch or upgrade)
 
-Run only read-only checks from PowerShell on the user's Windows 11 x64 laptop before authorizing any interactive testing:
+The Windows inspection has already been completed. A repeat check may use these read-only PowerShell queries. Do not open the app, read database contents, print personal paths or invoke the updater.
 
 ```powershell
-# Locate installed executable and version metadata without launching or modifying anything
-$paths = @(
-  "$env:LOCALAPPDATA\VENKY Code\VENKY Code.exe",
-  "$env:LOCALAPPDATA\Programs\VENKY Code\VENKY Code.exe"
-)
-foreach ($p in $paths) {
-  if (Test-Path -LiteralPath $p) {
-    Get-Item -LiteralPath $p | Select-Object FullName, Length, LastWriteTimeUtc
-    (Get-Item -LiteralPath $p).VersionInfo | Select-Object ProductName, FileVersion, ProductVersion, CompanyName
-    Get-AuthenticodeSignature -LiteralPath $p | Select-Object Status, SignerCertificate
-  }
+$exe = Join-Path $env:LOCALAPPDATA 'VENKY Code\venky.exe'
+if (Test-Path -LiteralPath $exe -PathType Leaf) {
+  $item = Get-Item -LiteralPath $exe
+  $item | Select-Object Length, LastWriteTimeUtc
+  $item.VersionInfo | Select-Object ProductName, FileVersion, ProductVersion
+  (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 }
-
-# Check per-user app data directory existence only (do not read secrets or modify files)
-$dataDir = "$env:APPDATA\ai.venky.desktop"
-if (Test-Path -LiteralPath $dataDir) {
-  Get-ChildItem -LiteralPath $dataDir -Name
+foreach ($root in @($env:LOCALAPPDATA, $env:APPDATA)) {
+  Test-Path -LiteralPath (Join-Path $root 'ai.venky.desktop') -PathType Container
 }
-
-# Check uninstall registry entry (read-only)
 Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-  Where-Object { $_.DisplayName -match 'VENKY' } |
-  Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation
+  Where-Object { $_.DisplayName -eq 'VENKY Code' } |
+  Select-Object DisplayName, DisplayVersion, Publisher
 ```
 
-**Why version verification matters:** source inspection confirmed a critical updater difference between `0.3.52` and `0.3.53`:
+Compare with [the recorded digest and updater observations](qa-phase7.md#2-existing-installation-protection-and-live-site-verification). The executable contains a legacy PandaCode endpoint. Its embedded frontend disables update operations. Startup can write application state. No runtime update check is implied.
 
-- `0.3.52` (`d6bc940`): `plugins.updater.endpoints` still pointed to `https://github.com/aicodeking/pandacode/releases/latest/download/latest.json` with upstream public key `378D4FF0CB8C4F81`.
-- `0.3.53` (`47ad804`, current `main`): `plugins.updater.endpoints` points to `https://github.com/vv3607527-creator/venky-code/releases/latest/download/latest.json` with VENKY Code's dedicated key `2168A22AA1DE146D`.
-
-If the laptop still runs `0.3.52`, its auto-updater points to the upstream PandaCode repository and will not trust `vv3607527-creator/venky-code` signatures. Record the installed version and do **not** trigger an update or overwrite until explicitly approved.
+On the Vivo, the owner can inspect App info without opening VENKY Code. Record the version and profile, and only if the app is already visible, whether the screen indicates sign-in, missing configuration, demo or an existing connection. An offline computer alone cannot distinguish those states. Do not sign in, re-pair, enable USB debugging or install an APK.
 
 ## 2. Record format and isolation rules
 
 For every manual row, record: UTC date, exact source SHA, downloaded file name, byte count, SHA-256, OS version, architecture, device model, app version, and result (`PASS`, `FAIL`, `BLOCKED`, or `NOT RUN`). Attach only synthetic evidence (no tokens, private projects, pairing codes, or account details).
 
-- **Windows isolation:** Use a separate disposable local standard Windows account solely for QA (only if explicitly approved). Current-user NSIS installation and `%APPDATA%\ai.venky.desktop` stay isolated per Windows account.
-- **Android isolation:** Development APKs use the normal package ID `ai.venky.mobile` and an ephemeral `CN=Android Debug` key. Android refuses in-place upgrades across mismatched signing keys and risks disturbing existing data. Use a separate approved disposable Android device or isolated Android profile only.
+- **Windows isolation:** Use a separate disposable Windows machine with a standard test account and prior approval. Current-user NSIS installation and `%APPDATA%\ai.venky.desktop` stay isolated per Windows account.
+- **Android isolation:** Development APKs use the normal package ID `ai.venky.mobile` and an ephemeral `CN=Android Debug` key. Android refuses in-place upgrades across mismatched signing keys and risks disturbing existing data. Use a separate approved disposable Android device without an existing installation in any profile.
 - **Source vs emulator vs device:** Never mark a physical-device row `PASS` based on source review, unit tests, or emulator runs.
 
 ## 3. Windows 11 x64 and ARM64 isolated checklist
 
-Verify architecture (`Settings → System → About`), download only the matching ZIP from [qa-phase7.md](qa-phase7.md#fresh-phase-7-qa-packages), extract to a new folder, and validate hash, length, and signature:
+Verify architecture (`Settings → System → About`), download only the matching ZIP from [qa-phase7.md](qa-phase7.md#4-fresh-phase-7-qa-packages-77-verified), extract to a new folder, and validate hash, length, and signature:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\VENKY-Windows-x64-setup.exe'
@@ -87,17 +73,17 @@ $qa
 | W09 | With an approved disposable no-cost provider fixture only: read-only prompt, Standard/Plan, deny and approve a write, stop and retry | Streams correctly, denial blocks write, approval modifies only scratch. Otherwise record `BLOCKED`. |
 | W10 | Minimize/restore, quit from app menu, confirm exit, relaunch from Start | No hung process; task, setting, workspace, and file state restored. |
 | W11 | Cancel invalid path in picker; reopen scratch; run `Get-Item missing-qa-file` then a valid command | Clear error; app remains responsive and terminal recovers. |
-| W12 | Quit QA app and uninstall only the isolated QA copy via Windows Settings | QA binary removed; primary account installation and data unchanged. |
+| W12 | Quit the disposable QA app and record the result. | Verify shutdown. Any later removal requires separate approval. |
 
 **ARM64-specific requirement:** Standard hosted ARM64 runners failed foreground keyboard ownership (`Focus unavailable. App session 2, probe session 2, foreground PID 3700. No keyboard input sent.`). On a real interactive Windows 11 ARM64 desktop, complete `W01`–`W12` with a physical keyboard (no CDP), recording architecture, foreground HWND/PID ownership, keyboard layout, Windows session ID, and WebView2 runtime version.
 
-## 4. Android ARM64 isolated checklist (disposable device/profile only)
+## 4. Android ARM64 isolated checklist (disposable device only)
 
-Do **not** execute on the Vivo T1 5G's existing installation. Confirm ARM64 architecture and verify `VENKY-Android-arm64-development.apk` SHA-256 before transferring only the APK.
+Never use the Vivo for these steps. Confirm ARM64 architecture and verify `VENKY-Android-arm64-development.apk` SHA-256 before transferring only the APK.
 
 | ID | Action | Expected / record |
 | --- | --- | --- |
-| A01 | Sideload verified APK in isolated device/profile and launch; revoke Install unknown apps permission afterward | Installs and renders without Metro server; record `CN=Android Debug` key status. |
+| A01 | Sideload verified APK in isolated device and launch; revoke Install unknown apps permission afterward | Installs and renders without Metro server; record `CN=Android Debug` key status. |
 | A02 | Inspect navigation, touch targets, system Back, rotation policy, and software keyboard | No clipped controls; orientation matches declared policy. |
 | A03 | Offline / unconfigured state check | Clearly reports Connect is unconfigured/unavailable with **no** demo mode button, sample tasks, or mock host. |
 | A04 | Home for 30 s, return via Recents, lock/unlock, reopen | Clean resume without crash. |
@@ -107,7 +93,7 @@ Do **not** execute on the Vivo T1 5G's existing installation. Confirm ARM64 arch
 | A08 | (Approval required) Open synthetic task, test permitted action, verify denied action is blocked (`view` cannot send; `control` cannot start/merge) | Desktop and phone stay synchronized; scope enforced. |
 | A09 | (Approval required) Background during run, resume, force stop, relaunch, disconnect/reconnect | Valid session restores, presence updates, no duplicate replay. |
 | A10 | (Approval required) Logout and revoke test device on desktop; retry stale pairing code | Stale code/token rejected; zero access retained. |
-| A11 | Uninstall only the isolated QA APK | Disposable copy removed; existing user installation untouched. |
+| A11 | Record final status and stop. | Keep the disposable package intact pending removal approval. |
 
 For ARM64 Android tablets, use the same APK and additionally verify landscape/portrait, split-screen, and external keyboard navigation.
 
@@ -116,10 +102,10 @@ For ARM64 Android tablets, use the same APK and additionally verify landscape/po
 **Current live-site blocker:** `https://venky-code.vercel.app/` currently serves the root Vite desktop bundle (487 bytes) and `https://venky-code.vercel.app/connect/` returns HTTP `404`. Complete an approved isolated staging deployment before running `C01`–`C08`.
 
 Prerequisites (do **not** reuse production accounts or credentials):
-- Disposable GitHub account and GitHub OAuth App with Device Flow enabled (no client secret needed on clients; relay holds `GITHUB_CLIENT_SECRET` only for `/applications/{client_id}/token` app-verification).
+- An existing owner-approved GitHub test account and a separate OAuth App with Device Flow enabled (no client secret needed on clients; relay holds `GITHUB_CLIENT_SECRET` only for `/applications/{client_id}/token` app-verification).
 - Isolated Cloudflare Worker relay (`relay/`) with `SESSION_SECRET` (≥ 32 chars), `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and rate limiters.
 - Dedicated HTTPS origin serving `mobile/pwa/dist/` under `/connect/` via `mobile/pwa/gateway.mjs` with `__Host-` `HttpOnly` `Secure` cookies and WebSocket proxy to the relay.
-- Staging-configured desktop and mobile builds built with `VENKYCODE_RELAY_URL` and `VENKYCODE_GITHUB_CLIENT_ID`.
+- Staging desktop builds use `VENKYCODE_RELAY_URL` and `VENKYCODE_GITHUB_CLIENT_ID`. For native mobile use their `EXPO_PUBLIC_` equivalents. Check the registered client and callback allowlist privately. GitHub Device Flow does not submit a redirect URI. Keep host Full access off unless explicitly approved for a dedicated test.
 
 | ID | Step | Expected |
 | --- | --- | --- |
@@ -130,7 +116,7 @@ Prerequisites (do **not** reuse production accounts or credentials):
 | C05 | On real iPhone and iPad Safari, open staging `https://.../connect/`; verify TLS, manifest, responsive layout; Share → Add to Home Screen; close Safari and launch icon | Standalone window without Safari toolbar; proper icon and layout. Record OS/model separately. |
 | C06 | Open once online, terminate standalone app, enable airplane mode, reopen icon | Cached app shell opens offline; authenticated actions unavailable; no stale replay. |
 | C07 | Sign in and pair web app with fresh code; test task; terminate and reopen; sign out and revoke device | Web key is memory-only so reload requires re-authentication; logout and revocation work. |
-| C08 | Remove QA Home Screen icon, test-origin browser data, and revoke test device | Cleanly removed; primary accounts untouched. |
+| C08 | Record the isolated staging outcome and stop. | Do not remove user data or change production devices. |
 
 ## 6. Interactive Apple Silicon Mac simulator procedure
 
@@ -159,14 +145,20 @@ Hosted `xcode-27` runners reproduced both service timeouts (`AXe describe-ui ope
    ```
 6. Shut down only the newly created QA simulators. Never reset existing user simulators.
 
+### Apple distribution review
+
+Keep both DMGs on hold. On authorized hardware, first review the [Intel](https://github.com/vv3607527-creator/venky-code/actions/runs/52503511373/job/162431220914) and [Apple silicon](https://github.com/vv3607527-creator/venky-code/actions/runs/52503511373/job/162431220868) distribution diagnostics, the exact package hash and macOS security updates. Check each app using Apple's distribution assessment tools. Retain a redacted diagnostic if the internal XProtect error recurs. Escalate unresolved results to Apple before testing on hardware. Do not change quarantine attributes, Gatekeeper or XProtect settings.
+
 ## 7. Production signing, release gate, and rollback
 
 | Platform | Required owner credentials / infrastructure | Paid account required? |
 | --- | --- | --- |
-| Windows x64 / ARM64 | Trusted Authenticode cert (`WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD`) + RFC 3161 timestamping | Yes (CA code-signing certificate or HSM signing service) |
+| Windows x64 / ARM64 | Trusted Authenticode cert (`WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD`) + RFC 3161 timestamping | A trusted certificate or signing service may cost money |
 | macOS Intel / Apple Silicon | Developer ID Application `.p12`, password, identity, App Store Connect API key (`APPLE_*`) + notarization & stapling | Yes (Apple Developer Program membership) |
 | Android ARM64 | Permanent PKCS12/JKS keystore (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) | Keystore itself is free; Play Store listing requires one-time Google Play Console fee (optional if sideloading) |
 | iOS / iPadOS PWA | HTTPS origin + `relay/` + `mobile/pwa/gateway.mjs` + GitHub OAuth App | No Apple membership needed for PWA (native iOS App Store/TestFlight requires Apple Developer Program) |
 | Linux x64 / ARM64 | Ed25519 Tauri updater minisign key (`TAURI_SIGNING_PRIVATE_KEY`) + `.sha256` sidecars | No |
 
-**Rollback rule:** Keep prior verified signed releases and `latest.json`. If a QA build fails, stop and uninstall only the isolated QA copy. If a future production release fails, pause rollout and ship a forward repair release from a known-good signed commit rather than downgrading updater signatures or unsigned artifacts. Preserve schema and user data compatibility across upgrades.
+Verify Android version-code progression and key lineage before any distribution review. Native iOS distribution also requires the team's certificates, matching app and extension profiles, entitlements and App Store Connect access. Apple membership typically has a fee unless waived. No credential should be sent in chat.
+
+**Rollback rule:** Keep prior verified signed releases and `latest.json`. If a QA build fails, stop, retain evidence and leave the device unchanged. If a future production release fails, pause rollout and ship a forward repair release from a known-good signed commit rather than downgrading updater signatures or unsigned artifacts. Preserve schema and user data compatibility across upgrades.

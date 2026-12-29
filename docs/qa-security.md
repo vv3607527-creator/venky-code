@@ -19,7 +19,13 @@ The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/
 | Website (`website/`) | 0 | 0 | 0 | 0 | 0 | Clean under PR #5 selector overrides (`svgo` → `css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`); verified by `website/selector.test.mjs`, 5-page Astro build, Chrome/Intel WebKit/Linux WebKit |
 | Mobile (`mobile/`, full) | 0 | 0 | 4 | 0 | 0 | `node-forge` patched `1.4.5 → 1.6.0` (cleared high); `zod@4.6.7` remains dev-only (`--omit=dev` has zero Zod paths); 4 moderate entries remain |
 | Mobile (`mobile/`, `--omit=dev`) | 0 | 0 | 4 | 0 | 0 | Same 4 moderate tooling-chain entries; no live runtime exploit path demonstrated |
-| Rust (`src-tauri/Cargo.lock`, Grype 0.121.0) | — | — | — | 0 | 0 | Passed `--fail-on high` after updating `rustls 0.23.45 → 0.23.47` and `cookie 0.18.2 → 0.18.4` |
+| Rust (`src-tauri/Cargo.lock`, Grype 0.121.0) | — | 0 | 1 medium | 0 | 0 | Passed `--fail-on high` after updating `rustls 0.23.45 → 0.23.47` and `cookie 0.18.2 → 0.18.4` |
+
+### Remaining native finding and distribution checks
+
+[Grype](https://github.com/vv3607527-creator/venky-code/actions/runs/52455536314/job/162271744856) still reported [glib 0.18.5 VariantStrIter unsoundness](https://github.com/advisories/GHSA-wrw7-89jp-8q8g), medium severity. Its first patched series starts at 0.20.0. The lock has twelve direct consumers including GTK and WebKitGTK. A compatible stack or coordinated migration requires Linux UI and packaging verification on both architectures. No waiver was accepted. The [first rustls patch trial](https://github.com/vv3607527-creator/venky-code/actions/runs/52454708693) passed 1,421 tests but 0.23.49 deprecated the existing ring provider, triggering eight strict Clippy errors. The locked 0.23.47 includes the advisory fixes and [passed strict Clippy](https://github.com/vv3607527-creator/venky-code/actions/runs/52455405284) without changing the provider or lint policy.
+
+The [public v0.3.53 APK](https://github.com/vv3607527-creator/venky-code/actions/runs/52455744967) uses an Android Debug signer. Both new development DMGs produced fatal internal XProtect diagnostics as well as missing-ticket errors. Hold Mac testing and investigate on an authorized host. The diagnostic does not identify a cause. [Package evidence](qa-phase7.md#4-fresh-phase-7-qa-packages-77-verified) distinguishes byte integrity from distribution approval.
 
 ### Disposition breakdown (fixed / inherited / accepted / unresolved)
 
