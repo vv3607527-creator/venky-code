@@ -130,6 +130,10 @@ test('Morning brief leaves cards the reader toggled by hand alone, and stays ope
   await page.locator(STEP).nth(1).locator(':scope > summary').click();
   await expect.poll(() => openSteps(page)).toEqual([1]);
   await advanceUntil(page, async () => ((await page.locator('#stream-region .live-text').textContent()) ?? '').includes('Meetings'));
+  // Drive the scheduled answer fold, then wait for its real animation. The
+  // manually opened result must still be visible in the live turn.
+  await advanceUntil(page, async () => (await keptSteps(page)).join() === '1');
+  await expect(page.locator('#stream-region .live-activity')).toHaveCount(1);
   await expect.poll(() => openSteps(page)).toEqual([1]);
   // The run ends without folding the turn the reader is in; the card stays open in saved history.
   await advanceUntil(page, async () => !await page.locator('#stream-region .live-activity').count() && !await page.locator('.task-item.selected.running').count());
