@@ -38,9 +38,10 @@ export default function RootLayout() {
   // bar and native header items into a rail on one side, which only reaches the edge when nothing
   // here pads the window.
   const collapsed = useSidebar(s => s.collapsed);
-  // iPhone Duo, open wide with the rail: the inbox is a sidebar beside the stack, which shows the
-  // New thread pane, the open task or another tab (split.tsx). It stays on every route: if the
-  // stack changes width in the same update as a tab switch or sheet, iOS drops the tabs from the rail.
+  // iPhone Duo (open wide with the rail), iPadOS (>= 768 pt) and large Android tablets (>= 840 dp):
+  // the inbox is a sidebar beside the stack, which shows the New thread pane, the open task or
+  // another tab (split.tsx). It stays on every route: if the stack changes width in the same update
+  // as a tab switch or sheet, iOS drops the tabs from the rail.
   const split = useSplit() && signedIn;
   const sidebar = split && !collapsed;
   useEffect(() => {

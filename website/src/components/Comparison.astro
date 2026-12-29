@@ -1,4 +1,5 @@
 ---
+import { project } from '../lib/distribution';
 const rows = [
   { label: 'Workspace', cells: [
     { text: 'Native desktop app', note: 'macOS, Windows & Linux · Alpha preview' },
@@ -31,7 +32,7 @@ const rows = [
     { text: 'Workspaces, tabs, terminal panes & agent status', href: 'https://herdr.dev/docs/quick-start/' },
   ] },
   { label: 'Price & license', cells: [
-    { text: 'Free', note: 'Open source · MIT-based · No account', href: 'https://github.com/aicodeking/pandacode' },
+    { text: 'Free', note: 'Open source · MIT-based · No account', href: project.repo },
     { text: 'Free', note: 'Open source · MIT', href: 'https://t3.codes/' },
     { text: 'Free local tier', note: 'Pro $50/month · Teams $60/user/month', href: 'https://www.conductor.build/pricing' },
     { text: 'Open-source runtime', note: 'Apache 2.0 · No paid runtime plan listed', href: 'https://github.com/herdrdev/herdr' },

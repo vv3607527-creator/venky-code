@@ -1,39 +1,49 @@
-# Submitting VENKY Code for iPhone to the App Store
+# Submitting VENKY Code for iPhone & iPad to the App Store
 
 A first submission, start to finish. You need an Apple Developer Program membership (paid,
 active) and admin access to it, a Mac with Node 22, and this repository.
 
-The app: `mobile/`, Expo SDK 58, bundle ID `ai.venky.mobile`, iPhone only. It is a viewer
-and controller for tasks running in the VENKY Code desktop app, over VENKY Code Connect
-([docs/remote-access.md](../remote-access.md)). It never runs or downloads code.
+The app: `mobile/`, Expo SDK 58, bundle ID `ai.venky.mobile`, **iPhone and iPad**
+(`supportsTablet: true` in `mobile/app.json`, pending real iPad build and device verification).
+It is a viewer and controller for tasks running in the VENKY Code desktop app, over VENKY Code
+Connect ([docs/remote-access.md](../remote-access.md)). It never runs or downloads code.
 
 Store text, review notes and privacy answers: [metadata.md](metadata.md). Screenshot sizes and
-captions: [screenshots.md](screenshots.md).
+captions (including disqualified pre-demo-removal captures): [screenshots.md](screenshots.md).
 
-## 0. Set your domain (done)
+## 0. Deploy the website to venky-code.vercel.app (owner action required)
 
-The store needs a privacy policy URL and a support URL that open. The site is live at https://venky-code.vercel.app:
+The store needs a privacy policy URL and a support URL that open and show the Astro marketing/docs
+site (`website/`), **not** the desktop Vite shell:
 
-- Privacy policy: https://venky-code.vercel.app/privacy/
-- Support: https://venky-code.vercel.app/support/
+- Privacy policy: `https://venky-code.vercel.app/privacy`
+- Support: `https://venky-code.vercel.app/support` (account-deletion section: `/support#delete`)
 
-To rebuild after a change: `cd website && npm ci && ASTRO_TELEMETRY_DISABLED=1 npm run build`,
-then deploy through your Vercel project. Open both pages in a browser before you submit. The
-app's own Privacy Policy link is the `SITE` constant in
-`mobile/src/app/(tabs)/settings/index.tsx`; it is set to `https://venky-code.vercel.app`.
+As of 2026-12-25, `https://venky-code.vercel.app` still served the desktop Vite shell and returned
+404 for `/privacy` and `/support`. The `0.3.54` PR adds a root `vercel.json` routing builds to
+`website/dist`. After merging, redeploy through your Vercel project (or run
+`.github/workflows/deploy-connect.yml` with `VERCEL_TOKEN`/`VERCEL_ORG_ID`/`VERCEL_PROJECT_ID`)
+and verify both URLs return HTTP 200 in a browser before submitting. The app's own links in
+`mobile/src/app/(tabs)/settings/index.tsx` target `https://venky-code.vercel.app/privacy` and
+`https://venky-code.vercel.app/support`.
 
-## 0b. Deploy the relay's account deletion
+## 0b. Deploy the relay and web companion (`DELETE /v1/account`)
 
-The app's **Settings → Delete account** calls the relay's `DELETE /v1/account`, which is in
-`relay/` but not yet on the live relay. Deploy it once before submitting (it only adds a route;
-signed-in devices stay signed in):
+`DELETE /v1/account` is implemented across `relay/`, mobile (**Settings → Delete account**),
+desktop (`remote_delete_account` in the `0.3.54` PR), and the web companion
+(`mobile/pwa/gateway.mjs`, `POST /connect/api/account/delete`). Deploy the relay (and optionally
+the `venky-connect` companion worker configured in `mobile/pwa/wrangler.jsonc`) before submitting —
+either via `.github/workflows/deploy-connect.yml` (manual `workflow_dispatch`) or locally:
 
 ```sh
 cd relay && npm ci && npm test && npx wrangler deploy
+# Optional web companion (after setting bindings in mobile/pwa/wrangler.jsonc):
+cd ../mobile/pwa && node build.mjs && npx wrangler deploy
 ```
 
-Then check it answers: `curl -i -X DELETE <RELAY_URL>/v1/account` should return
-`401` (no token), not `404`.
+Check the live relay answers:
+- `curl -i <RELAY_URL>/health` → `200` `{ "ok": true }`
+- `curl -i -X DELETE <RELAY_URL>/v1/account` → `401` (no token), **not** `404`.
 
 ## 1. Find your Team ID
 
@@ -64,7 +74,7 @@ EAS can do this for you at the first build. To do it by hand:
 
    | Field | Value |
    |---|---|
-   | Platforms | **iOS** |
+   | Platforms | **iOS** (covers iPhone & iPad with `supportsTablet: true`) |
    | Name | `VENKY Code` (if taken: `VENKY Code Connect`) |
    | Primary Language | **English (U.S.)** |
    | Bundle ID | `ai.venky.mobile` (pick it from the list; it appears after step 2 or the first EAS build) |
@@ -75,7 +85,7 @@ EAS can do this for you at the first build. To do it by hand:
 4. Open the app → **General → App Information**. Under **General Information**, copy
    **Apple ID** (a number like `6741234567`). That is the **ascAppId** for `eas submit`.
 
-## 4. Install EAS and link the project
+## 4. Install EAS and link the project (`eas init`)
 
 All commands run in `mobile/`.
 
@@ -84,16 +94,17 @@ cd mobile
 npm ci
 npm i -g eas-cli
 eas login            # your Expo account; create one at https://expo.dev/signup
-eas init             # creates the EAS project and writes extra.eas.projectId into the app config
+eas init             # creates the EAS project and writes extra.eas.projectId into app config
 ```
 
-`eas init` writes the project id. `app.config.ts` spreads the config from `app.json`, so commit
-whatever file it changes.
+`eas init` writes the project ID (`owner` and `extra.eas.projectId`). `app.config.ts` spreads the
+config from `app.json`, so commit whatever file it changes.
 
-`mobile/app.json` leaves `owner` and `extra.eas.projectId` unset until you run `eas init`, and
-`mobile/eas.json` ships with empty `submit.production.ios` / `submit.production.android` objects
-(plus `build.preview.android.buildType: "apk"` for internal APK testing). Fill in your own iOS
-`ascAppId` and `appleTeamId` (and Android service account config when ready):
+`mobile/app.json` intentionally leaves `owner` and `extra.eas.projectId` unset until you run
+`eas init`, and `mobile/eas.json` ships with empty `submit.production.ios` /
+`submit.production.android` objects (plus `build.preview.android.buildType: "apk"` for internal
+APK testing). Fill in your own iOS `ascAppId` and `appleTeamId` (and Android service account
+config when ready):
 
 ```json
 {
@@ -120,7 +131,8 @@ App Review will reject a build that can't sign in.
 
 Use the same values as the desktop release build (`VENKYCODE_RELAY_URL`,
 `VENKYCODE_GITHUB_CLIENT_ID`). Deploy your own relay (`<RELAY_URL>`) following
-(`relay/README.md`). The client ID is the GitHub OAuth App's, with **Enable Device Flow** on.
+`relay/README.md` (or `.github/workflows/deploy-connect.yml`). The client ID is the GitHub
+OAuth App's, with **Enable Device Flow** on.
 
 ```sh
 eas env:create --environment production --visibility plaintext \
@@ -131,9 +143,12 @@ eas env:list --environment production
 ```
 
 Both values end up inside the app bundle, so they are not secrets: `plaintext` is correct.
-The relay URL must be `https://host` with no path or trailing slash.
+The relay URL must be `https://host[:port]` with no path, query, or fragment (and no trailing
+slash for consistency with mobile validation).
 
-Demo mode has been removed from mobile builds: reviewers need either a live test desktop/account or a reinstated review mode before store submission (see section 2.1 below).
+Demo mode was removed from mobile builds in commit `ee645d7`: reviewers require an isolated
+live test GitHub account and a continuously running paired desktop before submission (see
+[2.1 App completeness](#21-app-completeness-the-reviewer-cant-use-it)).
 
 ## 6. Build
 
@@ -172,36 +187,38 @@ After 5–30 minutes the build shows under **TestFlight → iOS Builds**, first 
 `mobile/app.json` sets `"ios": { "config": { "usesNonExemptEncryption": false } }`
 (`ITSAppUsesNonExemptEncryption = NO`). The app uses only standard, published algorithms
 (X25519, XChaCha20-Poly1305) to protect its own users' data, and is free and publicly available,
-which is the usual case for the mass-market exemption in Category 5, Part 2 of the US EAR. With
-`NO`, App Store Connect asks no encryption questions per build and needs no encryption
-documents or compliance code. Leave **App Information → App Encryption Documentation** empty.
+which is the usual case for the mass-market exemption in Category 5, Part 2 of the US EAR
+(ECCN `5D992.c`, License Exception ENC `§740.17(b)(1)`). With `NO`, App Store Connect asks no
+encryption questions per build and needs no encryption documents or compliance code. Leave
+**App Information → App Encryption Documentation** empty.
 
 Why not `YES`: `YES` tells Apple the app needs approved encryption documentation, and every
 build must then carry the code Apple issues (`ITSEncryptionExportComplianceCode`). Without it
 the upload is rejected with ITMS-90592.
 
-The mass-market exemption usually comes with an annual self-classification report to the US
-Bureau of Industry and Security (BIS), due each February for the previous year. See
-[Export compliance](#export-compliance) below. This is not legal advice; confirm it for your
-own situation.
+Under BIS's March 2021 rule, mass-market encryption software like this **typically requires no
+annual self-classification report** (reports remain required only for certain specified items
+such as chips, components, or kits). See [Export compliance](#export-compliance) below. This is
+not legal advice; confirm current `15 CFR §740.17(b)(1)`, Supplement 8 to Part 740, and App Store
+Connect requirements with counsel before submitting.
 
 ## 9. TestFlight internal testing
 
-Test on a real iPhone before you submit.
+Test on a real iPhone **and** iPad before you submit.
 
 1. **TestFlight → Internal Testing → +** → group name `Team` → Create.
 2. Add yourself and anyone on your team (they must be users in App Store Connect).
 3. Add the build to the group. Paste the What to Test text from [metadata.md](metadata.md).
-4. Install **TestFlight** on the phone, accept the invite, install VENKY Code.
-5. Check, on the phone:
+4. Install **TestFlight** on your iPhone and iPad, accept the invite, install VENKY Code.
+5. Check, on each device:
    - [ ] Sign-in screen opens cleanly with no demo controls (demo mode has been removed).
    - [ ] Sign in with GitHub. The computer you signed in to on the desktop (same GitHub account,
      Settings → Remote access → **Allow remote control** on) shows under Computers.
-   - [ ] Its tasks show in the Inbox. A running task streams. An approval can be answered.
+   - [ ] Its tasks show in the Inbox (and split view works in landscape on iPad). A running task streams. An approval can be answered.
    - [ ] Start a new task; it runs on the computer.
-   - [ ] Settings → **Delete account** removes the account and signs the phone out; the desktop
+   - [ ] Settings → **Delete account** removes the account and signs the device out; the desktop
      shows itself signed out once its socket closes.
-   - [ ] Light, dark and Reduce Transparency look right.
+   - [ ] Light, dark and Reduce Transparency look right in portrait and landscape.
 
 Internal builds need no review. External testing (people outside your team) needs a short
 TestFlight review; skip it for 1.0 unless you want outside testers.
@@ -209,12 +226,15 @@ TestFlight review; skip it for 1.0 unless you want outside testers.
 ## 10. Fill in the store listing
 
 Every field, where it lives, and what to put. Values are in [metadata.md](metadata.md).
+**Note:** all currently committed screenshots in `docs/app-store/screenshots/` and banners in
+`docs/app-store/banners/` are **DISQUALIFIED** (PandaCode branding / pre-demo-removal captures)
+and must be recaptured from a real paired VENKY Code build before upload.
 
 **General → App Information**
 
 | Field | Value |
 |---|---|
-| Name, Subtitle | metadata.md |
+| Name, Subtitle | metadata.md (`VENKY Code`, 10 chars) |
 | Category | Primary Developer Tools, Secondary Productivity |
 | Content Rights | Doesn't contain third-party content |
 | Age Rating | Edit → answers in metadata.md → 4+ |
@@ -225,7 +245,7 @@ Every field, where it lives, and what to put. Values are in [metadata.md](metada
 
 | Field | Value |
 |---|---|
-| Privacy Policy URL | `https://venky-code.vercel.app/privacy/` |
+| Privacy Policy URL | `https://venky-code.vercel.app/privacy` |
 | Data collection | metadata.md → App Privacy. Click **Publish** when done; it is separate from the version. |
 
 **Monetization → Pricing and Availability**
@@ -233,26 +253,27 @@ Every field, where it lives, and what to put. Values are in [metadata.md](metada
 | Field | Value |
 |---|---|
 | Price | Free |
-| Availability | All countries (minus France if you answered No in step 8) |
+| Availability | All countries (minus France if you do not file ANSSI; see Export compliance) |
 | Pre-orders | Off |
 
 **iOS App → 1.0 Prepare for Submission**
 
 | Field | Value |
 |---|---|
-| iPhone 6.3" Display screenshots (required) | `docs/app-store/screenshots/iphone-6.3/01-inbox.png` … `06-settings.png`, in that order (screenshots.md) |
-| iPhone 6.9" Display screenshots | `docs/app-store/screenshots/iphone-6.9/`, same six, same order |
-| iPhone Duo screenshots (optional; badge) | outer display: `iphone-duo-outer/01` … `04`; inner display: `iphone-duo-inner/01` … `05` |
-| Promotional Text, Description, Keywords | metadata.md |
-| Support URL | `https://venky-code.vercel.app/support/` |
+| iPhone 6.3" Display screenshots (required) | **Recapture** `docs/app-store/screenshots/iphone-6.3/01-inbox.png` … `06-settings.png` (screenshots.md) |
+| iPhone 6.9" Display screenshots | **Recapture** `docs/app-store/screenshots/iphone-6.9/`, same six, same order |
+| iPad 13" Display screenshots (**required**, `supportsTablet: true`) | **Capture** `docs/app-store/screenshots/ipad-13/` (2064 × 2752 portrait or 2752 × 2064 landscape split view) |
+| iPhone Duo screenshots (optional now; required Apr 2027) | **Recapture** outer `iphone-duo-outer/01` … `04`; inner `iphone-duo-inner/01` … `05` |
+| Promotional Text, Description, Keywords | metadata.md (includes required PandaCode fork attribution) |
+| Support URL | `https://venky-code.vercel.app/support` |
 | Marketing URL | `https://venky-code.vercel.app/` |
 | Version | `1.0.0` |
-| Copyright | `2026 VENKY Code contributors` |
+| Copyright | `2026 PandaCode contributors` (matches `LICENSE`) |
 | Routing App Coverage File | none |
 | Build | **+** → pick the TestFlight build |
 | Game Center | off |
-| App Review Information → Sign-in required | **ticked** (demo mode has been removed; reviewers need a live test account and paired desktop — see section 2.1) |
-| App Review Information → Contact, Notes | metadata.md |
+| App Review Information → Sign-in required | **ticked** (demo mode removed; provide live isolated test account and paired desktop — see [2.1 App completeness](#21-app-completeness-the-reviewer-cant-use-it)) |
+| App Review Information → Contact, Notes | metadata.md (replace `[OWNER REQUIRED]` markers before submitting) |
 | Attachment | optional: a 30 s screen recording of a real sign-in and an approval helps 4.8/2.1 questions |
 | App Store Version Release | **Manually release this version** (you choose the day) |
 
@@ -276,7 +297,8 @@ for 1.0.1 and later.
 2. Check the listing link (App Information → **View on App Store**) and put it on the website and
    in the README.
 3. For every later version: bump `version` in `app.json`, run steps 6, 7, 9, 10 (new
-   screenshots only if the UI changed: new captures, then `node docs/app-store/mockups/render.mjs` (re-renders every set); fill **What's New**), 11 and 12. Use phased release.
+   screenshots only if the UI changed: new captures, then `node docs/app-store/mockups/render.mjs`
+   to re-render every set; fill **What's New**), 11 and 12. Use phased release.
 
 ## Rejection checklist
 
@@ -288,68 +310,77 @@ Risk: the app is useless without a VENKY Code desktop computer signed in to the 
 the reviewer has none. That reads as "can't access content" and is the most common rejection
 for companion apps.
 
-Note: Demo mode has been removed from mobile builds per project request. Before
-submitting to App Review or Google Play, supply a live review account/paired desktop or reinstate
-a reviewer demo mode so reviewers can access the app.
+Requirement: Demo mode was removed from mobile builds in `ee645d7`. Before submitting to App
+Review or Google Play, provision a dedicated **isolated test GitHub account** and a continuously
+running **live paired desktop** running VENKY Code with harmless sample tasks and "Allow remote
+control" enabled. Supply pairing instructions in App Review Notes.
 
 ### 4.8 Login services: GitHub sign-in without Sign in with Apple
 
 Rule: an app that uses a third-party login for the user's primary account must also offer an
-equal login option (Sign in with Apple or another that limits data to name and email, lets
-the user hide email, and doesn't track).
+equal login option (Sign in with Apple or another privacy-preserving login that limits data to
+name and email, lets the user hide email, and doesn't track).
 
-Our position: 4.8 lists exceptions, among them an app that uses only its own account
-system, and a client app for a specific third-party service whose users must sign in to that
-service directly (read the current wording at
-<https://developer.apple.com/app-store/review/guidelines/#login-services>). VENKY Code has no accounts of its own. GitHub sign-in here is not a
-convenience login: it is the identity that ties the phone to the user's own desktop app,
-which signs in with the same GitHub account, and the relay uses it only to find that user's
-devices. A Sign in with Apple account could never reach any computer, because the desktop app
-can't sign in with it. The sign-in asks for no scopes (no email, no repositories) and nothing
-is used for tracking. Put this in the review notes (it is in metadata.md).
+**Developer-companion exemption justification:** Guideline 4.8 lists exceptions including apps
+that use only their own account system and client apps for a specific third-party service whose
+users must sign in to that service directly
+(<https://developer.apple.com/app-store/review/guidelines/#login-services>). VENKY Code has no
+accounts of its own. GitHub sign-in here is not a social or convenience login — it is the
+identity that pairs the mobile companion directly to the user's own GitHub-authenticated
+developer desktop app running coding agents, and the relay uses the numeric GitHub user ID solely
+to discover that user's devices. A Sign in with Apple account could never reach a paired desktop
+unless the desktop also implemented Apple sign-in. The OAuth device flow requests **zero scopes**
+(no email, no repositories) and nothing is used for tracking. Include this explanation in the
+App Review Notes (already in [metadata.md](metadata.md)).
 
-Risk: medium. Reviewers sometimes apply 4.8 to any third-party login.
+Risk: **medium**. Reviewers sometimes apply 4.8 to any third-party login.
 
-If rejected: reply in App Review → Messages with the paragraph above, and a recording showing
-the desktop and phone signing in with the same account. If they hold the rejection, add
-Sign in with Apple as an equal account: that needs the relay to accept an Apple identity token
-and the desktop app to offer the same sign-in, so the two can still meet. That is real work in
-`relay/`, `src-tauri/src/remote/` and `mobile/src/connect/`; plan it before arguing a second
-round.
+**Fallback if Apple requests it:** Reply in App Review → Messages with the justification above
+and a screen recording showing the desktop and phone signing in with the same GitHub account. If
+App Review holds the rejection, add **Sign in with Apple** as an equal login option across
+`relay/` (verify Apple identity tokens alongside GitHub), `src-tauri/src/remote/` (desktop sign-in
+flow so both ends share the identity), and `mobile/src/connect/` (native `expo-apple-authentication`
+button). Plan that cross-stack change before appealing a second round.
 
 ### 5.1.1(v) Account deletion
 
 Rule: an app that lets you create an account must let you delete it in the app.
 
-Done: **Settings → Delete account**. It calls the relay's `DELETE /v1/account`, which removes
-the account and every device on it and closes their sockets; the phone signs out and forgets
-its keys. The review notes say where it is. It does not touch the user's GitHub account; the
-support page (`/support/#delete`) says how to also revoke the OAuth app in GitHub settings.
+Done: **Settings → Delete account** on mobile (and `remote_delete_account` on desktop plus
+`POST /connect/api/account/delete` on the web companion in the `0.3.54` PR). It calls the relay's
+`DELETE /v1/account`, which deletes the account and every device on it, clears in-memory rate
+buckets, and closes their sockets; the client signs out and forgets its keys. It does not touch
+the user's GitHub account; the support page (`/support#delete`) explains how to also revoke the
+OAuth app in GitHub settings.
 
 ### 2.5.2 Downloading or executing code
 
 Rule: apps may not download, install or execute code that changes the app's features.
 
 Done: the app runs no code it downloads. Prompts and replies are text and Markdown, drawn as
-text. Coding agents run on the user's own computer, and the phone only sends requests and shows
-results. No OTA JavaScript updates are enabled in the store build (no `expo-updates`). Say it in
-the notes; the "never runs code" line is in the description too.
+text. Coding agents run on the user's own computer, and the phone/iPad only sends requests and
+shows results. No OTA JavaScript updates are enabled in the store build (no `expo-updates`). Say
+it in the notes; the "never runs code" line is in the description too.
 
 ### 4.2 Minimum functionality
 
 Risk: "just a web view" or "a thin remote". Done: native screens throughout (native tab bar,
-headers, sheets, Liquid Glass), an inbox across computers, live streaming, approvals,
-questions, steering, new tasks, an offline outbox, and per-task model and permission settings.
+headers, sheets, Liquid Glass, iPadOS/tablet split view), an inbox across computers, live
+streaming, approvals, questions, steering, new tasks, an offline outbox, and per-task model and
+permission settings.
 
 ### 2.3 Accurate metadata
 
-Screenshots must show the real app UI from a live test account/paired desktop (demo mode has been removed). The description says what it needs (the desktop app
-and a GitHub account). Keywords hold no other companies' trademarks.
+Screenshots must show the **real VENKY Code app UI** from a live isolated test account/paired
+desktop (demo mode was removed; all currently committed PNGs are disqualified). The description
+says what it needs (the desktop app and a GitHub account) and includes the required PandaCode
+fork notice. Keywords hold no other companies' trademarks.
 
 ### 5.1.1 Privacy policy and data
 
-The privacy policy URL works and covers the mobile app and the relay. The App Privacy answers
-match it and the code (metadata.md).
+The privacy policy URL (`https://venky-code.vercel.app/privacy`) must be live and cover the
+desktop app, mobile app, web companion, and relay. The App Privacy answers and Play Data safety
+form must match it and the code ([metadata.md](metadata.md)).
 
 ### Export compliance
 
@@ -358,43 +389,59 @@ HKDF-SHA256, XChaCha20-Poly1305, from the open-source `@noble/*` libraries), in 
 HTTPS. That is not exempt "uses only Apple's encryption" use, so the answer is **standard
 encryption algorithms** (step 8).
 
-> **Not legal advice.** The following is our understanding. Confirm it with your own advice
-> before you rely on it.
+> **Not legal advice.** The following is our understanding. Confirm it with legal counsel before
+> you rely on it.
 
 - US export rules (EAR): a free consumer app that uses standard encryption for its own data is
   usually **mass market**, ECCN **5D992.c**, under License Exception **ENC §740.17(b)(1)**.
   That needs no license for most countries.
-- Since BIS's March 2021 rule, mass-market software like this usually needs **no annual
-  self-classification report**; the report remains for some items (chips, components, kits).
-  Check the current text of §740.17(b)(1) and Supplement 8 to Part 740 when you submit; if a
-  report is needed, it goes to BIS and the NSA by **February 1** for the prior year.
+- Under BIS's **March 2021 rule**, mass-market encryption software like this **typically needs no
+  annual self-classification report**; the report remains required only for certain specified
+  items (such as chips, components, or kits). Confirm current `15 CFR §740.17(b)(1)` and
+  Supplement 8 to Part 740 with counsel / App Store Connect at submission time; if a report is
+  required for your case, it is due to BIS and the NSA by **February 1** for the prior year.
 - The source is public on GitHub. Publicly available encryption source code is generally not
-  subject to the EAR (§734.3(b)(3), §742.15(b)), but the compiled App Store binary is still
+  subject to the EAR (`§734.3(b)(3)`, `§742.15(b)`), but the compiled App Store binary is still
   an export, which is why Apple asks.
 - **France** requires a declaration (ANSSI) to supply products with encryption there. Either file
   it and answer Yes in step 8, or leave France out of availability for 1.0.
 - Apple only needs a CCATS or other documents for proprietary or non-standard encryption. We
   use none.
 
-## Android and Google Play (brief)
+## Android and Google Play
 
 Same app, package `ai.venky.mobile`.
 
-1. Play Console → **Create app**: name VENKY Code, App, Free, accept the declarations.
-2. The two variables from step 5 already apply: EAS environments are shared across
+1. **Generate a permanent Android release keystore locally** using
+   `scripts/release/init-android-keystore.sh` (interactive, `umask 077`, never commits a keystore)
+   and upload the four secrets it prints (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+   `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) via `gh secret set`. Without them, production
+   `release.yml` fails closed (use `preview.yml` for debug-signed `-development.apk` QA builds).
+2. Play Console → **Create app**: name `VENKY Code`, App, Free, accept the declarations.
+3. The two variables from step 5 already apply: EAS environments are shared across
    platforms.
-3. `npm run build:android` (`eas build -p android --profile production`) makes an `.aab`;
+4. `npm run build:android` (`eas build -p android --profile production`) makes an `.aab`;
    `eas build -p android --profile preview` makes an installable internal APK (`buildType: "apk"`).
    Upload the first `.aab` by hand (Testing → Internal testing → Create release), because Play
    needs one manual upload before the API works. Later: `npm run submit:android`
    (`eas submit -p android --latest`) with a Google service account key (Play Console → Setup → API access).
-4. **App content**: Privacy policy `https://venky-code.vercel.app/privacy/`; Ads: No; App access: choose
-   **All or some functionality is restricted** and provide a live test account paired to a desktop
-   running VENKY Code (demo mode has been removed); Data safety: the same data as the
-   App Privacy table (User IDs, Device or other IDs; collected, not shared, encrypted in
-   transit, deletable in the app); Account deletion: in-app path plus the URL
-   `https://venky-code.vercel.app/support/#delete` for the web form question; Target audience: 18+, not for
-   children.
-5. New personal developer accounts must run a **closed test with at least 12 testers for 14
-   days** before production access. Start that early.
-6. Store listing: reuse the name, short description (80 max; `See and answer the coding agents on your computers.`, 52), full description, and phone screenshots (1080 × 1920 or larger, 16:9 or 9:16).
+5. **App content**:
+   - Privacy policy: `https://venky-code.vercel.app/privacy`
+   - Ads: No
+   - App access: choose **All or some functionality is restricted** and provide the isolated live
+     test GitHub account paired to a running VENKY Code desktop (demo mode has been removed)
+   - Data safety: align with Apple App Privacy ([metadata.md](metadata.md#google-play-data-safety-alignment)):
+     **User IDs**, **Device or other IDs**, and **Other info** (device names, platforms, public
+     keys, GitHub avatar URL) — all collected, not shared, encrypted in transit, deletable in-app
+   - Account deletion: in-app path (**Settings → Delete account**) plus web instructions URL
+     `https://venky-code.vercel.app/support#delete`
+   - Target audience: 18+, not for children
+6. **12-tester / 14-day closed test requirement:** New personal Google Play developer accounts
+   must run a closed test with **at least 12 opted-in testers for 14 continuous days** before
+   production access is granted. Start recruiting and testing early.
+7. **Store listing**: reuse the name, short description (80 max;
+   `See and answer the coding agents on your computers.`, 51 chars), full description (including
+   the required PandaCode fork attribution), real phone/tablet screenshots (1080 × 1920 or larger,
+   16:9 or 9:16), and a regenerated **feature graphic (1024 × 500)** — the committed
+   `docs/app-store/banners/play-feature-1024x500.png` is **disqualified** (shows `"PandaCode"` and
+   `"Download on the App Store"`).

@@ -24,12 +24,40 @@ pub(crate) fn build() -> Option<Build> {
     parse_build(setting("VENKYCODE_RELAY_URL", option_env!("VENKYCODE_RELAY_URL")), setting("VENKYCODE_GITHUB_CLIENT_ID", option_env!("VENKYCODE_GITHUB_CLIENT_ID")))
 }
 
+fn valid_port(port: &str) -> bool {
+    !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|p| p >= 1)
+}
+
+fn valid_authority(authority: &str) -> bool {
+    if authority.is_empty() || authority.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@' | '\\')) {
+        return false;
+    }
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some((ip, after)) = rest.split_once(']') else { return false };
+        if ip.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        return after.is_empty() || after.strip_prefix(':').is_some_and(valid_port);
+    }
+    if authority.contains('[') || authority.contains(']') {
+        return false;
+    }
+    match authority.split_once(':') {
+        None => true,
+        Some((host, port)) => !host.is_empty() && !port.contains(':') && valid_port(port),
+    }
+}
+
 pub(crate) fn parse_build(relay: Option<String>, client_id: Option<String>) -> Option<Build> {
-    let relay = relay?.trim_end_matches('/').to_owned();
+    let raw = relay?;
+    let relay = raw.strip_suffix('/').unwrap_or(&raw).to_owned();
     let client_id = client_id?;
-    // Only HTTPS relays: the token rides every request.
-    let host = relay.strip_prefix("https://")?;
-    if host.is_empty() || host.contains(char::is_whitespace) || !client_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-') {
+    // Only HTTPS relay origins (`https://host[:port]` with an optional trailing `/`): the token rides every request.
+    let authority = relay.strip_prefix("https://")?;
+    if !valid_authority(authority)
+        || client_id.is_empty()
+        || !client_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+    {
         return None;
     }
     Some(Build { relay, client_id })
@@ -219,8 +247,38 @@ mod tests {
     fn build_config_needs_https_and_a_client_id() {
         let some = |s: &str| Some(s.to_owned());
         assert_eq!(parse_build(some("https://relay.example/"), some("Iv1.abc")), Some(Build { relay: "https://relay.example".into(), client_id: "Iv1.abc".into() }));
-        assert_eq!(parse_build(some("http://relay.example"), some("Iv1.abc")), None);
+        assert_eq!(parse_build(some("https://relay.example:8443/"), some("Iv1.abc")), Some(Build { relay: "https://relay.example:8443".into(), client_id: "Iv1.abc".into() }));
+        assert_eq!(parse_build(some("https://[::1]:8443"), some("Iv1.abc")), Some(Build { relay: "https://[::1]:8443".into(), client_id: "Iv1.abc".into() }));
+        assert_eq!(parse_build(some("https://[::1]/"), some("Iv1.abc")), Some(Build { relay: "https://[::1]".into(), client_id: "Iv1.abc".into() }));
+        for bad in [
+            "http://relay.example",
+            "https://",
+            "https://relay.example//",
+            "https://relay.example/v1",
+            "https://relay.example/v1/",
+            "https://relay.example?x=1",
+            "https://relay.example#frag",
+            "https://user:pass@relay.example",
+            "https://relay.example\\foo",
+            "https://:443",
+            "https://relay.example:",
+            "https://relay.example:0",
+            "https://relay.example:abc",
+            "https://relay.example:99999",
+            "https://relay.example:443:80",
+            "https://[invalid",
+            "https://[]",
+            "https://[::1]:abc",
+            "https://[::1]:0",
+            "https://[::1]:99999",
+            "https://[::1]extra",
+            "https://relay.example]",
+            "https://relay example",
+        ] {
+            assert_eq!(parse_build(some(bad), some("Iv1.abc")), None, "expected {bad} to be rejected");
+        }
         assert_eq!(parse_build(some("https://relay.example"), None), None);
+        assert_eq!(parse_build(some("https://relay.example"), some("")), None);
         assert_eq!(parse_build(None, some("x")), None);
         assert_eq!(parse_build(some("https://relay.example"), some("bad id")), None);
     }

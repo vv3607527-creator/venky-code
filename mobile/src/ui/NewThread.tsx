@@ -1,18 +1,19 @@
-// The iPhone Duo's empty right pane (split.tsx): "What should we work on?" with project and
+// The split-view empty right pane (split.tsx): "What should we work on?" with project and
 // computer pickers, and a composer whose send starts the task (useNewTask) and opens it.
 import { router, Stack } from 'expo-router';
 import { frame } from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Round, SIZE } from './Composer.tsx';
 import { Glass } from './Glass.tsx';
 import { ProjectTile } from './ProjectTile.tsx';
 import { HarnessLogo, harnessName } from './harness.tsx';
 import { Icon } from './Icon.tsx';
+import { READABLE_MAX_WIDTH } from './layout.ts';
 import { Menu, TextMenu, ViewMenu, type MenuItem } from './Menu.tsx';
 import { interactiveGlass, nativeGlass } from './NativeGlass.tsx';
-import { toggleSidebar, useSidebar } from './split.tsx';
+import { toggleSidebar, useDetailLeftInset, useSidebar } from './split.tsx';
 import { MODES } from './status.tsx';
 import { useBackdrop } from './Backdrop.tsx';
 import { useColors } from './theme.ts';
@@ -22,6 +23,7 @@ export function NewThread() {
   const colors = useColors();
   const backdrop = useBackdrop();
   const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const form = useNewTask();
   const { hosts, deviceId, projects, projectId, provider, options, model, effort, efforts, mode, worktree, starting, pick } = form;
   const [prompt, setPrompt] = useState('');
@@ -56,14 +58,24 @@ export function NewThread() {
       .map(m => ({ label: m.label, section: 'Model', checked: m.value === model, onPress: () => form.pickModel(m.value) })),
   ];
   const ready = form.canStart(prompt);
+  const toggleLabel = collapsed ? 'Show sidebar' : 'Hide sidebar';
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.pane, { paddingLeft: insets.left, paddingRight: insets.right, backgroundColor: backdrop.background }]}>
-      <Stack.Screen options={{ title: 'New thread' }} />
-      {/* Native items, so iOS puts them in the rail; only the Duo's split view shows this pane. */}
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="sidebar.left" accessibilityLabel={collapsed ? 'Show sidebar' : 'Hide sidebar'} onPress={toggleSidebar} />
-      </Stack.Toolbar>
+    <KeyboardAvoidingView behavior="padding" style={[styles.pane, { paddingLeft: leftInset, paddingRight: insets.right, backgroundColor: backdrop.background }]}>
+      <Stack.Screen options={{
+        title: 'New thread',
+        headerLeft: Platform.OS === 'ios' ? undefined : () => (
+          <Pressable onPress={toggleSidebar} accessibilityRole="button" accessibilityLabel={toggleLabel} hitSlop={4} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}>
+            <Icon ios="sidebar.left" android="view_sidebar" size={20} color={colors.text} />
+          </Pressable>
+        ),
+      }} />
+      {/* Native items, so iOS puts them in the rail; only split-view layouts show this pane. */}
+      {Platform.OS === 'ios' && (
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button icon="sidebar.left" accessibilityLabel={toggleLabel} onPress={toggleSidebar} />
+        </Stack.Toolbar>
+      )}
       <View style={styles.center}>
         <Text style={[styles.title, { color: colors.text }]}>What should we work on?</Text>
         {hosts.length ? (
@@ -78,39 +90,44 @@ export function NewThread() {
           </View>
         ) : <Text style={[styles.note, { color: colors.secondary }]}>No computer with remote access is online.</Text>}
       </View>
-      <Glass style={[styles.bar, { marginBottom: Math.max(insets.bottom, 10) }]}>
-        <TextInput value={prompt} onChangeText={setPrompt} placeholder={starting ? 'Starting on the computer…' : 'Ask the agent…'} placeholderTextColor={colors.tertiary as string}
-          multiline editable={!starting} style={[styles.input, { color: colors.text }]} accessibilityLabel="Message" />
-        <View style={styles.row}>
-          <Menu ios="plus" android="add" color={colors.text} label="More options" items={optionItems}
-            modifiers={nativeGlass ? [frame({ width: SIZE, height: SIZE }), interactiveGlass('circle')] : undefined}>
-            {icon => (nativeGlass ? icon : <View style={[styles.round, { backgroundColor: colors.fill }]}>{icon}</View>)}
-          </Menu>
-          <View style={styles.spacer} />
-          {!!provider && (
-            <ViewMenu label={`${harnessName(provider)} model`} items={harnessItems}>
-              <View style={styles.harness}>
-                <HarnessLogo id={provider} size={18} />
-                <Icon ios="chevron.down" android="expand_more" size={11} color={colors.secondary} />
-              </View>
-            </ViewMenu>
-          )}
-          <Round label="Send" ios="arrow.up" android="arrow_upward" onPress={send} disabled={!ready}
-            bg={ready ? colors.tint : colors.fill} fg={ready ? colors.onTint : colors.tertiary} />
-        </View>
-      </Glass>
+      <View style={[styles.dock, { marginBottom: Math.max(insets.bottom, 10) }]}>
+        <Glass style={styles.bar}>
+          <TextInput value={prompt} onChangeText={setPrompt} placeholder={starting ? 'Starting on the computer…' : 'Ask the agent…'} placeholderTextColor={colors.tertiary as string}
+            multiline editable={!starting} style={[styles.input, { color: colors.text }]} accessibilityLabel="Message" />
+          <View style={styles.row}>
+            <Menu ios="plus" android="add" color={colors.text} label="More options" items={optionItems}
+              modifiers={nativeGlass ? [frame({ width: SIZE, height: SIZE }), interactiveGlass('circle')] : undefined}>
+              {icon => (nativeGlass ? icon : <View style={[styles.round, { backgroundColor: colors.fill }]}>{icon}</View>)}
+            </Menu>
+            <View style={styles.spacer} />
+            {!!provider && (
+              <ViewMenu label={`${harnessName(provider)} model`} items={harnessItems}>
+                <View style={styles.harness}>
+                  <HarnessLogo id={provider} size={18} />
+                  <Icon ios="chevron.down" android="expand_more" size={11} color={colors.secondary} />
+                </View>
+              </ViewMenu>
+            )}
+            <Round label="Send" ios="arrow.up" android="arrow_upward" onPress={send} disabled={!ready}
+              bg={ready ? colors.tint : colors.fill} fg={ready ? colors.onTint : colors.tertiary} />
+          </View>
+        </Glass>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   pane: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 24 },
+  headerIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  center: { flex: 1, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 24 },
   title: { fontSize: 30, fontWeight: '700', letterSpacing: -0.5, textAlign: 'center' },
   project: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pickers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24 },
-  note: { fontSize: 15 },
-  bar: { borderRadius: 26, marginHorizontal: 12, padding: 8, gap: 4, borderCurve: 'continuous' },
+  note: { fontSize: 15, textAlign: 'center' },
+  dock: { paddingHorizontal: 12, alignItems: 'center' },
+  bar: { width: '100%', maxWidth: READABLE_MAX_WIDTH, borderRadius: 26, padding: 8, gap: 4, borderCurve: 'continuous' },
   input: { fontSize: 16, maxHeight: 140, minHeight: SIZE, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   spacer: { flex: 1 },

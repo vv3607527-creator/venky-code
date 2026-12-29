@@ -1,0 +1,148 @@
+name: Deploy Connect & Website
+# Manual deployment workflow for the Connect relay (`relay/`), web companion
+# gateway (`mobile/pwa/`), and Astro site (`website/`). Never runs on PRs or pushes.
+# Defaults to dry_run=true; fails closed if a selected live target lacks required secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Service(s) to verify or deploy'
+        type: choice
+        default: relay
+        options: [relay, companion, website, all]
+      dry_run:
+        description: 'Build and validate only (do not deploy)'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: deploy-connect
+  cancel-in-progress: false
+jobs:
+  deploy-relay:
+    if: inputs.target == 'relay' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22' }
+      - name: Install, typecheck and test relay
+        working-directory: relay
+        run: |
+          npm ci --no-audit
+          npm run typecheck
+          npm test
+      - name: Deploy or dry-run venky-relay Worker
+        working-directory: relay
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = "true" ]; then
+            npx --yes wrangler@4.151.0 deploy --dry-run
+            echo "::notice::Relay dry-run complete. Runtime Worker secrets (SESSION_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET) must be provisioned with 'wrangler secret put'."
+            exit 0
+          fi
+          missing=()
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=("secret: CLOUDFLARE_API_TOKEN")
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=("secret: CLOUDFLARE_ACCOUNT_ID")
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Cannot deploy venky-relay — missing:"
+            printf '  - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+          npx --yes wrangler@4.151.0 deploy
+
+  deploy-companion:
+    if: inputs.target == 'companion' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22' }
+      - name: Install ImageMagick for PWA icon generation
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - name: Build web companion
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --ignore-scripts
+          npm ci --prefix mobile --no-audit --ignore-scripts
+          node mobile/pwa/build.mjs
+          shopt -s nullglob
+          tests=(mobile/pwa/test/*.test.mjs)
+          if [ "${#tests[@]}" -gt 0 ]; then
+            node --test "${tests[@]}"
+          fi
+      - name: Deploy or dry-run venky-connect Worker
+        working-directory: mobile/pwa
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ ! -f wrangler.jsonc ] && [ ! -f wrangler.toml ]; then
+            echo "::error::Missing mobile/pwa/wrangler.jsonc (or wrangler.toml)."
+            exit 1
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            npx --yes wrangler@4.151.0 deploy --dry-run
+            exit 0
+          fi
+          missing=()
+          [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || missing+=("secret: CLOUDFLARE_API_TOKEN")
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || missing+=("secret: CLOUDFLARE_ACCOUNT_ID")
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Cannot deploy venky-connect — missing:"
+            printf '  - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+          npx --yes wrangler@4.151.0 deploy
+
+  deploy-website:
+    if: inputs.target == 'website' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22' }
+      - name: Build Astro website
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --prefix website --no-audit
+          npm run site:build
+      - name: Deploy website to Vercel
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Website build dry-run complete (website/dist verified)."
+            exit 0
+          fi
+          missing=()
+          [ -n "${VERCEL_TOKEN:-}" ] || missing+=("secret: VERCEL_TOKEN")
+          [ -n "${VERCEL_ORG_ID:-}" ] || missing+=("secret: VERCEL_ORG_ID")
+          [ -n "${VERCEL_PROJECT_ID:-}" ] || missing+=("secret: VERCEL_PROJECT_ID")
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error::Cannot deploy website — missing:"
+            printf '  - %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+          # vercel@64.3.1 reads VERCEL_TOKEN from the environment, keeping it off argv.
+          npx --yes vercel@64.3.1 pull --yes --environment=production
+          npx --yes vercel@64.3.1 build --prod
+          npx --yes vercel@64.3.1 deploy --prebuilt --prod

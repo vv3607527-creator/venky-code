@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REVIEW_WINDOW, readOpen, sidebarSections } from '../src/sidebar-sections.ts';
+import { REVIEW_WINDOW, readOpen, sidebarSections, sidebarStatus } from '../src/sidebar-sections.ts';
 
 const now = 10 * REVIEW_WINDOW;
 const task = (id, extra = {}) => ({ id, projectId: 'p', createdAt: 1, updatedAt: 1, lastResponseAt: null, taskStage: 'pending', ...extra });
@@ -67,4 +67,30 @@ test('the Completed section reads its open state safely', () => {
   assert.equal(readOpen({ getItem: () => 'true' }, 'k'), true);
   assert.equal(readOpen({ getItem: () => null }, 'k'), false);
   assert.equal(readOpen({ getItem: () => { throw new Error('denied'); } }, 'k'), false);
+});
+
+test('derives failed sidebar status from runtime state with proper precedence', () => {
+  const base = { status: 'idle', taskStage: 'in_progress', cloud: null };
+  assert.equal(sidebarStatus({ task: { ...base, status: 'error' }, running: false, needsAttention: false, limited: false }), 'failed');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'failed' }, running: false, needsAttention: false, limited: false }), 'failed');
+  assert.equal(sidebarStatus({ task: { ...base, cloud: { stage: 'error' } }, running: false, needsAttention: false, limited: false }), 'failed');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'error' }, running: false, needsAttention: false, limited: true }), 'limited');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'error' }, running: true, needsAttention: false, limited: true }), 'running');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'error' }, running: true, needsAttention: true, limited: true }), 'attention');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'error', taskStage: 'completed' }, running: false, needsAttention: false, limited: false }), '');
+  assert.equal(sidebarStatus({ task: { ...base, status: 'interrupted' }, running: false, needsAttention: false, limited: false }), '');
+  assert.equal(sidebarStatus({ task: base, running: false, needsAttention: false, limited: false }), '');
+});
+
+test('failed tasks stay in their normal section rules (Active/Needs review/Completed intact)', () => {
+  const tasks = [
+    task('failed-in-progress', { status: 'error', taskStage: 'in_progress' }),
+    task('failed-pinned', { status: 'error', taskStage: 'in_progress', pinned: true }),
+    task('failed-done', { status: 'error', taskStage: 'completed', completedAt: now - 1 }),
+  ];
+  const sections = split(tasks);
+  assert.deepEqual(ids(sections.active), []);
+  assert.deepEqual(ids(sections.review), []);
+  assert.deepEqual(ids(sections.rest), ['failed-in-progress', 'failed-pinned']);
+  assert.deepEqual(ids(sections.completed), ['failed-done']);
 });

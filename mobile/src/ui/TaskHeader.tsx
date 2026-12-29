@@ -1,5 +1,5 @@
 // The task screen's native header: the title, a system back button (the sidebar toggle and New
-// task in the Duo's split view) and bar button items for the pull request (when one is linked),
+// task in split view on Duo, iPadOS and large Android tablets) and bar button items for the pull request (when one is linked),
 // Changes, Agents (person.3, when the task has subagents or a team), a More menu (Model & permissions, Task info; folded so the title keeps its room) and
 // Stop while running. A bot's conversation shows the
 // bot's avatar and name and a Pause/Resume item. They are real UIBarButtonItems, so on the iPhone Duo iOS moves them into the
@@ -96,17 +96,27 @@ export function TaskHeader({ deviceId, sessionId, title, running, pull, agents, 
   const headerTitle = bot && !split ? () => <BotTitle bot={bot} /> : undefined;
   const options = { headerShown: true, headerTransparent: hasGlass, headerShadowVisible: false, title: bot?.name ?? title, headerTitle, headerBackButtonDisplayMode: 'minimal', scrollEdgeEffects: { top: 'hidden', bottom: 'hidden', left: 'hidden', right: 'hidden' } } as const;
   if (Platform.OS !== 'ios') {
-    return <Stack.Screen options={{ ...options, headerRight: () => (
-      <View style={styles.row}>
-        {!!bot && <Button icon={bot.paused ? { ios: 'play.circle', android: 'play_circle' } : { ios: 'pause.circle', android: 'pause_circle' }} label={bot.paused ? 'Resume bot' : 'Pause bot'} onPress={pause} />}
-        {pull && <Button icon={{ ios: 'arrow.triangle.pull', android: 'merge' }} label="Pull request" onPress={openPull} />}
-        {agents && <Button icon={{ ios: 'person.3', android: 'groups' }} label="Agents" onPress={openAgents} />}
-        <Button icon={{ ios: 'plus.forwardslash.minus', android: 'difference' }} label="Changes" onPress={changes} />
-        <Button icon={{ ios: 'slider.horizontal.3', android: 'tune' }} label="Model and permissions" onPress={settings} />
-        <Button icon={{ ios: 'info.circle', android: 'info' }} label="Task info" onPress={info} />
-        {running && <Button icon={{ ios: 'stop.circle.fill', android: 'stop_circle' }} label="Stop" onPress={stop} color={colors.red as string} />}
-      </View>
-    ) }} />;
+    return <Stack.Screen options={{
+      ...options,
+      headerLeft: split ? () => (
+        <View style={styles.row}>
+          {router.canGoBack() && <Button icon={{ ios: 'chevron.left', android: 'arrow_back' }} label="Back" onPress={() => router.back()} />}
+          <Button icon={{ ios: 'sidebar.left', android: 'view_sidebar' }} label={collapsed ? 'Show sidebar' : 'Hide sidebar'} onPress={toggleSidebar} />
+          <Button icon={{ ios: 'square.and.pencil', android: 'edit_square' }} label="New task" onPress={openNewThread} />
+        </View>
+      ) : undefined,
+      headerRight: () => (
+        <View style={styles.row}>
+          {!!bot && <Button icon={bot.paused ? { ios: 'play.circle', android: 'play_circle' } : { ios: 'pause.circle', android: 'pause_circle' }} label={bot.paused ? 'Resume bot' : 'Pause bot'} onPress={pause} />}
+          {pull && <Button icon={{ ios: 'arrow.triangle.pull', android: 'merge' }} label="Pull request" onPress={openPull} />}
+          {agents && <Button icon={{ ios: 'person.3', android: 'groups' }} label="Agents" onPress={openAgents} />}
+          <Button icon={{ ios: 'plus.forwardslash.minus', android: 'difference' }} label="Changes" onPress={changes} />
+          <Button icon={{ ios: 'slider.horizontal.3', android: 'tune' }} label="Model and permissions" onPress={settings} />
+          <Button icon={{ ios: 'info.circle', android: 'info' }} label="Task info" onPress={info} />
+          {running && <Button icon={{ ios: 'stop.circle.fill', android: 'stop_circle' }} label="Stop" onPress={stop} color={colors.red as string} />}
+        </View>
+      ),
+    }} />;
   }
   return (
     <>

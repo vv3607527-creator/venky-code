@@ -14,7 +14,7 @@ cd android
 args=(:app:assembleRelease "-PreactNativeArchitectures=$abi" --max-workers=2 --no-daemon --console=plain)
 if ! ./gradlew "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle-qa.log"; then
   # A fresh runner can fail to resolve the toolchain plugin before compiling.
-  grep -Eiq 'could not resolve plugin artifact|could not GET|read timed out|50[234] (Bad Gateway|Service Unavailable|Gateway Timeout)' "$RUNNER_TEMP/gradle-qa.log" || exit 1
+  grep -Eiq 'foojay-resolver-convention|could not resolve.*plugin|could not GET|read timed out|50[234] (Bad Gateway|Service Unavailable|Gateway Timeout)' "$RUNNER_TEMP/gradle-qa.log" || exit 1
   echo '::warning::Repository resolution failed. Retrying once with the same dependencies.'
   ./gradlew "${args[@]}"
 fi

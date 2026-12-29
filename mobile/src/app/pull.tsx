@@ -5,14 +5,17 @@ import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../connect/client.ts';
 import type { MergeMethod, PullCheck, PullDetail } from '../connect/types.ts';
 import { taskKey, useConnect } from '../store/index.ts';
 import { useBackdrop } from '../ui/Backdrop.tsx';
 import { Counts, FileRow } from '../ui/FileRow.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { READABLE_MAX_WIDTH } from '../ui/layout.ts';
 import { Markdown } from '../ui/Markdown.tsx';
 import { showActions } from '../ui/Menu.tsx';
+import { useDetailLeftInset } from '../ui/split.tsx';
 import { mono, useColors, type Colors } from '../ui/theme.ts';
 
 type IconName = Pick<ComponentProps<typeof Icon>, 'ios' | 'android'>;
@@ -44,6 +47,8 @@ export default function PullScreen() {
   const { device = '', session = '' } = useLocalSearchParams<{ device: string; session: string }>();
   const colors = useColors();
   const backdrop = useBackdrop();
+  const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const pull = useConnect(s => s.pulls[taskKey(device, session)]);
   const [refreshing, setRefreshing] = useState(false);
   const [merging, setMerging] = useState(false);
@@ -72,7 +77,9 @@ export default function PullScreen() {
   ]);
   const card = { backgroundColor: backdrop.card };
   return (
-    <ScrollView style={{ backgroundColor: backdrop.background }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic"
+    <ScrollView style={{ backgroundColor: backdrop.background }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
+      contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       <Stack.Screen options={{ title: `#${pull.number}` }} />
       <Text style={[styles.title, { color: colors.text }]} selectable>{pull.title}</Text>
@@ -177,7 +184,7 @@ function Button({ label, icon, onPress, primary, disabled }: { label: string; ic
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 10, paddingBottom: 48 },
+  page: { padding: 16, gap: 10, paddingBottom: 48, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   empty: { fontSize: 15, textAlign: 'center', marginTop: 120, paddingHorizontal: 32 },
   title: { fontSize: 21, fontWeight: '700', marginHorizontal: 4 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 4 },

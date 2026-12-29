@@ -20,6 +20,7 @@ import { showActions } from './Menu.tsx';
 import { glanceOf } from '../store/inbox.ts';
 import { groupRuns, parseToolMessage } from '../store/trace.ts';
 import { PlanCard, SubagentPanel, ThinkingLine, ToolGroup } from './Trace.tsx';
+import { readablePaddingX, TRANSCRIPT_MAX_WIDTH } from './layout.ts';
 import { mono, useColors } from './theme.ts';
 
 // Same blocks the desktop folds behind a user message (CONTEXT_BOUNDARY in src/main.ts).
@@ -277,6 +278,8 @@ export const Transcript = memo(function Transcript({ deviceId, sessionId, top, b
   deviceId: string; sessionId: string; top: number; bottom: number; listRef?: Ref<FlatList<TurnRow>>; onAway?: (away: boolean) => void;
 }) {
   const messages = useMessages(deviceId, sessionId);
+  const [listWidth, setListWidth] = useState(0);
+  const padX = readablePaddingX(listWidth, TRANSCRIPT_MAX_WIDTH, 18);
   const data = useMemo(() => turnRows(messages).reverse(), [messages]);
   useEffect(() => { if (data.length) markPaint(taskKey(deviceId, sessionId), data.length); }, [data.length, deviceId, sessionId]);
   // Inverted: the end is the top, so this asks for older history as the user nears it.
@@ -306,7 +309,11 @@ export const Transcript = memo(function Transcript({ deviceId, sessionId, top, b
       // New messages arriving while the user reads further up don't move what they read; near the
       // newest message the list follows it.
       maintainVisibleContentPosition={ANCHOR}
-      contentContainerStyle={[styles.list, { paddingTop: bottom, paddingBottom: top }]}
+      onLayout={e => {
+        const w = e.nativeEvent.layout.width;
+        if (w !== listWidth) setListWidth(w);
+      }}
+      contentContainerStyle={{ paddingHorizontal: padX, paddingTop: bottom, paddingBottom: top }}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       onScroll={onScroll}
@@ -321,7 +328,6 @@ export const Transcript = memo(function Transcript({ deviceId, sessionId, top, b
 });
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 18 },
   userTurn: { alignItems: 'flex-end', marginTop: 18, marginBottom: 6 },
   bubble: { maxWidth: '85%', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 11, borderCurve: 'continuous' },
   sending: { opacity: 0.6 },

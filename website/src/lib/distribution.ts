@@ -1,13 +1,16 @@
-// Where VENKY Code lives. Builds are published on GitHub Releases. macOS builds are signed with
-// a Developer ID and notarized by Apple; update the Windows note once Authenticode signing lands.
-const repoUrl = 'https://github.com/aicodeking/pandacode';
+// Where VENKY Code lives. Builds are published on GitHub Releases.
+// Update signingNotice only after production Apple Developer ID, Windows Authenticode,
+// and Android release keystore signing are configured for release tags.
+const repoUrl = 'https://github.com/vv3607527-creator/venky-code';
 
 export const project = {
   repo: repoUrl,
   clone: `${repoUrl}.git`,
   releases: `${repoUrl}/releases/latest`,
+  allReleases: `${repoUrl}/releases`,
   issues: `${repoUrl}/issues`,
   security: `${repoUrl}/security/policy`,
+  upstream: 'https://github.com/aicodeking/pandacode',
 };
 
 // Direct downloads: release assets keep these names, so /releases/latest/download/ always
@@ -26,5 +29,6 @@ export const distribution = {
   platforms: 'macOS · Windows · Linux',
   hasNote: true,
   requirements: 'Apple silicon or Intel · macOS 12+',
-  signingNotice: 'Signed and notarized by Apple.',
+  signingNotice: 'Preview builds are ad-hoc signed / unsigned (not yet Apple notarized).',
+  cliInstallNote: 'CLI installer (`npx venky-code`) is pending npm publication.',
 };

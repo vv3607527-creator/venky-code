@@ -1,6 +1,16 @@
 # Phase 7 dependency review
 
-## Compatibility assessment before testing
+## Integrated `0.3.54` preview candidate (`codex/phase7-integrated-0.3.54-rc`)
+
+Combining PR #5 (`4dcaed0`) and PR #7 (`c4938c3`, which includes PR #6 `413c365`) resolves the remaining moderate mobile advisories **and** keeps the `node-forge@1.6.0` and `rustls@0.23.47` / `cookie@0.18.4` fixes:
+
+- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by live lockfile audit (2026-12-29 UTC).
+- **Overrides requiring explicit owner approval before merging to `main`:**
+  - `mobile/package.json`: `"@expo/fingerprint": { "minimatch": "^11.0.23" }` (with `expo@~58.1.5` and `@expo/fingerprint@0.22.0`; removes `glob` completely from `mobile/`).
+  - `website/package.json`: `"svgo": { "css-select": "7.0.0", "css-what": "8.1.0" }` and `"css-select": { "css-what": "8.1.0", "domutils": "4.1.2" }` (verified by `website/selector.test.mjs`).
+- **Rust (`src-tauri/Cargo.lock`):** `rustls@0.23.47`, `cookie@0.18.4` (passed Grype `0.121.0 --fail-on high` on `6a13fd0`).
+
+## Compatibility assessment before testing (PR #7 standalone)
 
 The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/52452194080) and [failing high gate](https://github.com/vv3607527-creator/venky-code/actions/runs/52452190743) at `413c365` found three high and seven moderate npm entries. The same four locks are on main at `47ad804`.
 
@@ -8,9 +18,9 @@ The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/
 - Website. With owner approval, test the exact website manifest and lock from [PR #5](https://github.com/vv3607527-creator/venky-code/pull/5) at `4dcaed0`. Astro stays 7.4.7 and SVGO stays 4.1.0. Even Astro 7.5.4 declares SVGO ^4.1.0. SVGO declares css-select ^6 and css-what ^7. The overrides force css-select 7.0.0 and css-what 8.1.0 outside those ranges. css-select 7 accepts domutils 4.1.2 and css-what 8.1.0. The Node >=20.19 requirement fits Astro's >=22.23.4. The lock also changes boolbase, dom-serializer, domelementtype, domhandler, entities and nth-check. ESM loading, selector parsing, matching, serialization and style inlining could break at build time. Require an SVG fixture through SVGO itself, a complete Astro build, both website engines, the full browser matrix and the unchanged high gate. Keep the override under review until SVGO supports the patched dependency graph. Do not deploy this experiment.
 - No forced mobile overrides or major SDK changes. Do not use the audit tool's proposed Expo 52 or Astro 5 downgrade. A failure blocks release even if a local reproduction succeeds.
 
-## Phase 7 final disposition (29 December 2026 UTC)
+## Phase 7 standalone disposition (PR #7, `73165ad`, 29 December 2026 UTC)
 
-**High/critical audit gate: PASSED (`--audit-level=high` / Grype `--fail-on high`). Four moderate mobile entries remain unresolved.** Verified in CI ([audit run 52455536314](https://github.com/vv3607527-creator/venky-code/actions/runs/52455536314) at `6a13fd0`, [CI run 52455405284](https://github.com/vv3607527-creator/venky-code/actions/runs/52455405284) at `6435af5`) and reproduced locally with live registry lockfile audits (`npm audit --package-lock-only --json`) on `codex/phase7-final-verification` (`73165ad`).
+**High/critical audit gate: PASSED (`--audit-level=high` / Grype `--fail-on high`). Four moderate mobile entries remained on standalone PR #7 (resolved in the integrated branch above via PR #5's `expo@58.1.5` + scoped `minimatch` override).** Verified in CI ([audit run 52455536314](https://github.com/vv3607527-creator/venky-code/actions/runs/52455536314) at `6a13fd0`, [CI run 52455405284](https://github.com/vv3607527-creator/venky-code/actions/runs/52455405284) at `6435af5`) and reproduced locally with live registry lockfile audits (`npm audit --package-lock-only --json`) on `codex/phase7-final-verification` (`73165ad`).
 
 | Graph | Info | Low | Moderate | High | Critical | Status |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -28,7 +38,7 @@ The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/
   - `src-tauri/Cargo.lock`: `cookie 0.18.2 → 0.18.4` (commit `b6f7f23`) and `rustls 0.23.45 → 0.23.47` (commit `6435af5`), passing Grype `0.121.0 --fail-on high`, Linux `cargo test --lib` (1,421 passed), `native-mac26` (1,428 passed), and strict Clippy.
   - `website/package.json` & `website/package-lock.json`: adopted PR #5's scoped overrides (`css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`, commit `5585171`), clearing `css-what`/`css-select`/`svgo`/`astro` moderate entries; covered by `website/selector.test.mjs` and static Astro builds. Keep these overrides flagged for removal once upstream `svgo` supports `css-select@7` / `css-what@8`.
 - **Fixed earlier (on `main` via PR #3):** `katex@0.18.2` (low), `@expo/cli@58.1.18` (removed CLI Zod edge), `zod@4.6.7` (high, dev-only), `astro@7.4.7` (direct advisories), `@typescript-eslint/*@8.76.0`.
-- **Inherited & unresolved (awaiting supported upstream Expo/glob/minimatch releases):**
+- **Inherited & unresolved on standalone PR #7 (resolved in integrated `0.3.54` preview via PR #5 override):**
   1. `mobile/glob@13.0.7` (moderate: `GHSA-qxr8-q827-836c` `>=13.0.5 <=14.0.5`, plus via `minimatch`; fix starts at `14.0.6`).
   2. `mobile/minimatch@10.2.6` (moderate: `GHSA-g3hv-75wg-m249` `>=7.0.0 <11.0.1`, `GHSA-c859-jr93-m5j4` `>=7.4.0 <=11.0.7`; fix starts at `11.0.8`).
   3. `mobile/@expo/fingerprint@0.21.6` (inherited via `minimatch`; npm suggests breaking `expo@52.0.49` downgrade).
@@ -37,12 +47,23 @@ The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/
 
 ### Lockfile integrity and compatibility note
 
-- `relay/` (`npm ci --ignore-scripts`, `tsc`, 17/17 tests), `website/` (`npm ci --ignore-scripts`, `selector.test.mjs` 1/1, 5-page build), and `mobile/` (`npm ci --ignore-scripts`, `tsc`, 132/132 tests, `expo lint`, `expo config --type public`) all installed cleanly from committed lockfiles.
-- `mobile/package-lock.json` keeps Expo SDK `58.0.19`, `@expo/cli@58.1.18`, `zod@4.6.7` (`dev: true`), and `node-forge@1.6.0` (`dev: false`).
-- `main` (`47ad804`) does **not** yet include the Phase 7 `node-forge`, `rustls`/`cookie`, or `website` override commits, so `main`'s lockfiles remain vulnerable to the `node-forge` high advisory until PR review and merge.
+- `relay/`, `website/`, and `mobile/` all install cleanly from committed lockfiles.
+- `main` (`47ad804`) does **not** yet include the Phase 7 `node-forge`, `rustls`/`cookie`, or `website`/`mobile` override commits until PR review and merge.
 
+---
 
-## Historical Phase 6 disposition
+## Pre-0.3.54 baseline audit (2026-12-25, HEAD `47ad804`)
+
+Read-only `npm audit --package-lock-only --json` executed on 2026-12-25 found:
+- **Desktop root (`.`):** **0** vulnerabilities
+- **Relay (`relay/`):** **0** vulnerabilities
+- **Mobile (`mobile/`):** **4 moderate** (`glob@13.0.7`, `minimatch@10.2.6`, `@expo/fingerprint@0.21.6`, `expo@58.0.19`; 0 low/high/critical)
+- **Website (`website/`):** **2 high, 3 moderate** (`domutils@3.2.2` high, `css-select@6.0.0` high, `css-what@7.0.0` mod, `svgo@4.1.0` mod, `astro@7.4.7` mod) — newly surfaced high advisories compared with the December 21 run (`50739263094`)
+- **Rust (`src-tauri/Cargo.lock`):** v0.3.53 lockfile scan reported 3 Med / 3 Low (`cookie 0.18.2`, `glib 0.18.5`, `rustls 0.23.45`).
+
+---
+
+## Historical Phase 6 disposition (`0.3.52` / `df8e00b`)
 
 **High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
 

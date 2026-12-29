@@ -13,6 +13,7 @@ const ALLOW_TIP = 'Remote prompts follow this computer’s approval settings; th
 const KEY_TIP = 'Another computer shows this key when it asks you to approve this one. Approve only if the keys match.';
 const CODE_TIP = 'A one-time code skips the approval prompt for one new device. It works once, for 10 minutes, and gives the access you pick. Enter it on the other computer under Pair with a code, or scan it in the web companion.';
 const PAIR_TIP = 'Enter the 6-digit code that the other computer shows under Pairing code. It gives this computer the access that computer chose.';
+const DELETE_TIP = 'Deletes your relay registration, revokes all linked devices on the relay, and clears local Connect state and keys. Your GitHub OAuth grant stays active until you revoke it in GitHub Settings.';
 
 const scopeOptions = (selected: GrantScope, waiting: string) => [...(selected === 'pending' ? [{ id: 'pending', label: waiting }] : []), ...APPROVE_SCOPES, { id: 'blocked', label: 'Blocked' }]
   .map(scope => `<option value="${scope.id}"${scope.id === selected ? ' selected' : ''}>${scope.label}</option>`).join('');
@@ -22,6 +23,7 @@ const groupCode = (code: string) => code.length > 3 ? `${code.slice(0, 3)} ${cod
 export function mountRemoteSettings(root: HTMLElement, host: RemoteHost): () => void {
   let status: RemoteStatus | undefined, devices: RemoteDevice[] = [], grants: DeviceGrant[] = [], error = '', statusError = '', devicesError = '', grantsError = '', devicesLoaded = false, loading = true, code: RemoteSignIn | undefined, expires = 0, signingIn = false, disposed = false, attempt = 0;
   let pairCode: PairCode | undefined, codeScope: GrantScope = 'control', pairTarget = '', pairInput = '', pairing = false, expiry: number | undefined;
+  let confirmingDelete = false, deleting = false;
   const picks: Record<string, string> = {};
   const message = (e: unknown) => e instanceof Error ? e.message : String(e);
   const fail = (e: unknown) => { error = message(e); render(); };
@@ -80,7 +82,10 @@ export function mountRemoteSettings(root: HTMLElement, host: RemoteHost): () => 
       <div class="setting-row"><div><strong>Full access for remote tasks ${infoMark(FULL_TIP, 'About full access for remote tasks')}</strong><small>Off: remote tasks always ask before acting.</small></div><input type="checkbox" class="settings-switch" id="remote-full-access" aria-label="Full access for remote tasks" ${status.remoteFullAccess ? 'checked' : ''}></div>
       <div class="setting-row"><div><strong>This computer’s key ${infoMark(KEY_TIP, 'About this computer’s key')}</strong><small><code class="remote-key">${escape(groupFingerprint(status.device.fingerprint))}</code></small></div></div>
       ${status.hostEnabled ? codeRow() : ''}${pairRow()}
-      <h3 class="settings-heading">Devices ${infoMark(SCOPE_HELP, 'About device access')}</h3>${grantsError ? `<p class="remote-note" role="status">Access levels could not be loaded: ${escape(grantsError)}</p>` : ''}<div class="settings-group remote-devices">${deviceList()}</div>`;
+      <h3 class="settings-heading">Devices ${infoMark(SCOPE_HELP, 'About device access')}</h3>${grantsError ? `<p class="remote-note" role="status">Access levels could not be loaded: ${escape(grantsError)}</p>` : ''}<div class="settings-group remote-devices">${deviceList()}</div>
+      ${confirmingDelete
+        ? `<div class="remote-code" role="alertdialog" aria-labelledby="remote-delete-title"><strong id="remote-delete-title">Delete Connect account?</strong><p class="remote-note">This deletes your relay registration, revokes all linked devices on the relay, and clears local Connect state and keys on this computer. It does not revoke your GitHub OAuth grant — revoke it in GitHub Settings → Applications to remove access completely.</p><div class="remote-code-row"><button type="button" class="secondary-button delete-task-confirm" data-delete-confirm ${deleting ? 'disabled' : ''}>${deleting ? 'Deleting…' : 'Delete account'}</button><button type="button" class="secondary-button" data-delete-cancel ${deleting ? 'disabled' : ''}>Cancel</button><button type="button" class="secondary-button" data-github-apps ${deleting ? 'disabled' : ''}>Open GitHub Settings</button></div></div>`
+        : `<div class="setting-row"><div><strong>Delete Connect account ${infoMark(DELETE_TIP, 'About deleting your Connect account')}</strong><small>Deletes your relay account and revokes all devices.</small></div><button type="button" class="secondary-button delete-task-confirm" data-delete-open>Delete account</button></div>`}`;
   }
   function render(): void {
     if (disposed) return;
@@ -89,7 +94,7 @@ export function mountRemoteSettings(root: HTMLElement, host: RemoteHost): () => 
     main.innerHTML = `<div class="settings-group remote-settings">${body()}</div>${error ? `<p class="remote-error" role="alert">${escape(error)}</p>` : ''}`;
     if (keep) { const again = main.querySelector<HTMLElement>(`#${CSS.escape(keep)}`); again?.focus(); if (again instanceof HTMLInputElement && caret !== null) again.setSelectionRange(caret, caret); }
   }
-  const apply = (next: RemoteStatus) => { status = next; if (next.signedIn) { code = undefined; signingIn = false; } else { pairCode = undefined; grants = []; } };
+  const apply = (next: RemoteStatus) => { status = next; if (next.signedIn) { code = undefined; signingIn = false; } else { pairCode = undefined; grants = []; confirmingDelete = false; deleting = false; } };
   async function loadGrants(): Promise<void> {
     grantsError = '';
     if (!status?.signedIn) { grants = []; return; }
@@ -147,6 +152,21 @@ export function mountRemoteSettings(root: HTMLElement, host: RemoteHost): () => 
     else if (target.hasAttribute('data-cancel')) cancelSignIn();
     else if (target.hasAttribute('data-copy') && code) void navigator.clipboard.writeText(code.userCode).then(() => host.notify('Code copied'), () => host.notify('Couldn’t copy; select the code instead'));
     else if (target.hasAttribute('data-sign-out')) void host.call<RemoteStatus>('remote_sign_out').then(next => { apply(next); devices = []; devicesLoaded = true; devicesError = ''; error = ''; render(); }, fail);
+    else if (target.hasAttribute('data-delete-open')) { confirmingDelete = true; error = ''; render(); }
+    else if (target.hasAttribute('data-delete-cancel') && !deleting) { confirmingDelete = false; error = ''; render(); }
+    else if (target.hasAttribute('data-github-apps')) void host.openUrl('https://github.com/settings/applications').catch(() => undefined);
+    else if (target.hasAttribute('data-delete-confirm') && !deleting) {
+      deleting = true; error = ''; render();
+      void host.call<RemoteStatus>('remote_delete_account').then(
+        next => {
+          apply(next);
+          devices = []; devicesLoaded = true; devicesError = ''; error = '';
+          host.notify('Connect account deleted. Revoke the GitHub app grant in GitHub Settings if desired.');
+          render();
+        },
+        e => { deleting = false; error = message(e); render(); },
+      );
+    }
     else if (target.dataset.revoke) void host.call('remote_revoke_device', { deviceId: target.dataset.revoke }).then(() => { devices = devices.filter(d => d.id !== target.dataset.revoke); render(); }, fail);
     else if (target.dataset.approve) setGrant(target.dataset.approve, row?.querySelector<HTMLSelectElement>('select[data-pick]')?.value ?? 'control');
     else if (target.dataset.block) setGrant(target.dataset.block, 'blocked');

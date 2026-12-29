@@ -1,45 +1,100 @@
 ---
-/* The VENKY Code iPhone app (VENKY Code Connect) on the landing page. Screenshots are
- * resized copies of docs/app-store/screenshots; keep the copy in step with /support/. */
-const shots = [
-  ['mobile-inbox', 'The inbox, listing tasks from every computer'],
-  ['mobile-task', 'A task streaming its turns'],
-  ['mobile-approval', 'Approving a tool call from the phone'],
+/* VENKY Code mobile (iPhone, iPad, Android) and Safari web companion on the landing page.
+ * Uses an explicitly labeled conceptual wireframe instead of stale screenshots; replace with
+ * real paired VENKY Code captures once production builds are ready. */
+const frames = [
+  {
+    title: 'Inbox',
+    label: 'Paired computers',
+    rows: [
+      { state: 'Approval', title: 'Review pending action', meta: 'paired-desktop · main', tone: 'warn' },
+      { state: 'Working', title: 'Streaming turn updates', meta: 'paired-desktop · feat/api', tone: 'active' },
+      { state: 'Ready', title: 'Run finished', meta: 'laptop · docs', tone: 'ok' },
+    ],
+  },
+  {
+    title: 'Live task',
+    label: 'End-to-end encrypted',
+    rows: [
+      { state: 'You', title: 'Prompt sent from phone, iPad, or Safari', meta: 'Sealed via Connect relay', tone: 'plain' },
+      { state: 'Agent', title: 'Streaming output from your desktop', meta: 'Keys stay on your computer', tone: 'active' },
+    ],
+  },
+  {
+    title: 'Approval',
+    label: 'You stay in control',
+    rows: [
+      { state: 'Paused', title: 'Allow or deny tool call remotely', meta: 'Executes only on your computer', tone: 'warn' },
+      { state: 'Action', title: 'Deny  ·  Approve once', meta: 'Synced immediately over E2EE', tone: 'ok' },
+    ],
+  },
 ] as const;
 ---
 <section id="mobile" class="mobile-app section-width" aria-labelledby="mobile-title">
   <div class="mobile-copy reveal">
-    <p class="eyebrow">NEW · VENKYCODE FOR IPHONE</p>
+    <p class="eyebrow">NEW · VENKY Code for iPhone &amp; iPad</p>
     <h2 id="mobile-title">Step away.<br>Stay in the loop.</h2>
-    <p>See and control your tasks from your phone. One inbox for every computer: read turns as they stream, approve a tool call, answer a question, send a follow-up or start something new.</p>
+    <p>See and control your tasks from iPhone, iPad, Android, or the Safari web companion (<code>/connect/</code>). One inbox for every computer: read turns as they stream, approve a tool call, answer a question, send a follow-up or start something new.</p>
     <ul>
       <li><strong>End-to-end encrypted.</strong> The relay between your devices can’t read your work.</li>
       <li><strong>A remote, not a runner.</strong> Agents keep running on your computer, with its keys and permissions.</li>
-      <li><strong>Free, no tracking.</strong> Sign in with GitHub. No ads, no analytics.</li>
+      <li><strong>Free, no tracking.</strong> Sign in with GitHub. No ads, no analytics, no demo accounts.</li>
     </ul>
     <p class="mobile-links"><a href="/support/">Set up the app <span aria-hidden="true">→</span></a><a href="/privacy/#connect">How Connect handles your data <span aria-hidden="true">→</span></a></p>
   </div>
-  <div class="mobile-shots">
-    {shots.map(([file, alt]) => <img src={`/assets/${file}.webp`} width="660" height="1434" alt={alt} loading="lazy" decoding="async">)}
-  </div>
+  <figure class="mobile-preview" aria-label="Conceptual preview of VENKY Code Connect on mobile and tablet">
+    <div class="mobile-frames" aria-hidden="true">
+      {frames.map((frame, index) => (
+        <div class:list={['wire-device', { 'wire-center': index === 1 }]}>
+          <div class="wire-top"><span class="wire-dot"></span><strong>{frame.title}</strong></div>
+          <p class="wire-label">{frame.label}</p>
+          <div class="wire-list">
+            {frame.rows.map(row => (
+              <div class:list={['wire-row', `tone-${row.tone}`]}>
+                <span class="wire-state">{row.state}</span>
+                <b>{row.title}</b>
+                <small>{row.meta}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+    <figcaption>Conceptual wireframe preview — real paired VENKY Code screenshots pending production release.</figcaption>
+  </figure>
 </section>
 
 <style>
   .mobile-app { display: grid; grid-template-columns: .9fr 1.1fr; gap: 8%; align-items: center; padding-block: 40px 140px; }
   .mobile-copy > p:not(.eyebrow) { max-width: 440px; margin-top: 24px; font-size: 18px; line-height: 1.65; color: var(--muted); }
+  .mobile-copy code { font-size: .9em; }
   ul { display: grid; gap: 14px; margin-top: 28px; padding: 0; list-style: none; }
   li { font-size: 14px; line-height: 1.6; color: var(--muted); }
   li strong { color: var(--ink); font-weight: 600; }
   .mobile-copy .mobile-links { display: flex; flex-wrap: wrap; gap: 14px 26px; font-size: 14px; }
   .mobile-links a { font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--yellow); text-decoration-thickness: 2px; text-underline-offset: 5px; }
-  .mobile-shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: center; }
-  .mobile-shots img { width: 100%; height: auto; border-radius: 22px; box-shadow: 0 24px 60px #2f3a2426; }
-  .mobile-shots img:nth-child(2) { translate: 0 -28px; }
-  @media (max-width: 760px) {
+  .mobile-preview { margin: 0; }
+  .mobile-frames { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: center; }
+  .wire-device { display: grid; gap: 10px; padding: 14px 12px 16px; border: 1px solid #d5dcc9; border-radius: 20px; background: linear-gradient(170deg, #fffefa, #f3f5ea); box-shadow: 0 22px 50px -22px #2f3a2433; }
+  .wire-center { transform: translateY(-20px); background: linear-gradient(170deg, #f9fbef, #eef2e1); border-color: #c6d2b3; }
+  .wire-top { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink); }
+  .wire-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 0 2px #dce2d3; }
+  .wire-label { margin: 0; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #607053; }
+  .wire-list { display: grid; gap: 8px; }
+  .wire-row { display: grid; gap: 3px; padding: 9px 10px; border-radius: 12px; background: #fffefa; border: 1px solid #e4e9db; }
+  .wire-state { font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #56664b; }
+  .tone-warn .wire-state { color: #8c5a14; }
+  .tone-active .wire-state { color: #2f5e42; }
+  .tone-ok .wire-state { color: #365c3b; }
+  .wire-row b { font-size: 11px; line-height: 1.35; font-weight: 600; color: var(--ink); }
+  .wire-row small { font-size: 10px; line-height: 1.3; color: #647358; }
+  figcaption { margin-top: 18px; text-align: center; font-size: 12px; line-height: 1.5; color: #5c6b50; }
+  @media (max-width: 960px) {
     .mobile-app { grid-template-columns: 1fr; gap: 40px; padding-block: 20px 80px; }
+    .wire-center { transform: none; }
+  }
+  @media (max-width: 640px) {
     .mobile-copy > p:not(.eyebrow) { font-size: 16px; }
-    .mobile-shots { gap: 10px; }
-    .mobile-shots img { border-radius: 14px; }
-    .mobile-shots img:nth-child(2) { translate: 0 -14px; }
+    .mobile-frames { grid-template-columns: 1fr; }
   }
 </style>

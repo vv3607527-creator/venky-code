@@ -50,6 +50,8 @@ jobs:
       QA_WINDOWS_WORKSPACE: ${{ startsWith(inputs.lane, 'windows-ui') || inputs.lane == 'desktop-final' && startsWith(matrix.id, 'windows') }}
       QA_WEBVIEW_PORT: ${{ matrix.id == 'windows-arm' && (inputs.lane == 'desktop-final' || startsWith(inputs.lane, 'windows-ui')) && '49220' || '' }}
       PUBLISHING: 'false'
+      VENKY_ALLOW_UNSIGNED: 'true'
+      ALLOW_UNSIGNED_MACOS: 'true'
       # QA-only binaries. Keep the release workflow and its optimization profile untouched.
       CARGO_PROFILE_RELEASE_LTO: 'false'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'

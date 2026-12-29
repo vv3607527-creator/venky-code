@@ -1,9 +1,13 @@
 # Live Activities and the Dynamic Island
 
-VENKY Code for iPhone shows one Live Activity that sums up every computer's running and waiting
+VENKY Code for iPhone & iPad shows one Live Activity that sums up every computer's running and waiting
 tasks: on the Lock Screen, in Notification Center and in the Dynamic Island.
 
-![Lock Screen Live Activity, sample data](live-activity-lock-screen.png)
+> **DISQUALIFIED preview image:** `live-activity-lock-screen.png` below still shows legacy `PandaCode` copy
+> (`"Allow Live Activities from PandaCode?"`) and is saved as `RGBA` (alpha channel). Recapture from a real
+> VENKY Code build as opaque `RGB` before referencing it in store materials.
+
+![Lock Screen Live Activity, disqualified legacy PandaCode sample](live-activity-lock-screen.png)
 
 - **Lock Screen card:** the panda mark, `3 active agents · 2 need attention`, and up to four rows of
   task title, project and status (Approval yellow, Input purple, Working blue, Done green, Failed

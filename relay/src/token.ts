@@ -59,7 +59,7 @@ export async function verifyToken(secret: string, token: string, nowSeconds: num
   try {
     const c = JSON.parse(new TextDecoder().decode(raw)) as Partial<TokenClaims>;
     if (typeof c.acct !== "string" || typeof c.dev !== "string" || typeof c.iat !== "number" || typeof c.exp !== "number") return null;
-    if (c.gen !== undefined && typeof c.gen !== "number") return null;
+    if (c.gen !== undefined && !(typeof c.gen === "number" && Number.isInteger(c.gen) && c.gen >= 0)) return null;
     return c.exp > nowSeconds ? (c as TokenClaims) : null;
   } catch {
     return null;

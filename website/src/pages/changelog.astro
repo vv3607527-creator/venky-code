@@ -2,6 +2,7 @@
 /* Every release, newest first, from releases/X.Y.Z.md (lib/changelog.ts). */
 import Page from '../layouts/Page.astro';
 import { releases, formatDate } from '../lib/changelog';
+import { project } from '../lib/distribution';
 const [latest] = releases;
 const id = (version: string) => `v${version.replace(/\./g, '-')}`;
 const months = releases.reduce<{ label: string; versions: string[] }[]>((groups, release) => {
@@ -41,5 +42,5 @@ const months = releases.reduce<{ label: string; versions: string[] }[]>((groups,
       ))}
     </ol>
   </div>
-  <p class="changelog-note section-width">VENKY Code is an Alpha preview. macOS builds are signed and notarized by Apple. Windows builds aren’t Authenticode signed yet, so Windows may warn on first launch. Download builds only from <a href="https://github.com/aicodeking/pandacode/releases">GitHub Releases</a>, or build from source. Linux needs X11 or XWayland.</p>
+  <p class="changelog-note section-width">VENKY Code is an Alpha preview. Current preview builds are ad-hoc signed / unsigned on macOS, unsigned on Windows, and debug/development-signed on Android (not yet Apple notarized or Authenticode signed). Production releases require configured signing keys. Download builds only from <a href={project.allReleases}>GitHub Releases</a>, or build from source. Linux needs X11 or XWayland. CLI installer (<code>npx venky-code</code>) is pending npm publication.</p>
 </Page>

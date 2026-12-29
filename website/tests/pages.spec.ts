@@ -1,10 +1,11 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { readdir, readFile } from 'node:fs/promises';
 
-const repo = 'https://github.com/aicodeking/pandacode';
+const repo = 'https://github.com/vv3607527-creator/venky-code';
+const upstream = 'https://github.com/aicodeking/pandacode';
 
 /* The reading pages: /changelog lists every releases/X.Y.Z.md, /privacy states that
- * VENKY Code collects nothing, /license carries the LICENSE text word for word, and all three work without scripts. */
+ * VENKY Code collects nothing, /license carries the LICENSE text word for word, and all four work without scripts. */
 const test = base.extend<{ browserHealth: void }>({
   browserHealth: [async ({ page }, use) => {
     const errors: string[] = [];
@@ -42,6 +43,10 @@ test('changelog lists every release, newest first, with dates and working anchor
   // Repeated signing boilerplate is stated once, not under every release.
   await expect(page.locator('.release-body', { hasText: 'This is an Alpha preview' })).toHaveCount(0);
   await expect(page.locator('.changelog-note')).toContainText('Alpha preview');
+  await expect(page.locator('.changelog-note')).toContainText('not yet Apple notarized');
+  await expect(page.locator('.changelog-note')).toContainText('npx venky-code');
+  await expect(page.locator('.changelog-note')).toContainText('pending npm publication');
+  await expect(page.locator('.changelog-note a')).toHaveAttribute('href', `${repo}/releases`);
   // Bullets written without a blank line after their lead-in, and nested bullets, render as lists.
   await expect(page.locator('.release-body')).not.toContainText([/\. - [A-Z]/]);
   await expect(page.locator('#v0-2-44 .release-body li li').first()).toBeVisible();
@@ -69,6 +74,9 @@ test('privacy policy says VENKY Code collects nothing, with a contents rail', as
     'It sets no cookies, runs no analytics',
     'our web host may keep standard server logs',
     'Agents act with the permissions you give them',
+    'iPhone, iPad, and Android',
+    'Delete Connect account',
+    '/connect/',
   ]) await expect(page.locator('main')).toContainText(fact);
   await expect(page.locator('main')).not.toContainText(/Cloudflare Web Analytics|Stripe|Featurebase|__Host-|license key|subscription|Standard Contractual Clauses/i);
   await expect(prose.locator('section')).toHaveCount(await page.locator('.legal-toc a').count());
@@ -78,8 +86,18 @@ test('privacy policy says VENKY Code collects nothing, with a contents rail', as
   await expect(page.locator('.legal-toc a.is-current')).toHaveText('This website');
   await expect(prose.getByRole('link', { name: 'GitHub issues' })).toHaveAttribute('href', `${repo}/issues`);
   await expect(prose.getByRole('link', { name: 'security policy' })).toHaveAttribute('href', `${repo}/security/policy`);
-  await expect(prose.getByRole('link', { name: 'VENKY Code License' })).toHaveAttribute('href', '/license/');
+  await expect(prose.getByRole('link', { name: 'PandaCode License' })).toHaveAttribute('href', '/license/');
   await expect(page.locator('.nav-links a[aria-current="page"]')).toHaveText('Privacy');
+  await expectNoOverflow(page);
+});
+
+test('support page covers Connect, account deletion, and removes demo mode', async ({ page }) => {
+  await page.goto('/support/');
+  await expect(page.locator('main')).not.toContainText('Explore the demo');
+  await expect(page.locator('#delete')).toBeVisible();
+  await expect(page.locator('#delete')).toContainText('Delete Connect account');
+  await expect(page.locator('#delete')).toContainText('Delete account');
+  await expect(page.locator('main')).toContainText('iPhone, iPad, and Android');
   await expectNoOverflow(page);
 });
 
@@ -93,10 +111,11 @@ test('license page carries LICENSE word for word, including the fork credit, and
   expect(shown).toEqual(license);
   expect(license.join(' ')).toContain('"This is a fork of PandaCode" together with a link to https://github.com/aicodeking/pandacode');
   await expect(page.locator('#summary')).toContainText('This is a fork of PandaCode');
-  await expect(page.locator('#summary a')).toHaveAttribute('href', repo);
+  await expect(page.locator('#summary a')).toHaveAttribute('href', upstream);
   await expect(page.locator('.legal-summary')).toContainText('This is a fork of PandaCode');
-  await expect(page.locator('.legal-summary a')).toHaveAttribute('href', repo);
+  await expect(page.locator('.legal-summary a')).toHaveAttribute('href', upstream);
   await expect(page.locator('#agents')).toContainText('act with the permissions you grant');
+  await expect(page.locator('.legal-prose').getByRole('link', { name: 'github.com/vv3607527-creator/venky-code' })).toHaveAttribute('href', repo);
   await expect(page.locator('.legal-prose').getByRole('link', { name: 'GitHub issues' })).toHaveAttribute('href', `${repo}/issues`);
   await expect(page.locator('.legal-prose').getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy/');
   await expect(page.locator('.legal-prose section')).toHaveCount(await page.locator('.legal-toc a').count());
@@ -107,7 +126,7 @@ test('license page carries LICENSE word for word, including the fork credit, and
 test('reading pages are complete without JavaScript', async ({ browser, baseURL }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.use.viewport, isMobile: info.project.use.isMobile });
   const page = await context.newPage();
-  for (const path of ['/changelog/', '/privacy/', '/license/']) {
+  for (const path of ['/changelog/', '/privacy/', '/support/', '/license/']) {
     await page.goto(`${baseURL}${path}`);
     await expect(page.locator('html')).not.toHaveClass(/motion-ready/);
     const last = page.locator('.release, .legal-prose section').last();

@@ -9,21 +9,24 @@ import { useStatus } from '../../../store/index.ts';
 import { clearLocal } from '../../../store/local.ts';
 import { APPEARANCES, setAppearance, useAppearance } from '../../../ui/appearance.ts';
 import { useBackdrop } from '../../../ui/Backdrop.tsx';
+import { READABLE_MAX_WIDTH } from '../../../ui/layout.ts';
+import { useDetailLeftInset } from '../../../ui/split.tsx';
 import { WallpaperSettings } from '../../../ui/WallpaperSettings.tsx';
 
 const SOURCE = 'https://github.com/vv3607527-creator/venky-code';
-const SUPPORT = `${SOURCE}/issues`;
 // The website (website/) is hosted at https://venky-code.vercel.app.
 const SITE = 'https://venky-code.vercel.app';
+const SUPPORT = `${SITE}/support`;
 const PRIVACY = `${SITE}/privacy`;
 
 export default function Settings() {
   const colors = useBackdrop();
   const status = useStatus();
   const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const appearance = useAppearance(s => s.choice);
   const [deleting, setDeleting] = useState(false);
-  const signOut = () => Alert.alert('Sign out?', 'This phone stops seeing your computers until you sign in again.', [
+  const signOut = () => Alert.alert('Sign out?', 'This device stops seeing your computers until you sign in again.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Sign out', style: 'destructive', onPress: () => void connect.signOut() },
   ]);
@@ -39,14 +42,15 @@ export default function Settings() {
   };
   const deleteAccount = () => Alert.alert(
     'Delete your account?',
-    'This removes your account and every device signed in to it, phones and computers, from the VENKY Code Connect relay, and erases this phone\'s keys and saved data. Your computers then need to sign in to VENKY Code Connect again. Tasks on your computers and your GitHub account are not affected.',
+    'This removes your account and every device signed in to it, phones and computers, from the VENKY Code Connect relay, and erases this device\'s keys and saved data. Your computers then need to sign in to VENKY Code Connect again. Tasks on your computers and your GitHub account are not affected.',
     [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete account', style: 'destructive', onPress: () => void remove() }],
   );
   const link = (label: string, url: string) => (
     <Pressable onPress={() => void WebBrowser.openBrowserAsync(url)} accessibilityRole="link"><Text style={[styles.value, { color: colors.tint }]}>{label}</Text></Pressable>
   );
   return (
-    <ScrollView style={{ backgroundColor: colors.grouped }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.page, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}>
+    <ScrollView style={{ backgroundColor: colors.grouped }} contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
       <Section title="Account">
         <View style={styles.row}>
           {!!status.account?.avatarUrl && <Image source={status.account.avatarUrl} style={styles.avatar} />}
@@ -59,7 +63,7 @@ export default function Settings() {
           <Pressable onPress={deleteAccount} accessibilityRole="button"><Text style={[styles.value, { color: colors.red }]}>Delete account…</Text></Pressable>
         )}
       </Section>
-      <Section title="Appearance" footer="Applies to this app only. System follows the phone's light or dark setting.">
+      <Section title="Appearance" footer="Applies to this app only. System follows the device's light or dark setting.">
         <View style={styles.chips} accessibilityRole="radiogroup">
           {APPEARANCES.map(a => {
             const selected = appearance === a.id;
@@ -100,7 +104,7 @@ function Section({ title, footer, children }: { title?: string; footer?: string;
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 24 },
+  page: { padding: 16, gap: 24, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   section: { gap: 6 },
   header: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', marginLeft: 14 },
   card: { borderRadius: 16, padding: 14, gap: 12 },

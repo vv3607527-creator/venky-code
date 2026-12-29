@@ -6,7 +6,7 @@ import { readFileSync, mkdtempSync, writeFileSync, statSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ASSETS, PUBKEY, assetFor, copyAtomic, desktopEntry, supportedPlatforms, verifyMinisign } from './installer.mjs';
+import { ASSETS, PUBKEY, assetFor, copyAtomic, desktopEntry, download, install, supportedPlatforms, verifyMinisign, verifySha256 } from './installer.mjs';
 import { targets } from '../../scripts/release/common.mjs';
 
 /** Every build a release publishes, named for people. */
@@ -106,9 +106,16 @@ test('the no-build error names every published build', () => {
   for (const name of PUBLISHED) assert.ok(message.includes(name), `${name} is missing from the error`);
 });
 
-test('the help text names every published build', () => {
+test('the help text names venky-code and every published build', () => {
   const help = execFileSync(process.execPath, [fileURLToPath(new URL('./bin/venky.mjs', import.meta.url)), '--help'], { encoding: 'utf8' });
+  assert.match(help, /^Usage: npx venky-code\b/m);
   for (const name of PUBLISHED) assert.ok(help.includes(name), `${name} is missing from the help`);
+});
+
+test('package metadata uses the venky-code name and bin', () => {
+  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.name, 'venky-code');
+  assert.deepEqual(pkg.bin, { 'venky-code': 'bin/venky.mjs' });
 });
 
 test('every published build has a name', () => {
@@ -133,4 +140,185 @@ test('the installer covers every published build', () => {
 test('embedded pubkey matches tauri.conf.json', () => {
   const conf = JSON.parse(readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url)));
   assert.equal(PUBKEY, conf.plugins.updater.pubkey);
+});
+
+test('rejects empty or truncated minisign signatures cleanly', () => {
+  const { pubkey, data } = fixture();
+  assert.throws(() => verifyMinisign(data, '', pubkey), /Missing or empty signature/);
+  assert.throws(() => verifyMinisign(data, b64('only one line'), pubkey), /Bad signature/);
+});
+
+test('verifies SHA-256 sidecars and rejects bad format, filename, or hash', () => {
+  const data = Buffer.from('venky-code-payload');
+  const digest = createHash('sha256').update(data).digest('hex');
+  verifySha256(data, `${digest}  VENKY-Linux-x86_64.AppImage\n`, 'VENKY-Linux-x86_64.AppImage');
+  verifySha256(data, `${digest} *VENKY-Linux-x86_64.AppImage\r\n`, 'VENKY-Linux-x86_64.AppImage');
+  verifySha256(data, digest, 'VENKY-Linux-x86_64.AppImage');
+  assert.throws(() => verifySha256(data, 'not-a-hash  VENKY-Linux-x86_64.AppImage', 'VENKY-Linux-x86_64.AppImage'), /Invalid SHA-256/);
+  assert.throws(() => verifySha256(data, `${digest}  other.AppImage`, 'VENKY-Linux-x86_64.AppImage'), /expected VENKY-Linux-x86_64\.AppImage/);
+  assert.throws(() => verifySha256(Buffer.from('tampered'), `${digest}  VENKY-Linux-x86_64.AppImage`, 'VENKY-Linux-x86_64.AppImage'), /does not match/);
+});
+
+test('download enforces streaming size caps via Content-Length and chunk counting', async () => {
+  let cancelled = false;
+  await assert.rejects(
+    download('https://example.test/big', 'big', {
+      maxBytes: 10,
+      quiet: true,
+      fetchImpl: async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { headers: { 'content-length': '11' } }),
+    }),
+    /exceeds maximum allowed size/,
+  );
+  assert.equal(cancelled, true);
+
+  let streamCancelled = false;
+  let pulls = 0;
+  await assert.rejects(
+    download('https://example.test/stream', 'stream', {
+      maxBytes: 10,
+      quiet: true,
+      fetchImpl: async () => new Response(new ReadableStream({
+        pull(controller) {
+          pulls += 1;
+          controller.enqueue(new Uint8Array(6));
+          if (pulls >= 5) controller.close();
+        },
+        cancel() { streamCancelled = true; },
+      }, { highWaterMark: 0 })),
+    }),
+    /exceeds maximum allowed size/,
+  );
+  assert.equal(streamCancelled, true);
+  assert.equal(pulls, 2);
+
+  const ok = await download('https://example.test/ok', 'ok', {
+    maxBytes: 10,
+    quiet: true,
+    fetchImpl: async () => new Response(new Uint8Array(10)),
+  });
+  assert.equal(ok.length, 10);
+});
+
+test('install verifies signature and sidecar, tolerates missing sidecar, and fails on missing sig or bad hash', async () => {
+  const asset = assetFor();
+  const { pubkey, data, sigFile } = fixture();
+  const digest = createHash('sha256').update(data).digest('hex');
+  const mockFetch = responses => async url => {
+    const entry = responses[url];
+    if (!entry) return new Response('not found', { status: 404 });
+    return new Response(entry.body, { status: entry.status ?? 200 });
+  };
+  const base = 'https://example.test/dl';
+
+  await install({
+    dryRun: true,
+    quiet: true,
+    base,
+    pubkey,
+    fetchImpl: mockFetch({
+      [`${base}/${asset}`]: { body: data },
+      [`${base}/${asset}.sig`]: { body: sigFile },
+      [`${base}/${asset}.sha256`]: { body: `${digest}  ${asset}\n` },
+    }),
+  });
+
+  await install({
+    dryRun: true,
+    quiet: true,
+    base,
+    pubkey,
+    fetchImpl: mockFetch({
+      [`${base}/${asset}`]: { body: data },
+      [`${base}/${asset}.sig`]: { body: sigFile },
+    }),
+  });
+
+  await assert.rejects(
+    install({
+      dryRun: true,
+      quiet: true,
+      base,
+      pubkey,
+      fetchImpl: mockFetch({
+        [`${base}/${asset}`]: { body: data },
+      }),
+    }),
+    /Download failed \(404\).*\.sig/,
+  );
+
+  await assert.rejects(
+    install({
+      dryRun: true,
+      quiet: true,
+      base,
+      pubkey,
+      fetchImpl: mockFetch({
+        [`${base}/${asset}`]: { body: data },
+        [`${base}/${asset}.sig`]: { body: sigFile },
+        [`${base}/${asset}.sha256`]: { body: `${'0'.repeat(64)}  ${asset}\n` },
+      }),
+    }),
+    /SHA-256 checksum does not match/,
+  );
+
+  await assert.rejects(
+    install({
+      dryRun: true,
+      quiet: true,
+      base,
+      pubkey,
+      fetchImpl: mockFetch({
+        [`${base}/${asset}`]: { body: data },
+        [`${base}/${asset}.sig`]: { body: sigFile },
+        [`${base}/${asset}.sha256`]: { body: 'boom', status: 500 },
+      }),
+    }),
+    /Download failed \(500\).*\.sha256/,
+  );
+});
+
+test('download rejects non-HTTPS URLs, HTTP redirect downgrades, and excessive redirects', async () => {
+  await assert.rejects(
+    download('http://example.test/file', 'file', { quiet: true, fetchImpl: async () => new Response('nope') }),
+    /Refusing non-HTTPS download URL/,
+  );
+
+  let downgradedCancelled = false;
+  await assert.rejects(
+    download('https://example.test/start', 'file', {
+      quiet: true,
+      fetchImpl: async () => new Response(new ReadableStream({ cancel() { downgradedCancelled = true; } }), {
+        status: 302,
+        headers: { location: 'http://cdn.example.test/file' },
+      }),
+    }),
+    /Refusing non-HTTPS redirect/,
+  );
+  assert.equal(downgradedCancelled, true);
+
+  const seen = [];
+  const data = await download('https://example.test/start', 'file', {
+    quiet: true,
+    fetchImpl: async (url, init) => {
+      seen.push([url, init.redirect]);
+      if (url === 'https://example.test/start') {
+        return new Response(null, { status: 302, headers: { location: '/next/file' } });
+      }
+      return new Response('ok', { status: 200 });
+    },
+  });
+  assert.equal(data.toString('utf8'), 'ok');
+  assert.deepEqual(seen, [
+    ['https://example.test/start', 'manual'],
+    ['https://example.test/next/file', 'manual'],
+  ]);
+
+  await assert.rejects(
+    download('https://example.test/loop', 'file', {
+      quiet: true,
+      maxRedirects: 2,
+      fetchImpl: async () => new Response(null, { status: 307, headers: { location: 'https://example.test/loop' } }),
+    }),
+    /Too many redirects \(2\)/,
+  );
 });

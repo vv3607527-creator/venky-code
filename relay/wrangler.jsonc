@@ -3,6 +3,12 @@
   "name": "venky-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-02",
+  // Required secrets (set once per account, never commit here):
+  //   npx wrangler secret put SESSION_SECRET      (random >= 32 chars)
+  //   npx wrangler secret put GITHUB_CLIENT_ID
+  //   npx wrangler secret put GITHUB_CLIENT_SECRET
+  // Optional custom domain route:
+  //   "routes": [{ "pattern": "relay.example.com", "custom_domain": true }]
   // Serve this Worker on the configured workers.dev subdomain.
   "workers_dev": true,
   "durable_objects": { "bindings": [{ "name": "ACCOUNT", "class_name": "Account" }] },

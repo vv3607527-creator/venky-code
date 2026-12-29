@@ -1,23 +1,25 @@
-# App Store metadata: VENKY Code for iPhone 1.0
+# App Store metadata: VENKY Code for iPhone & iPad 1.0
 
 Copy each block into App Store Connect as is. Counts are Unicode characters, the way App Store
 Connect counts them, and were checked with a script (`len()` on the text between the fences).
 
 Everything below must stay true of the app. If a feature changes, change this file with it.
 
-The website (`website/`) is served at
-https://venky-code.vercel.app ([SUBMITTING.md](SUBMITTING.md#0-set-your-domain-done)). The pages must be live before you submit:
-App Review opens the privacy policy and support URLs.
+The website (`website/`) is targeted at https://venky-code.vercel.app
+([SUBMITTING.md](SUBMITTING.md#0-deploy-the-website-to-venky-codevercelapp-owner-action-required)).
+The pages must be deployed and verified live before you submit: App Review opens the privacy policy
+and support URLs. (As of 2026-12-25, `venky-code.vercel.app` still served the desktop Vite shell and
+returned 404 on `/privacy` and `/support` until the root `vercel.json` redeploy.)
 
 ## App Information (App Store Connect → your app → General → App Information)
 
-### Name (30 max) — 9
+### Name (30 max) — 10
 
 ```
 VENKY Code
 ```
 
-If the name is taken, use `VENKY Code Connect` (17).
+If the name is taken, use `VENKY Code Connect` (18).
 
 ### Subtitle (30 max) — 28
 
@@ -72,16 +74,16 @@ from the user's own coding agents. That can raise the rating; accept what it giv
 Follow the coding agents on your computers from your phone. Read each turn as it streams, answer approvals and questions, and start new tasks.
 ```
 
-### Description (4000 max) — 1,615
+### Description (4000 max) — 1,723
 
 ```
-VENKY Code for iPhone is a remote for the VENKY Code desktop app.
+VENKY Code for iPhone & iPad is a remote for the VENKY Code desktop app.
 
 Your coding agents keep working on your computer. This app lets you see what they are doing and answer them when you are away from your desk.
 
 What you can do:
 
-- See every task on every computer in one inbox.
+- See every task on every computer in one inbox (with split view on iPad).
 - Read each turn as it streams in.
 - Approve or deny a tool call when an agent asks.
 - Answer an agent's questions.
@@ -90,11 +92,11 @@ What you can do:
 - Change the model, reasoning effort and permissions of a task.
 - Start a new task in any project on a computer you choose.
 
-Messages you write while offline wait on the phone and go out in order when you reconnect.
+Messages you write while offline wait on the device and go out in order when you reconnect.
 
 What it does not do:
 
-The app never runs code. It never downloads code. All work happens on your computer, with the agents and the permissions you set there. The phone sends your requests and shows the results.
+The app never runs code. It never downloads code. All work happens on your computer, with the agents and the permissions you set there. The app sends your requests and shows the results.
 
 Private by design:
 
@@ -105,10 +107,10 @@ There are no ads, no analytics and no tracking. You can delete your account in S
 What you need:
 
 - The VENKY Code desktop app (free, for macOS, Windows and Linux).
-- A GitHub account. You sign in with the same account on the phone and on the computer.
+- A GitHub account. You sign in with the same account on the mobile app and on the computer.
 - Allow remote control turned on in the desktop app's Settings → Remote access.
 
-VENKY Code is free and open source. The source of the desktop app, this app and the relay is on GitHub.
+VENKY Code is free and open source. This is a fork of PandaCode (https://github.com/aicodeking/pandacode). The source of the desktop app, this app and the relay is on GitHub.
 ```
 
 ### Keywords (100 max, comma-separated, no spaces) — 98
@@ -124,61 +126,67 @@ are indexed anyway.
 
 | Field | Value |
 |---|---|
-| Support URL | `https://venky-code.vercel.app/support/` |
+| Support URL | `https://venky-code.vercel.app/support` |
 | Marketing URL (optional) | `https://venky-code.vercel.app/` |
-| Privacy Policy URL (App Privacy page) | `https://venky-code.vercel.app/privacy/` |
+| Privacy Policy URL (App Privacy page) | `https://venky-code.vercel.app/privacy` |
+
+These match `mobile/src/app/(tabs)/settings/index.tsx` and require `website/dist` to be live at
+`https://venky-code.vercel.app` (via root `vercel.json`) before submission.
 
 ### Copyright
 
 ```
-2026 VENKY Code contributors
+2026 PandaCode contributors
 ```
 
-(App Store Connect adds the © sign. This matches `LICENSE`.)
+(App Store Connect adds the © sign. This matches `LICENSE`, the MIT-based **PandaCode License**;
+keep the upstream fork attribution line `"This is a fork of PandaCode (https://github.com/aicodeking/pandacode)."`
+in the Description above, the About screen, README, and website.)
 
-### What's New in This Version (1.0) (4000 max) — 180
+### What's New in This Version (1.0) (4000 max) — 188
 
 App Store Connect hides this field for the first version. Keep it for TestFlight's "What to
 Test" and for 1.0.1:
 
 ```
-The first release of VENKY Code for iPhone. See and answer the coding agents on your computers: one inbox for every task, live turns, approvals, questions, follow-ups and new tasks.
+The first release of VENKY Code for iPhone & iPad. See and answer the coding agents on your computers: one inbox for every task, live turns, approvals, questions, follow-ups and new tasks.
 ```
 
 ### App Review Information
 
-- Sign-in required: **Yes**. Demo mode has been removed from mobile builds, so reviewers need
-  a live test GitHub account and a paired desktop running VENKY Code. Because GitHub's device
-  flow can't be done with a static username/password alone, explain pairing in the Notes below.
-- Contact: first name, last name, phone and email of the person who submits. Use a phone that
-  answers during review.
-- Notes (4000 max; 1,464 before you fill in the contact line):
+- Sign-in required: **Yes**. Demo mode was removed in commit `ee645d7`; reviewers must receive
+  a live **isolated test GitHub account** and a continuously running **paired desktop** running
+  VENKY Code (do NOT ship demo mode). Because GitHub's device flow can't be done with a static
+  username/password alone, explain pairing in the Notes below.
+- Contact: `[OWNER REQUIRED: first name, last name, phone, and email of the submitter]`. Use a
+  phone that answers during review.
+- Notes (4000 max; 1,687 before replacing the `[OWNER REQUIRED]` placeholders):
 
 ```
-VENKY Code for iPhone is a remote control for the VENKY Code desktop app (free and open source, https://github.com/vv3607527-creator/venky-code). It never runs or downloads code. All work runs on the user's own computer.
+VENKY Code for iPhone & iPad is a remote control for the VENKY Code desktop app (free and open source, https://github.com/vv3607527-creator/venky-code; a fork of PandaCode, https://github.com/aicodeking/pandacode). It never runs or downloads code. All work runs on the user's own computer.
 
 HOW TO REVIEW
-Demo mode has been removed from mobile builds, so reviewing requires a GitHub account and a paired desktop running VENKY Code:
-1. Sign in with the test GitHub account on the phone (device flow) and on the VENKY Code desktop app on a Mac, Windows or Linux computer with "Allow remote control" enabled.
-2. Inbox: every task across the paired computers. Tap a task to read its turns.
+Demo mode is not included in mobile builds. Reviewing requires an isolated test GitHub account and a live paired desktop running VENKY Code:
+1. Sign in with the test GitHub account on the device (GitHub device flow) and on the VENKY Code desktop app on a Mac, Windows or Linux computer with "Allow remote control" enabled.
+2. Inbox: every task across the paired computers. Tap a task to read its turns (split view on iPad).
 3. In a task: answer an approval or a question, send a follow-up, stop a run, or open Model & permissions from the toolbar.
 4. New task (+): choose a computer and project and send a prompt.
 5. Settings: appearance, wallpaper, Sign out, and Delete account.
-We can provide a live paired desktop session on request.
+We provide an isolated test account and live paired desktop for review.
 
 SIGN-IN
-Sign-in is GitHub's device flow with no scopes: identity only. The account is the same GitHub identity the user's desktop app signs in with; the app has no accounts of its own. Settings > Delete account removes the account and every device from the relay.
+Sign-in is GitHub's device flow with no scopes: identity only. GitHub sign-in ties the phone or iPad directly to the user's own desktop app signed in with the same GitHub account; VENKY Code has no accounts of its own. Settings > Delete account removes the account and every device from the relay.
 
 ENCRYPTION
-Messages between the phone and the computer are end-to-end encrypted with standard algorithms (X25519, XChaCha20-Poly1305). The relay forwards only ciphertext.
+Messages between the device and the computer are end-to-end encrypted with standard algorithms (X25519, XChaCha20-Poly1305). The relay forwards only ciphertext.
 
 CONTACT
-<name>, <email>, <phone>. Issues: https://github.com/vv3607527-creator/venky-code/issues
+[OWNER REQUIRED: full name], [OWNER REQUIRED: email], [OWNER REQUIRED: phone]. Issues: https://github.com/vv3607527-creator/venky-code/issues
 ```
 
 ## App Privacy (App Store Connect → your app → App Privacy)
 
-Privacy Policy URL: `https://venky-code.vercel.app/privacy/`.
+Privacy Policy URL: `https://venky-code.vercel.app/privacy`.
 
 "Do you or your third-party partners collect data from this app?" → **Yes**.
 
@@ -212,9 +220,16 @@ Functionality, linked, not tracking: over-declaring is allowed, under-declaring 
 Result on the product page: **Data Linked to You: Identifiers, Other Data. Data Used to Track
 You: none.**
 
+### Google Play Data safety alignment
+
+Mirror the exact same disclosures in Play Console → **Data safety** so Apple and Play match:
+- **User IDs**: GitHub numeric id and login (collected, not shared, encrypted in transit, deletable in-app).
+- **Device or other IDs**: app-generated device id (collected, not shared, encrypted in transit, deletable in-app).
+- **Other info / App info**: device names, device platforms, public keys, and GitHub avatar URL (collected, not shared, encrypted in transit, deletable in-app via **Settings → Delete account**).
+
 ## Pricing and Availability
 
 - Price: **Free** (USD 0, tier Free). No in-app purchases.
 - Availability: all countries, unless you answer the France question in export compliance
   ([SUBMITTING.md](SUBMITTING.md#export-compliance)) by leaving France out.
-- Devices: iPhone only (`supportsTablet: false`); see [screenshots.md](screenshots.md).
+- Devices: iPhone and iPad (`supportsTablet: true` in `mobile/app.json`, pending real iPad build/device verification); **iPad 13" screenshots are required** — see [screenshots.md](screenshots.md).

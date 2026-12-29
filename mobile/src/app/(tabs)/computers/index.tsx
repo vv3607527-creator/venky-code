@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from '../../../connect/client.ts';
 import { useDevices, useStatus, type DeviceRow } from '../../../store/index.ts';
 import { useBackdrop } from '../../../ui/Backdrop.tsx';
+import { READABLE_MAX_WIDTH } from '../../../ui/layout.ts';
+import { useDetailLeftInset } from '../../../ui/split.tsx';
 
 const Row = memo(function Row({ device }: { device: DeviceRow }) {
   const colors = useBackdrop();
@@ -59,13 +61,14 @@ export default function Computers() {
   const all = useDevices();
   const { connected } = useStatus();
   const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const devices = all.filter(d => !d.current);
   const refresh = useCallback(() => { connect.refreshDevices().catch(() => undefined); }, []);
   return (
     <FlatList
       style={{ backgroundColor: colors.grouped }}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.list, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}
+      contentContainerStyle={[styles.list, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
       keyboardShouldPersistTaps="handled"
       data={devices}
       keyExtractor={d => d.id}
@@ -79,7 +82,7 @@ export default function Computers() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16 },
+  list: { padding: 16, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, padding: 14 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   main: { flex: 1, gap: 2 },

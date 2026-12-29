@@ -2,9 +2,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { taskKey, useConnect } from '../store/index.ts';
 import { HarnessLogo, harnessName } from '../ui/harness.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { SHEET_MAX_WIDTH } from '../ui/layout.ts';
 import { ProjectTile } from '../ui/ProjectTile.tsx';
 import { mono, useColors } from '../ui/theme.ts';
 
@@ -13,6 +15,7 @@ const STATUS: Record<string, string> = { idle: 'Finished', running: 'Working', w
 export default function TaskInfo() {
   const { device = '', session = '' } = useLocalSearchParams<{ device: string; session: string }>();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const task = useConnect(s => s.tasks[device]?.tasks.find(t => t.sessionId === session));
   const computer = useConnect(s => s.devices.find(d => d.id === device));
   const live = useConnect(s => s.live[taskKey(device, session)]?.status);
@@ -21,7 +24,9 @@ export default function TaskInfo() {
   const project = task.chat ? 'Chat' : task.projectName;
   const at = task.lastPromptAt ?? task.updatedAt;
   return (
-    <ScrollView style={{ backgroundColor: colors.grouped }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={{ backgroundColor: colors.grouped }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
+      contentInsetAdjustmentBehavior="automatic">
       <Text style={[styles.title, { color: colors.text }]} selectable>{task.title || 'Untitled task'}</Text>
       <View style={[styles.group, { backgroundColor: colors.card }]}>
         <Row icon={<ProjectTile deviceId={device} projectId={task.chat ? undefined : task.projectId} name={project} />} label="Project" value={project} />
@@ -47,7 +52,7 @@ function Row({ icon, label, value, mono: monospace, last }: { icon: ReactNode; l
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
+  page: { padding: 16, gap: 12, width: '100%', maxWidth: SHEET_MAX_WIDTH, alignSelf: 'center' },
   title: { fontSize: 20, fontWeight: '700', marginHorizontal: 4 },
   group: { borderRadius: 16, paddingHorizontal: 14, borderCurve: 'continuous' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 10 },
