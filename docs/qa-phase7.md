@@ -1,8 +1,48 @@
 # VENKY Code — Phase 7 final cross-platform verification and release readiness
 
-**Executive verdict: BLOCKED for production release (READY FOR ISOLATED PHYSICAL QA).** All seven fresh development QA packages from one immutable commit ([`73165ad04fca77c32cb28fb3f9d996daab5a48f2`](https://github.com/vv3607527-creator/venky-code/commit/73165ad04fca77c32cb28fb3f9d996daab5a48f2)) built cleanly on standard free GitHub-hosted runners and passed independent download, archive, checksum, header/ABI, and APK demo-free verification. No production release, merge, deployment, signing purchase, or existing-device modification occurred.
+**Executive verdict: BLOCKED for production release (READY FOR ISOLATED PHYSICAL QA).** All seven fresh **`0.3.54-RC`** development QA packages from one immutable commit ([`4b3cbf2f4abf96bd54aedaad46281d2303a87382`](https://github.com/vv3607527-creator/venky-code/commit/4b3cbf2f4abf96bd54aedaad46281d2303a87382), [Draft PR #8](https://github.com/vv3607527-creator/venky-code/pull/8)) built cleanly on standard free GitHub-hosted runners and passed independent download, archive, checksum, header/ABI, and APK demo-free verification, with **0 / 0 / 0 / 0** npm vulnerabilities across every lockfile. Prior `73165ad` ([Draft PR #7](https://github.com/vv3607527-creator/venky-code/pull/7)) verification is preserved below as the baseline. No production release, merge, deployment, signing purchase, or existing-device modification occurred.
 
-## 1. Verified GitHub and branch state
+## Integrated `0.3.54-RC` verification ([Draft PR #8](https://github.com/vv3607527-creator/venky-code/pull/8), `4b3cbf2`)
+
+Updated **29 December 2026 UTC**. Branch `codex/phase7-integrated-0.3.54-rc` (`4b3cbf2f4abf96bd54aedaad46281d2303a87382`, **19 commits, 143 changed files** off `main` `47ad804`) cleanly merges PR #5 (`4dcaed0`) and Draft PR #7 (`c4938c3`, which includes PR #6 `413c365`). Merge conflicts were resolved in `.github/workflows/ci.yml`, `docs/platform-support.md`, and `docs/qa-security.md`, and `foojay-resolver-convention` was added to the transient Gradle retry matcher in `scripts/qa/build-android.sh`. All changes remain unmerged and undeployed (`https://venky-code.vercel.app/` still serves the root Vite SPA until PR #8 is approved, merged, and deployed).
+
+### Fresh 7/7 `0.3.54-RC` QA packages ([run 52510976529](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529), `verify-development` PASS)
+
+Built from immutable commit `4b3cbf2f4abf96bd54aedaad46281d2303a87382` on standard public runners with zero signing secrets and zero Actions cache writes (attempt 2 after rerunning `mac-arm`, which had been cancelled in queue before runner assignment on attempt 1). Retention: **5 days** (GitHub login required). Total ZIP payload: **`313,807,482` bytes**. Do **not** install these development packages over existing Windows `0.3.52` or Vivo T1 5G apps.
+
+| Target | File / signing status | Package bytes | ZIP bytes | Package SHA-256 | Artifact / expires UTC |
+| --- | --- | ---: | ---: | --- | --- |
+| Windows x64 | `VENKY-Windows-x64-setup.exe` · Unsigned NSIS (`NotSigned`) | 16,828,185 | 16,814,654 | `7216fda21ffcc95fbbec4a128e256d45a49af66312038dec6ba282d653bc7766` | [18141185904](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18141185904) · `2027-01-03T11:34:26Z` |
+| Windows ARM64 | `VENKY-Windows-arm64-setup.exe` · Unsigned NSIS (`NotSigned`) | 15,599,365 | 15,585,459 | `d3fc3a566ead0adae06e33fea3f0e69724d33f91e8dda4ee714a8fde0e549756` | [18140872635](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18140872635) · `2027-01-03T11:35:30Z` |
+| Android ARM64 phone/tablet | `VENKY-Android-arm64-development.apk` · Android Debug (APK v2, `arm64-v8a`) | 52,709,310 | 23,255,908 | `d1247c2b1dfe051559323192af5e8e5e1a600b4eda6bc463e7c81aa291288dbd` | [18142046082](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18142046082) · `2027-01-03T11:46:18Z` |
+| Linux x64 | `VENKY-Linux-x86_64.AppImage` · Unsigned AppImage (ELF x86-64) | 104,798,712 | 103,513,125 | `7789269e6c1d0e555c099280865902673dbe22d6f416c1cac1770e0489ca1a3f` | [18140448825](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18140448825) · `2027-01-03T11:35:10Z` |
+| Linux ARM64 | `VENKY-Linux-aarch64.AppImage` · Unsigned AppImage (ELF AArch64) | 99,572,232 | 98,690,550 | `03abe405c01913387627a2e584dbd41d93b10e188401b0d06ebee7146937aaef` | [18141590460](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18141590460) · `2027-01-03T11:35:32Z` |
+| macOS Intel | `VENKY-macOS-x64.dmg` · Ad-hoc development DMG (Gatekeeper rejected) | 28,993,993 | 28,534,866 | `a78311bd271b619d73c7f65ae0ca378ec7b5bb42a9ee860ded77a53eff78d805` | [18141366517](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18141366517) · `2027-01-03T11:44:07Z` |
+| macOS Apple Silicon | `VENKY-macOS-arm64.dmg` · Ad-hoc development DMG (Gatekeeper rejected) | 27,676,740 | 27,412,920 | `21b4124910e240c414b539a6f5b701ad7ab550cfeefd2b5c64d3ad6845273fe2` | [18141233268](https://github.com/vv3607527-creator/venky-code/actions/runs/52510976529/artifacts/18141233268) · `2027-01-03T11:52:38Z` |
+
+### Automated suite results on `4b3cbf2`
+
+| Suite | Run | Result |
+| --- | --- | --- |
+| `ci` (`8/merge`) | [52507324684](https://github.com/vv3607527-creator/venky-code/actions/runs/52507324684) | **PASS** — `Dependency audit (high+)`, `npm test` **173/173**, `test:release` **76/76** (incl. `mobile-no-demo.test.mjs`), `selector.test.mjs` **1/1**, 5-page Astro build, Linux Rust **1,428 passed / 0 failed / 58 ignored** + strict Clippy |
+| `audit` | [52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) | **PASS** — **0 / 0 / 0 / 0** npm vulnerabilities (`.`, `mobile` full & `--omit=dev`, zero Zod in prod, `website`, `relay`) + Rust Grype `0.121.0 --fail-on high` (requires owner approval for the two overrides in [qa-security.md](qa-security.md)) |
+| `mobile` | [52507360281](https://github.com/vv3607527-creator/venky-code/actions/runs/52507360281) | **PASS** — `relay` **22/22**, `mobile` **142/142**, Expo config `venky 58.0.0`, Android & iOS Metro demo guards **3/3** each |
+| `companion` | [52507367934](https://github.com/vv3607527-creator/venky-code/actions/runs/52507367934) | **PASS** — `pwa/dist` demo guard **3/3**, **10/10** companion fixtures |
+| `android-both` | [52510983835](https://github.com/vv3607527-creator/venky-code/actions/runs/52510983835) | **PASS (emulators, attempt 2)** — API 33 phone (`1080×1920`, passed on rerun after empty UI dump on attempt 1) & API 35 tablet (`1600×2560`, `expo@58.1.5` + `supportsTablet: true`) Sign In with zero demo controls across cold restart |
+| `windows-pty` | [52510987179](https://github.com/vv3607527-creator/venky-code/actions/runs/52510987179) | **PASS** — `windows-2022` `1+3`, `windows-11-arm` `1+3` |
+| `site-linux` | [52510990765](https://github.com/vv3607527-creator/venky-code/actions/runs/52510990765) | **PASS** — WebKit GTK `45` + no-JS `6` = **51 passed** |
+| `regression` + `recheck` | [52515019238](https://github.com/vv3607527-creator/venky-code/actions/runs/52515019238) · [52517386824](https://github.com/vv3607527-creator/venky-code/actions/runs/52517386824) | **1,728 passed, 1 expected WebKit skip, 0 flaky, 1 transient timing failure** (`tests/goal-workflow.spec.ts:89`), which passed on `recheck` (**8/8** jobs green, `1 passed in 8.1s`). Includes `site-browser (webkit)` on `macos-15` (**51/51** pass). |
+| `safari-pwa` | [52515022458](https://github.com/vv3607527-creator/venky-code/actions/runs/52515022458) | **PARTIAL / RUNNER QUEUE CANCELLED** — attempt 1 (`macos-15`, `11.92` min) passed **iPhone 17 Pro** (`402×714`, manifest + SW + layout OK) and timed out before `/layout-iPad-ok` on iPad (no `/layout-iPad-failed`). Attempt 2 (`companion`) was cancelled after queueing `15` min without runner assignment (`2026-12-29T12:17:04Z → 12:32:06Z`, `steps: []`). Prior `safari-pwa` pass (`52454803664` on `5c767ae`) remains the last complete both-device run. |
+
+### `0.3.54-RC` (`4b3cbf2`) runner usage & storage snapshot
+
+- **Latest-attempt assigned jobs (`4b3cbf2`, 11 runs):** **43 assigned jobs, `213.73` elapsed job-minutes** (`52510976529` breakdown: `ubuntu-24.04` 17.65 min / 3 jobs, `ubuntu-22.04` 6.35 min / 1, `ubuntu-24.04-arm` 6.77 min / 1, `macos-15` 4.15 min / 1, `macos-15-intel` 15.70 min / 1, `windows-2022` 5.98 min / 1, `windows-11-arm` 7.17 min / 1).
+- **Superseded failed attempt-1 executions (`filter=all`):** `52510976529` `verify-development` (`0.77` min) + `52510983835` `android (phone)` (`17.17` min) + `52515022458` `companion` (`11.92` min) = **3 executions, `29.86` min**. Total `4b3cbf2` assigned runner execution: **46 job executions, `243.59` elapsed job-minutes** (combined with prior Phase 7 `452.58` min below = **`696.17` elapsed job-minutes across `128` assigned executions**).
+- **Storage snapshot (`2026-12-29T12:44Z`):** `36` active caches (`11,572,166,319` bytes), `87` active artifacts (`2,348,771,293` bytes). **Additional purchases: ₹0** (billing API still returns `HTTP 403`).
+
+---
+
+## 1. Verified GitHub and branch state (baseline PR #7 / `73165ad`)
 
 Inspection date: **29 December 2026 UTC**. Repository: [`vv3607527-creator/venky-code`](https://github.com/vv3607527-creator/venky-code) (`public`).
 
