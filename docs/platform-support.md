@@ -1,5 +1,22 @@
 # Desktop platform support
 
+## Phase 7 current readiness (29 December 2026 UTC)
+
+Candidate `73165ad04fca77c32cb28fb3f9d996daab5a48f2` (`codex/phase7-final-verification`, unmerged off `main` `47ad804` / `v0.3.53`). All six desktop packages and one Android ARM64 APK were freshly built and independently downloaded/verified in [run 52503511373](https://github.com/vv3607527-creator/venky-code/actions/runs/52503511373) (5-day retention, expiring `2027-01-03`). [Exact checksums, URLs, and full report](qa-phase7.md#4-fresh-phase-7-qa-packages-77-verified) · [Manual isolation kit](qa-phase7-manual.md).
+
+| Platform | Phase 7 package (`52503511373`) | Functional evidence and remaining limit |
+| --- | --- | --- |
+| Windows x64 (`windows-2022`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | Existing Windows 11 x64 laptop (reported `0.3.52`) untouched; `0.3.52` updater still points to `aicodeking/pandacode` whereas `0.3.53` points to `vv3607527-creator/venky-code`. Physical laptop QA blocked. |
+| Windows 11 ARM64 (`windows-11-arm`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | `windows-pty` (`52453222244`) passed ConPTY checks. Hosted foreground keyboard (`52453459718`) remained blocked (`Focus unavailable. App session 2, probe session 2, foreground PID 3700`). Physical ARM64 keyboard QA blocked. |
+| Linux x64 (`ubuntu-22.04`) | PASS unsigned AppImage (ELF x86-64) | Prior native X11/Xvfb workspace & Git checks passed; bare-metal desktop/Wayland/portals untested. |
+| Linux ARM64 (`ubuntu-24.04-arm`) | PASS unsigned AppImage (ELF AArch64) | Prior native X11/Xvfb workspace & Git checks passed; bare-metal desktop/Wayland/portals untested. |
+| macOS Intel (`macos-15-intel`) | PASS ad-hoc DMG (`koly` trailer, `TEST-ONLY`) | `Developer ID=no`, `stapled ticket=no`, `Gatekeeper=no` (rejected). Notarization/distribution blocked pending Apple Developer ID. |
+| macOS Apple Silicon (`macos-15`) | PASS ad-hoc DMG (`koly` trailer, `TEST-ONLY`) | `native-mac26` (`52457350260`) passed 1,428 Rust lib tests; `Gatekeeper=no`. All 4 `xcode-27` live simulator cases remain blocked/partial (Duo Open fold 6.46 s > 4 s limit, `AXe describe-ui` timeout, phone `settings-accessibility` probe exit 1). |
+| Android ARM64 (`ai.venky.mobile`) | PASS APK v2 (`CN=Android Debug`, `arm64-v8a`), 0 legacy demo markers | Emulator API 33 phone (`52453728951`) and API 35 tablet (`52453296035`) passed Sign In with zero demo controls across cold restart. Physical Vivo T1 5G (Android 14) untouched and untested. |
+| iPhone / iPad Safari PWA | `companion` (`52457385708`) 10/10 + `safari-pwa` (`52454803664`) PASS | Loopback Safari layout verified; physical Home Screen standalone install and live staging auth blocked (`https://venky-code.vercel.app/` serves desktop Vite SPA and `/connect/` returns 404). |
+
+**Production verdict: BLOCKED.** Keep existing Windows and Android installations untouched.
+
 ## Phase 6 current readiness
 
 Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. All six desktop packages and one Android ARM64 package are available for five days from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023). All are development packages; download the exact matching platform only. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).

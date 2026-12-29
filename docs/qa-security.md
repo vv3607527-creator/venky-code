@@ -8,6 +8,40 @@ The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/
 - Website. With owner approval, test the exact website manifest and lock from [PR #5](https://github.com/vv3607527-creator/venky-code/pull/5) at `4dcaed0`. Astro stays 7.4.7 and SVGO stays 4.1.0. Even Astro 7.5.4 declares SVGO ^4.1.0. SVGO declares css-select ^6 and css-what ^7. The overrides force css-select 7.0.0 and css-what 8.1.0 outside those ranges. css-select 7 accepts domutils 4.1.2 and css-what 8.1.0. The Node >=20.19 requirement fits Astro's >=22.23.4. The lock also changes boolbase, dom-serializer, domelementtype, domhandler, entities and nth-check. ESM loading, selector parsing, matching, serialization and style inlining could break at build time. Require an SVG fixture through SVGO itself, a complete Astro build, both website engines, the full browser matrix and the unchanged high gate. Keep the override under review until SVGO supports the patched dependency graph. Do not deploy this experiment.
 - No forced mobile overrides or major SDK changes. Do not use the audit tool's proposed Expo 52 or Astro 5 downgrade. A failure blocks release even if a local reproduction succeeds.
 
+## Phase 7 final disposition (29 December 2026 UTC)
+
+**High/critical audit gate: PASSED (`--audit-level=high` / Grype `--fail-on high`). Four moderate mobile entries remain unresolved.** Verified in CI ([audit run 52455536314](https://github.com/vv3607527-creator/venky-code/actions/runs/52455536314) at `6a13fd0`, [CI run 52455405284](https://github.com/vv3607527-creator/venky-code/actions/runs/52455405284) at `6435af5`) and reproduced locally with live registry lockfile audits (`npm audit --package-lock-only --json`) on `codex/phase7-final-verification` (`73165ad`).
+
+| Graph | Info | Low | Moderate | High | Critical | Status |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Desktop root (`.`) | 0 | 0 | 0 | 0 | 0 | Clean (note: `xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` is a remote tarball; npm 12 rejects remote tarballs by default with `EALLOWREMOTE`, whereas CI uses Node 22/24 npm) |
+| Relay (`relay/`) | 0 | 0 | 0 | 0 | 0 | Clean |
+| Website (`website/`) | 0 | 0 | 0 | 0 | 0 | Clean under PR #5 selector overrides (`svgo` → `css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`); verified by `website/selector.test.mjs`, 5-page Astro build, Chrome/Intel WebKit/Linux WebKit |
+| Mobile (`mobile/`, full) | 0 | 0 | 4 | 0 | 0 | `node-forge` patched `1.4.5 → 1.6.0` (cleared high); `zod@4.6.7` remains dev-only (`--omit=dev` has zero Zod paths); 4 moderate entries remain |
+| Mobile (`mobile/`, `--omit=dev`) | 0 | 0 | 4 | 0 | 0 | Same 4 moderate tooling-chain entries; no live runtime exploit path demonstrated |
+| Rust (`src-tauri/Cargo.lock`, Grype 0.121.0) | — | — | — | 0 | 0 | Passed `--fail-on high` after updating `rustls 0.23.45 → 0.23.47` and `cookie 0.18.2 → 0.18.4` |
+
+### Disposition breakdown (fixed / inherited / accepted / unresolved)
+
+- **Fixed in Phase 7 branch (not yet merged to `main`):**
+  - `mobile/package-lock.json`: `node-forge 1.4.5 → 1.6.0` (commit `5585171`), clearing the 7 new high certificate-handling advisories (`GHSA-4f24-j528-49r3`, `GHSA-8vcw-c7rf-mfwq`, `GHSA-v27q-xm59-5w47`, `GHSA-j9p8-jr9h-jf4f`, `GHSA-9qhm-wq3j-j774`, `GHSA-q5xr-2c22-5qfr`, `GHSA-cr65-7wx4-q5vw`) within `^1.4.0`.
+  - `src-tauri/Cargo.lock`: `cookie 0.18.2 → 0.18.4` (commit `b6f7f23`) and `rustls 0.23.45 → 0.23.47` (commit `6435af5`), passing Grype `0.121.0 --fail-on high`, Linux `cargo test --lib` (1,421 passed), `native-mac26` (1,428 passed), and strict Clippy.
+  - `website/package.json` & `website/package-lock.json`: adopted PR #5's scoped overrides (`css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`, commit `5585171`), clearing `css-what`/`css-select`/`svgo`/`astro` moderate entries; covered by `website/selector.test.mjs` and static Astro builds. Keep these overrides flagged for removal once upstream `svgo` supports `css-select@7` / `css-what@8`.
+- **Fixed earlier (on `main` via PR #3):** `katex@0.18.2` (low), `@expo/cli@58.1.18` (removed CLI Zod edge), `zod@4.6.7` (high, dev-only), `astro@7.4.7` (direct advisories), `@typescript-eslint/*@8.76.0`.
+- **Inherited & unresolved (awaiting supported upstream Expo/glob/minimatch releases):**
+  1. `mobile/glob@13.0.7` (moderate: `GHSA-qxr8-q827-836c` `>=13.0.5 <=14.0.5`, plus via `minimatch`; fix starts at `14.0.6`).
+  2. `mobile/minimatch@10.2.6` (moderate: `GHSA-g3hv-75wg-m249` `>=7.0.0 <11.0.1`, `GHSA-c859-jr93-m5j4` `>=7.4.0 <=11.0.7`; fix starts at `11.0.8`).
+  3. `mobile/@expo/fingerprint@0.21.6` (inherited via `minimatch`; npm suggests breaking `expo@52.0.49` downgrade).
+  4. `mobile/expo@58.0.19` (inherited via `@expo/fingerprint`; stays on SDK 58).
+- **Accepted / suppressed:** None suppressed. No audit threshold was lowered, and no major SDK downgrade or unverified `--force` change was applied.
+
+### Lockfile integrity and compatibility note
+
+- `relay/` (`npm ci --ignore-scripts`, `tsc`, 17/17 tests), `website/` (`npm ci --ignore-scripts`, `selector.test.mjs` 1/1, 5-page build), and `mobile/` (`npm ci --ignore-scripts`, `tsc`, 132/132 tests, `expo lint`, `expo config --type public`) all installed cleanly from committed lockfiles.
+- `mobile/package-lock.json` keeps Expo SDK `58.0.19`, `@expo/cli@58.1.18`, `zod@4.6.7` (`dev: true`), and `node-forge@1.6.0` (`dev: false`).
+- `main` (`47ad804`) does **not** yet include the Phase 7 `node-forge`, `rustls`/`cookie`, or `website` override commits, so `main`'s lockfiles remain vulnerable to the `node-forge` high advisory until PR review and merge.
+
+
 ## Historical Phase 6 disposition
 
 **High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
