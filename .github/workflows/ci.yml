@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, qa-development, qa-packages, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-webkit-intel, site-linux, published-android, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, qa-development, qa-packages, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -717,15 +717,54 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  published-android:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && github.repository == 'vv3607527-creator/venky-code' && inputs.lab == 'published-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect the pinned public Android asset without installing it
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          apk=VENKY-Android-arm64.apk
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 52718446 \
+            -o "$apk" "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.53/$apk"
+          echo "f636855d2a88fd16a9b92b6b049b00bc46bb581e5103caac5edec9399f694fda  $apk" | sha256sum -c -
+          test "$(stat -c %s "$apk")" = 52718446
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose --print-certs "$apk" > signature.txt
+          if grep -Fqi 'CN=Android Debug' signature.txt; then
+            echo '::warning::Android Debug signer on public package'
+          else
+            echo 'Signature verified. Owner signing lineage unconfirmed.'
+          fi
+          grep -E '^Verified using v[1234]' signature.txt
+          "$(dirname "$tools")/aapt" dump badging "$apk" > info.txt
+          grep -F "package: name='ai.venky.mobile'" info.txt
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              abis = {p.split('/')[1] for p in archive.namelist() if p.startswith('lib/') and p.endswith('.so')}
+              if abis != {'arm64-v8a'}:
+                  raise SystemExit("Unexpected ABI")
+              data = archive.read("assets/index.android.bundle")
+              if not data or any(marker in data for marker in (
+                  b"EXPO_PUBLIC_VENKYCODE_DEMO", b"Explore the demo", b"Exploring the demo",
+                  b"Leave demo", b"demo-host", b"demo-on"
+              )):
+                  raise SystemExit("Empty bundle or legacy demo marker")
+              print("Verified arm64-v8a and checked embedded JS for six legacy demo markers")
+          PY
+
   site-browser:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-linux","browser-extras","browser-complete","regression"]'), inputs.lab)
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && contains(fromJSON('["site-browser","site-webkit-intel","site-linux","browser-extras","browser-complete","regression"]'), inputs.lab)
     # Exercise the animated website on the native WebKit platform.
-    runs-on: ${{ matrix.engine == 'webkit' && inputs.lab != 'site-linux' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.lab == 'site-webkit-intel' && 'macos-15-intel' || matrix.engine == 'webkit' && inputs.lab != 'site-linux' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
-        engine: ${{ fromJSON(inputs.lab == 'site-linux' && '["webkit"]' || '["chrome","webkit"]') }}
+        engine: ${{ fromJSON((inputs.lab == 'site-linux' || inputs.lab == 'site-webkit-intel') && '["webkit"]' || '["chrome","webkit"]') }}
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
       ENGINE: ${{ matrix.engine }}
