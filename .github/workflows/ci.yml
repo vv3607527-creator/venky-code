@@ -185,7 +185,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   inventory:
-    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'inventory'
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && (inputs.lab == 'inventory' || inputs.lab == 'audit')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -210,6 +210,7 @@ jobs:
           jq -e '(.source.target != null) and (.matches | type == "array")' findings.json
           jq -r '.matches[] | [.artifact.name,.artifact.version,.vulnerability.id,.vulnerability.severity,.vulnerability.fix.versions[]?] | @tsv' findings.json
           exit "${status:-0}"
+
   android:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["avd","android-both","android","android-tablet","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
