@@ -37,6 +37,13 @@ if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone
     live_duo_folds_shows_both_displays_and_taps_the_inner_one|live_duo_taps_by_label_and_point_on_the_inner_display) family=duo ;;
     *) echo 'Unknown simulator case'; exit 2 ;;
   esac
+  # Match the two installed simulator runtimes independently on xcode-27.
+  if [[ $LAB == sim-headless || $LAB == sim-duo-headless ]]; then
+    version=27.2
+    if [[ $family == duo ]]; then version=27.1; fi
+    export DEVELOPER_DIR="/Applications/Xcode_$version.app/Contents/Developer"
+    [[ -d $DEVELOPER_DIR ]] || { echo "::error::Xcode $version unavailable"; exit 1; }
+  fi
   xcodebuild -version
   sw_vers
   uname -m
@@ -108,6 +115,22 @@ PY
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   if [[ $family == duo ]]; then
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib simulator:: -- --test-threads=1
+    # Select the exact executable Cargo produced. Avoid another Cargo graph
+    # traversal on a hot host between the readiness gates and the live test.
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json > "$RUNNER_TEMP/cargo-artifacts.jsonl"
+    test_exe=$(python3 - "$RUNNER_TEMP/cargo-artifacts.jsonl" <<'PY'
+import json,pathlib,sys
+events=[json.loads(l) for l in open(sys.argv[1])]
+matches={e["executable"] for e in events if e.get("reason")=="compiler-artifact" and e.get("executable") and e["profile"].get("test") and e["target"]["src_path"].endswith("/src/lib.rs")}
+if len(matches)!=1: sys.exit("Expected one native library test binary")
+p=pathlib.Path(matches.pop()).resolve(strict=True)
+if not p.is_relative_to(pathlib.Path("src-tauri/target").resolve()): sys.exit("Unexpected compilation path")
+print(p)
+PY
+)
+    test_id="simulator::duo::tests::$QA_SIM_CASE"
+    "$test_exe" --ignored --list --exact "$test_id" | grep -Fx "$test_id: test"
     # Compile the real helper before boot to distinguish a toolchain failure from
     # the simulator's CPU load. Rust still builds and signs its own helper.
     helper_status=0
@@ -166,7 +189,25 @@ PY
       failed=1
     fi
   }
+  # First launch loads the AXe frameworks. Record it separately from every
+  # mandatory service check and from the timed application assertions.
+  if [[ $family == duo ]]; then
+    discover=0
+    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - > "$RUNNER_TEMP/discover.log" 2>&1 || discover=$?
+    echo "CoreDevice first enumeration exit=$discover"
+  fi
+  warm=0
+  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
+  echo "AXe first load exit=$warm"
+  selected_booted() {
+    python3 - "$id" "$1" <<'PY'
+import json,sys
+devices=json.load(open(sys.argv[2]))['devices']
+sys.exit(0 if any(d['udid']==sys.argv[1] and d['state']=='Booted' for ds in devices.values() for d in ds) else 1)
+PY
+  }
   probe inventory xcrun simctl list devices booted -j
+  selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
   if [[ $family == duo ]]; then
     # Duo exposes two display targets. A bare screenshot is rejected as ambiguous.
@@ -189,6 +230,13 @@ PY
     probe home-button axe button home --udid "$id"
   fi
   probe accessibility axe describe-ui --udid "$id"
+  if [[ $family == duo ]]; then
+    for sample in 1 2; do
+      label="resolver-$sample"
+      probe "$label" xcrun simctl list devices available -j
+      selected_booted "$RUNNER_TEMP/$label.log" || failed=1
+    done
+  fi
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
   if (( failed != 0 )); then
@@ -198,7 +246,11 @@ PY
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
   echo "Starting native Rust case $QA_SIM_CASE"
-  bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  if [[ $family == duo ]]; then
+    (cd src-tauri && bounded 480 "$test_exe" --ignored --exact "$test_id" --test-threads=1 --nocapture) 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  else
+    bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  fi
   grep -Eq '^test result: ok\. 1 passed' "$RUNNER_TEMP/sim-case.log" || failed=1
   exit "$failed"
 elif [[ $RUNNER_OS == macOS ]]; then
