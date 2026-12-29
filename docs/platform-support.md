@@ -6,7 +6,7 @@ Candidate `73165ad04fca77c32cb28fb3f9d996daab5a48f2` (`codex/phase7-final-verifi
 
 | Platform | Phase 7 package (`52503511373`) | Functional evidence and remaining limit |
 | --- | --- | --- |
-| Windows x64 (`windows-2022`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | Existing Windows 11 x64 laptop (reported `0.3.52`) untouched; `0.3.52` updater still points to `aicodeking/pandacode` whereas `0.3.53` points to `vv3607527-creator/venky-code`. Physical laptop QA blocked. |
+| Windows x64 (`windows-2022`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | Windows 11 x64 installation verified read-only at 0.3.52. The binary contains a legacy updater URL and inert frontend update operations. Launch remains unverified. |
 | Windows 11 ARM64 (`windows-11-arm`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | `windows-pty` (`52453222244`) passed ConPTY checks. Hosted foreground keyboard (`52453459718`) remained blocked (`Focus unavailable. App session 2, probe session 2, foreground PID 3700`). Physical ARM64 keyboard QA blocked. |
 | Linux x64 (`ubuntu-22.04`) | PASS unsigned AppImage (ELF x86-64) | Prior native X11/Xvfb workspace & Git checks passed; bare-metal desktop/Wayland/portals untested. |
 | Linux ARM64 (`ubuntu-24.04-arm`) | PASS unsigned AppImage (ELF AArch64) | Prior native X11/Xvfb workspace & Git checks passed; bare-metal desktop/Wayland/portals untested. |
@@ -17,9 +17,11 @@ Candidate `73165ad04fca77c32cb28fb3f9d996daab5a48f2` (`codex/phase7-final-verifi
 
 **Production verdict: BLOCKED.** Keep existing Windows and Android installations untouched.
 
-## Phase 6 current readiness
+**Hold both DMGs.** Apple distribution checks reported fatal internal XProtect errors on [Intel](https://github.com/vv3607527-creator/venky-code/actions/runs/52503511373/job/162431220914) and [Apple silicon](https://github.com/vv3607527-creator/venky-code/actions/runs/52503511373/job/162431220868). Both development windows opened and closed. Investigate the cause before physical Mac QA. Do not bypass security controls.
 
-Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. All six desktop packages and one Android ARM64 package are available for five days from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023). All are development packages; download the exact matching platform only. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).
+## Historical Phase 6 results
+
+Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. The six desktop packages and one Android ARM64 package originally had five days of retention from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023). This window has expired. Never reuse the demo-enabled Android package. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).
 
 | Platform | Phase 6 package | Functional evidence and remaining limit |
 | --- | --- | --- |
@@ -32,6 +34,8 @@ Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df50
 | iPhone / iPad Safari PWA | Prior synthetic gateway, offline shell and branded Safari passed | Actual physical standalone install/cold restart and approved staging live auth untested; no deployed public URL. |
 
 All release claims remain blocked by the remaining physical/native and signing requirements. [Manual kit](qa-phase6-manual.md) includes exact device checklists and owner approval boundaries.
+
+## Release targets
 
 VENKY Code has six desktop architecture targets across three operating systems. Each [GitHub Release](https://github.com/vv3607527-creator/venky-code/releases)
 carries one installer per target, built by `.github/workflows/release.yml`
@@ -137,7 +141,7 @@ Wayland portal implementation.
 ## Validation
 
 CI (`.github/workflows/ci.yml`) typechecks, runs the unit tests, builds the
-website and runs `cargo check`, `cargo test --lib` and strict Clippy on Linux.
+website and runs `cargo test --locked --lib` and strict Clippy on Linux.
 The release workflow builds each installer on its native runner and, on Windows
 and Linux, installs or launches the packaged app and checks that it stays alive
 for a fixed interval (`scripts/release/ci-startup-smoke.mjs`). Staying alive
