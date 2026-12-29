@@ -11,7 +11,7 @@ on:
         description: 'Select a QA lane. Android builds are disposable.'
         type: choice
         default: ci
-        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, qa-packages, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
+        options: [native, extras-rust, tools-rust, sim-rust, xcode-rust, sim-isolated, sim-headless, sim-duo-headless, sim-phone-isolated, sim-host-control, sim-inventory, windows-pty, inventory, companion, safari-pwa, safari-control, ci, browser-complete, browser-extras, site-browser, site-linux, evidence, diagnose, diagnose-webkit, retry-chrome, retry-webkit, recheck, sanitizer, dashboard, patch-preview, web, regression, chromium, webkit, visual, mobile, audit, avd, android-both, android, android-tablet, simulator, desktop, desktop-final, qa-development, qa-packages, mac-intel, mac-arm, linux, linux-arm, windows, windows-arm, debian, fedora, linux-ui-x64, linux-x64-final, linux-ui, windows-ui, windows-ui-x64, windows-ui-arm, candidate, all]
       locations:
         description: 'For diagnosis, space-separated tests/example.spec.ts:123 locations'
         type: string
@@ -194,6 +194,22 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '24' }
       - run: node scripts/qa/advisories.mjs
+      - name: Scan the locked Rust graph with the release workflow's pinned Grype
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: 'false'
+          GRYPE_VERSION: '0.121.0'
+          GRYPE_SHA256: 64e07133d3486115de647a66581461dccf5c732748a0a3119077395565f15519
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          file="grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$file" "https://github.com/anchore/grype/releases/download/v$GRYPE_VERSION/$file"
+          echo "$GRYPE_SHA256  $file" | sha256sum -c -
+          tar -xzf "$file" grype
+          ./grype "file:$GITHUB_WORKSPACE/src-tauri/Cargo.lock" --fail-on high -o json > findings.json || status=$?
+          jq -e '(.source.target != null) and (.matches | type == "array")' findings.json
+          jq -r '.matches[] | [.artifact.name,.artifact.version,.vulnerability.id,.vulnerability.severity,.vulnerability.fix.versions[]?] | @tsv' findings.json
+          exit "${status:-0}"
   android:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["avd","android-both","android","android-tablet","all"]'), inputs.lab)
     runs-on: ubuntu-24.04
@@ -215,12 +231,7 @@ jobs:
         with: { node-version: '24' }
       - name: Build offline-capable test APK with the generated debug key
         if: inputs.lab != 'avd'
-        working-directory: mobile
-        run: |
-          npm ci --no-audit
-          npx --no-install expo prebuild --platform android --no-install
-          cd android
-          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon --console=plain
+        run: bash scripts/qa/build-android.sh x86_64
       - name: Boot emulator, install, exercise and uninstall
         timeout-minutes: 15
         env:
@@ -234,6 +245,73 @@ jobs:
           path: qa-images/*.png
           retention-days: 1
           if-no-files-found: warn
+  # Separate from android-package. No credentials or custom signing, even if
+  # release secrets exist in the repository.
+  development-apk:
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'qa-development'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      CI: '1'
+      SOURCE_COMMIT: ${{ github.sha }}
+      EXPO_PUBLIC_VENKYCODE_RELAY_URL: ${{ vars.VENKYCODE_RELAY_URL }}
+      EXPO_PUBLIC_VENKYCODE_GITHUB_CLIENT_ID: ${{ vars.VENKYCODE_GITHUB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '24' }
+      - name: Build and verify a disposable ARM64 APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          bash scripts/qa/build-android.sh arm64-v8a
+          mkdir qa-package
+          apk=VENKY-Android-arm64-development.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "qa-package/$apk"
+          cd qa-package
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/debug-certificate.txt"
+          grep -Fqi 'CN=Android Debug' "$RUNNER_TEMP/debug-certificate.txt"
+          "$(dirname "$tools")/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-info.txt"
+          grep -F "package: name='ai.venky.mobile'" "$RUNNER_TEMP/apk-info.txt"
+          signing_label='Android Debug'
+          python3 - "$apk" <<'PY'
+          import sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              abis={name.split('/')[1] for name in archive.namelist() if name.startswith('lib/') and name.endswith('.so')}
+              assert abis=={'arm64-v8a'}, abis
+              print('Native ABI:', ','.join(abis))
+          PY
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          printf 'source_commit=%s\nabi=arm64-v8a\nsigning=%s\n' "$SOURCE_COMMIT" "$signing_label" > provenance.txt
+          { cat provenance.txt; cat "$apk.sha256"; wc -c "$apk"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-package-android-arm64
+          path: qa-package/
+          retention-days: 5
+          if-no-files-found: error
+
+  verify-development:
+    needs: [platforms, development-apk]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'qa-development'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Independently download and verify all seven archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/qa/verify-packages.py
+
   android-package:
     if: github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' && inputs.lab == 'qa-packages'
     runs-on: ubuntu-24.04
@@ -482,13 +560,13 @@ jobs:
           require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n')+'\n')
           NODE
   platforms:
-    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["linux-ui-x64","linux-x64-final","linux-ui","windows-ui","windows-ui-x64","windows-ui-arm","candidate","desktop","desktop-final","qa-packages","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
+    if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["linux-ui-x64","linux-x64-final","linux-ui","windows-ui","windows-ui-x64","windows-ui-arm","candidate","desktop","desktop-final","qa-development","qa-packages","linux","linux-arm","windows","windows-arm","mac-intel","mac-arm","debian","fedora","all"]'), inputs.lab)
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/qa-desktop.yml
     with:
-      lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab }}
+      lane: ${{ inputs.lab == 'all' && 'desktop' || inputs.lab == 'qa-development' && 'qa-packages' || inputs.lab }}
 
   visual:
     if: (github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public') && contains(fromJSON('["visual","all","browser-extras","browser-complete","regression"]'), inputs.lab)
