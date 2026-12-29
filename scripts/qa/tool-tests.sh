@@ -131,19 +131,14 @@ PY
 )
     test_id="simulator::duo::tests::$QA_SIM_CASE"
     "$test_exe" --ignored --list --exact "$test_id" | grep -Fx "$test_id: test"
-    # Compile the real helper before boot to distinguish a toolchain failure from
-    # the simulator's CPU load. Rust still builds and signs its own helper.
-    helper_status=0
+    # Compile and sign through the actual native helper path. Its normal cache
+    # survives across test processes on this disposable host.
     started=$SECONDS
-    bounded 120 xcrun --sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 \
-      -mios-simulator-version-min=17.0 -framework Foundation -framework IOKit \
-      src-tauri/src/simulator/duo_helper.m -o "$RUNNER_TEMP/qa-duo-helper" || helper_status=$?
-    printf 'SIMULATOR_PROBE clang-before-boot exit=%s duration=%ss\n' "$helper_status" "$((SECONDS - started))"
-    if (( helper_status == 0 )); then
-      bounded 40 codesign -f -s - "$RUNNER_TEMP/qa-duo-helper" || failed=1
-    else
-      failed=1
-    fi
+    (cd src-tauri && bounded 120 "$test_exe" --ignored --exact simulator::duo::tests::prepare_hosted_duo_helper) |
+      tee "$RUNNER_TEMP/prepare-helper.log"
+    grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/prepare-helper.log"
+    bounded 40 codesign --verify --strict "$RUNNER_TEMP/qa-duo-helper"
+    printf 'SIMULATOR_PROBE signed-helper-before-boot exit=0 duration=%ss\n' "$((SECONDS - started))"
   fi
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
@@ -206,6 +201,16 @@ devices=json.load(open(sys.argv[2]))['devices']
 sys.exit(0 if any(d['udid']==sys.argv[1] and d['state']=='Booted' for ds in devices.values() for d in ds) else 1)
 PY
   }
+  # The first inventory can block behind SpringBoard's initial app indexing.
+  # Record service warm-up separately. Always repeat the strict inventory below.
+  for attempt in 1 2 3; do
+    started=$SECONDS
+    status=0
+    bounded 40 xcrun simctl list devices booted -j > "$RUNNER_TEMP/first-boot.json" || status=$?
+    echo "Inventory warm-up $attempt status=$status duration=$((SECONDS - started))s"
+    if (( status == 0 && SECONDS - started < 5 )) && selected_booted "$RUNNER_TEMP/first-boot.json"; then break; fi
+    sleep 10
+  done
   probe inventory xcrun simctl list devices booted -j
   selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard

@@ -550,6 +550,17 @@ mod tests {
         assert!(HELPER.contains("Copyright (c) 2026 Karolina Samorek") && HELPER.contains("Permission is hereby granted") && HELPER.contains("hinge-sweep") && HELPER.contains("VENKY Code additions: `home`"));
     }
 
+    /// Exercise the same compiler, signature and cache used by the live cases.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires a hosted Xcode runner with a simulator SDK"]
+    fn prepare_hosted_duo_helper() {
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        let binary = helper_path().expect("build and sign the simulator helper before boot");
+        let output = PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("qa-duo-helper");
+        std::fs::copy(binary, output).expect("stage the same helper for touchscreen and Home probes");
+    }
+
     /// Needs Xcode 27.1, AXe and a booted iPhone Duo: `cargo test -- --ignored live_duo_taps`
     #[test]
     #[ignore]
