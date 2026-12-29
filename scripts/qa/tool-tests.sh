@@ -137,6 +137,7 @@ PY
     (cd src-tauri && bounded 120 "$test_exe" --ignored --exact simulator::duo::tests::prepare_hosted_duo_helper) |
       tee "$RUNNER_TEMP/prepare-helper.log"
     grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/prepare-helper.log"
+    test -x "$RUNNER_TEMP/qa-duo-helper"
     bounded 40 codesign --verify --strict "$RUNNER_TEMP/qa-duo-helper"
     printf 'SIMULATOR_PROBE signed-helper-before-boot exit=0 duration=%ss\n' "$((SECONDS - started))"
   fi

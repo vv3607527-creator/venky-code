@@ -27,7 +27,7 @@ write('Generated '+new Date().toISOString()+' for '+clean(env.GITHUB_REF_NAME)+'
 write('Standard public runners. Cache '+mib(cache.active_caches_size_in_bytes)+' MiB. Active artifacts '+mib(active.reduce((s,a)=>s+a.size_in_bytes,0))+' MiB among the latest '+artifacts.artifacts.length+'. Times show elapsed seconds. See [free-tier limits]('+base+'/blob/'+env.GITHUB_SHA+'/docs/qa-cost.md) for billing scope.');
 write('\n|Lane and environment|Source / log|UTC|Build|Result|Checks passed / failed|Install|Elapsed|Observed performance|Last green lane in window|');
 write('|---|---|---|---|---|---|---|---|---|---|');
-const lanes = ['browser-complete','companion','safari-pwa','safari-control','native','extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-headless','sim-duo-headless','sim-phone-isolated','sim-host-control','sim-inventory','inventory','browser-extras','site-browser','site-linux','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','linux-x64-final','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','desktop-final','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
+const lanes = ['browser-complete','companion','safari-pwa','safari-control','native','native-mac26','extras-rust','tools-rust','sim-rust','xcode-rust','sim-isolated','sim-headless','sim-duo-headless','sim-phone-isolated','sim-host-control','sim-inventory','inventory','browser-extras','site-browser','site-webkit-intel','site-linux','qa-development','published-android','evidence','diagnose','diagnose-webkit','recheck','retry-chrome','retry-webkit','avd','android-both','regression','sanitizer','ci','web','chromium','webkit','mobile','visual','simulator','android','android-tablet','audit','linux-ui','linux-ui-x64','linux-x64-final','windows-ui','windows-ui-x64','windows-ui-arm','windows-pty','patch-preview','candidate','desktop','desktop-final','linux','linux-arm','windows','windows-arm','mac-arm','mac-intel','debian','fedora','all'];
 const byLane = lane => runs.filter(r => r.display_title.startsWith(lane+' / '));
 const jobs = async run => (await api('actions/runs/'+run.id+'/jobs?per_page=100')).jobs.filter(j=>j.conclusion!=='skipped' && !j.name.endsWith('/ select'));
 const metric = log => {
@@ -67,7 +67,7 @@ for (const lane of lanes) {
   for (const job of current) {
     const label = clean(job.name.replace('platforms / verify (','').replace(/, (true|false)\)$/,''));
     const done = job.status === 'completed';
-    const elapsed = done && job.started_at ? Math.round((Date.parse(job.completed_at)-Date.parse(job.started_at))/1000)+'s' : '—';
+    const elapsed = done && job.started_at && job.runner_id ? Math.round((Date.parse(job.completed_at)-Date.parse(job.started_at))/1000)+'s' : '—';
     if (elapsed !== '—') jobSeconds += Number.parseInt(elapsed,10);
     const rawLog = done && !['patch-preview','audit'].includes(lane) ? await api('actions/jobs/'+job.id+'/logs',true).catch(()=>'') : '';
     const log = strip(rawLog);
@@ -99,7 +99,7 @@ for (const lane of lanes) {
     const lifecycle = log.includes('Clean install verified.') && log.includes('Uninstall verified.');
     const installed = lane==='avd' ? '—' : lifecycle || install?.conclusion==='success' && job.conclusion==='success' ? 'Passed' : install ? 'Partially verified':'Not tested';
     const perf = metric(log);
-    const build = job.steps.find(s => s.conclusion!=='skipped' && /Build the product website|Build development installer|Build offline-capable|^Run npm run build$/.test(s.name));
+    const build = job.steps.find(s => s.conclusion!=='skipped' && /Build the product website|Build development installer|Build and verify a disposable|Build offline-capable|^Run npm run build$/.test(s.name));
     const buildStatus = build?.conclusion==='success' ? 'Passed' : build?.conclusion==='failure' ? 'Failed' : (['candidate','linux-ui','linux-ui-x64','fedora','debian'].includes(lane) || lane.startsWith('windows-ui') && job.name.endsWith(', true)')) ? 'Partially verified' : 'Not tested';
     const link = '['+run.head_sha.slice(0,7)+']('+job.html_url+')';
     console.log(lane, label, state, buildStatus, installed, checks, perf);

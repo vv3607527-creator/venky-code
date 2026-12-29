@@ -75,7 +75,7 @@ if (process.env.VENKY_QA_BUNDLE) test('built companion contains no legacy flags 
   assert.ok(files.some(path => /\.(hbc|js)$/.test(path)), 'Missing built companion code');
   for (const path of files) {
     const data = readFileSync(join(root, path));
-    for (const marker of ['EXPO_PUBLIC_VENKYCODE_DEMO', 'Explore the demo', 'Exploring the demo', 'Leave demo', 'demo-host']) {
+    for (const marker of ['EXPO_PUBLIC_VENKYCODE_DEMO', 'Explore the demo', 'Exploring the demo', 'Leave demo', 'demo-host', 'demo-on']) {
       assert.ok(!data.includes(marker), 'Legacy demo marker in ' + path);
     }
   }

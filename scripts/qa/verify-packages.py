@@ -60,7 +60,7 @@ def verify(target, artifact):
                 bundle = apk.read("assets/index.android.bundle")
                 require(len(bundle) > 0, "empty embedded JS")
                 for marker in (b"EXPO_PUBLIC_VENKYCODE_DEMO", b"Explore the demo", b"Exploring the demo",
-                               b"Leave demo", b"demo-host"):
+                               b"Leave demo", b"demo-host", b"demo-on"):
                     require(marker not in bundle, "legacy demo marker inside APK")
                 require({p.split("/")[1] for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")}
                         == {"arm64-v8a"}, "wrong APK libraries")
