@@ -115,6 +115,8 @@ test('Morning brief replays the reference: header mirrors the step, two newest c
 
 test('Morning brief leaves cards the reader toggled by hand alone, and stays open while one is read', async ({ page }) => {
   await open(page, 'Morning brief');
+  // Drive replay events only through advanceUntil, so a slow click cannot skip a result.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await send(page, 'Brief me');
   await advanceUntil(page, async () => (await statuses(page)).join() === 'completed,running');
   await expect.poll(() => openSteps(page)).toEqual([0]);
