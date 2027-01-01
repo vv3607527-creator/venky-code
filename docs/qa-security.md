@@ -4,11 +4,13 @@
 
 Combining PR #5 (`4dcaed0`) and PR #7 (`c4938c3`, which includes PR #6 `413c365`) resolves the remaining moderate mobile advisories **and** keeps the `node-forge@1.6.0` and `rustls@0.23.47` / `cookie@0.18.4` fixes:
 
-- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by live lockfile audit (2026-12-29 UTC).
+- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 npm vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by [audit run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) (`4b3cbf2`, full & `--omit=dev`, zero Zod in production).
 - **Overrides requiring explicit owner approval before merging to `main`:**
-  - `mobile/package.json`: `"@expo/fingerprint": { "minimatch": "^11.0.23" }` (with `expo@~58.1.5` and `@expo/fingerprint@0.22.0`; removes `glob` completely from `mobile/`).
-  - `website/package.json`: `"svgo": { "css-select": "7.0.0", "css-what": "8.1.0" }` and `"css-select": { "css-what": "8.1.0", "domutils": "4.1.2" }` (verified by `website/selector.test.mjs`).
-- **Rust (`src-tauri/Cargo.lock`):** `rustls@0.23.47`, `cookie@0.18.4` (passed Grype `0.121.0 --fail-on high` on `6a13fd0`).
+  - `mobile/package.json`: `"@expo/fingerprint": { "minimatch": "^11.0.23" }` (with `expo@~58.1.5` and `@expo/fingerprint@0.22.0`; removes `glob` completely from `mobile/`). **Compatibility note (reconciled from PR #9):** `@expo/fingerprint@0.22.0` declares `minimatch ^10.2.6`, so `11.0.23` is **outside its declared semver range** and requires explicit owner review before merging to `main`.
+  - `website/package.json`: `"svgo": { "css-select": "7.0.0", "css-what": "8.1.0" }` and `"css-select": { "css-what": "8.1.0", "domutils": "4.1.2" }` (outside SVGO's declared ranges; verified by `website/selector.test.mjs`).
+- **Rust (`src-tauri/Cargo.lock`):** `rustls@0.23.47`, `cookie@0.18.4` (passed Grype `0.121.0 --fail-on high` in [run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232)).
+  - **Open medium Rust finding (unsuppressed, reconciled from PR #9):** `glib@0.18.5` ([`GHSA-wrw7-89jp-8q8g`](https://github.com/advisories/GHSA-wrw7-89jp-8q8g), fix starts at `glib 0.20.0`). `webkit2gtk@2.0.2` requires `glib ^0.18.0`, blocking an in-range bump until a compatible parent update or reviewed backport is available.
+- **macOS Gatekeeper / XProtect hold:** On both ad-hoc development DMGs in `52503511373` and `52510976529` (Intel and Apple Silicon), `syspolicy_check distribution` reported both `Notary Ticket Missing` and fatal `Internal Xprotect Error` (`One or more files in your application triggered an Xprotect error.`), with no specific file named. Both macOS packages remain **on hold / TEST-ONLY** until Developer ID signing, notarization, or Apple diagnostic review clarifies the cause.
 
 ## Compatibility assessment before testing (PR #7 standalone)
 

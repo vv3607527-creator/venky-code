@@ -54,7 +54,7 @@ For every manual row, record: UTC date, exact source SHA, downloaded file name, 
 
 ## 3. Windows 11 x64 and ARM64 isolated checklist
 
-Verify architecture (`Settings → System → About`), download only the matching ZIP from [qa-phase7.md](qa-phase7.md#fresh-phase-7-qa-packages), extract to a new folder, and validate hash, length, and signature:
+Verify architecture (`Settings → System → About`), download only the matching ZIP from [qa-phase7.md](qa-phase7.md#fresh-77-0354-rc-qa-packages-run-52510976529-verify-development-pass) (or [baseline PR #7 table](qa-phase7.md#4-fresh-phase-7-qa-packages-77-verified)), extract to a new folder, and validate hash, length, and signature:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\VENKY-Windows-x64-setup.exe'
@@ -134,7 +134,7 @@ Prerequisites (do **not** reuse production accounts or credentials):
 
 ## 6. Interactive Apple Silicon Mac simulator procedure
 
-Hosted `xcode-27` runners reproduced both service timeouts (`AXe describe-ui operation timed out`) and simulator fold slowdown (`Open: folded in 4.80s, first frame after 6.46s` vs the original 4 s assertion). Execute on an authorized local Apple Silicon Mac (macOS 26.6+, Xcode 27.1+, matching iOS 27.1 Duo runtime and ordinary iPhone runtime, AXe installed, Accessibility and Screen Recording granted to Terminal):
+On hosted `xcode-27` runners (30 December 2026 UTC), **3 of 4** original cases passed with all assertions unchanged (`live_duo_taps_by_label_and_point_on_the_inner_display` in `52565915163`, `live_duo_folds_shows_both_displays_and_taps_the_inner_one` in `52699178762` with Open `3.52 s` / Closed `2.20 s` `< 4 s`, and `live_booted_simulator_answers_every_call` in `52699118209`). **`live_agent_loop_sees_points_and_acts`** remains open (`AXe tap: Error: Input stopped.` at `src/simulator/tools.rs:259:87`). Execute on an authorized local Apple Silicon Mac (macOS 26.6+, Xcode 27.1+, matching iOS 27.1 Duo runtime and ordinary iPhone runtime, AXe installed, Accessibility and Screen Recording granted to Terminal):
 
 1. Build cleanly: `npm ci --no-audit && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run`.
 2. Capture inventory: `xcodebuild -version`, `xcrun simctl list runtimes`, `xcrun simctl list devicetypes`, `xcrun simctl list -j`, `axe --version`.
@@ -164,7 +164,7 @@ Hosted `xcode-27` runners reproduced both service timeouts (`AXe describe-ui ope
 | Platform | Required owner credentials / infrastructure | Paid account required? |
 | --- | --- | --- |
 | Windows x64 / ARM64 | Trusted Authenticode cert (`WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD`) + RFC 3161 timestamping | Yes (CA code-signing certificate or HSM signing service) |
-| macOS Intel / Apple Silicon | Developer ID Application `.p12`, password, identity, App Store Connect API key (`APPLE_*`) + notarization & stapling | Yes (Apple Developer Program membership) |
+| macOS Intel / Apple Silicon | Developer ID Application `.p12`, password, identity, App Store Connect API key (`APPLE_*`) + notarization & stapling (also needed to resolve the fatal `Internal Xprotect Error` diagnostic reported by `syspolicy_check` on ad-hoc DMGs) | Yes (Apple Developer Program membership) |
 | Android ARM64 | Permanent PKCS12/JKS keystore (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) | Keystore itself is free; Play Store listing requires one-time Google Play Console fee (optional if sideloading) |
 | iOS / iPadOS PWA | HTTPS origin + `relay/` + `mobile/pwa/gateway.mjs` + GitHub OAuth App | No Apple membership needed for PWA (native iOS App Store/TestFlight requires Apple Developer Program) |
 | Linux x64 / ARM64 | Ed25519 Tauri updater minisign key (`TAURI_SIGNING_PRIVATE_KEY`) + `.sha256` sidecars | No |

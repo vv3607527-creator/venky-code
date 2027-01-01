@@ -151,7 +151,10 @@ PY
   }
   trap cleanup EXIT
   # Boot before displaying the device, so GUI launch does not race CoreSimulator boot.
-  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
+  if ! bounded 420 xcrun simctl bootstatus "$id" -b; then
+    echo '::error::Device boot failed before readiness checks'
+    exit 1
+  fi
   # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
   # Launch the UI that is actually installed and preserve the real simctl test
   # even when GUI activation is unavailable.
@@ -185,16 +188,6 @@ PY
       failed=1
     fi
   }
-  # First launch loads the AXe frameworks. Record it separately from every
-  # mandatory service check and from the timed application assertions.
-  if [[ $family == duo ]]; then
-    discover=0
-    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - > "$RUNNER_TEMP/discover.log" 2>&1 || discover=$?
-    echo "CoreDevice first enumeration exit=$discover"
-  fi
-  warm=0
-  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
-  echo "AXe first load exit=$warm"
   selected_booted() {
     python3 - "$id" "$1" <<'PY'
 import json,sys
@@ -202,16 +195,35 @@ devices=json.load(open(sys.argv[2]))['devices']
 sys.exit(0 if any(d['udid']==sys.argv[1] and d['state']=='Booted' for ds in devices.values() for d in ds) else 1)
 PY
   }
-  # The first inventory can block behind SpringBoard's initial app indexing.
-  # Record service warm-up separately. Always repeat the strict inventory below.
+  # First boot may finish before device services settle on a fresh 3-core host.
+  # Warm-up runs strictly outside all application measurements and never replaces a probe.
+  echo 'Letting post-boot services settle before the independent readiness checks'
+  sleep 90
+  ready=false
   for attempt in 1 2 3; do
     started=$SECONDS
     status=0
-    bounded 40 xcrun simctl list devices booted -j > "$RUNNER_TEMP/first-boot.json" || status=$?
-    echo "Inventory warm-up $attempt status=$status duration=$((SECONDS - started))s"
-    if (( status == 0 && SECONDS - started < 5 )) && selected_booted "$RUNNER_TEMP/first-boot.json"; then break; fi
-    sleep 10
+    bounded 60 xcrun simctl list devices booted -j >"$RUNNER_TEMP/first-boot.json" || status=$?
+    elapsed=$((SECONDS - started))
+    echo "Inventory warm-up $attempt status=$status duration=${elapsed}s"
+    if (( status == 0 && elapsed < 20 )) && selected_booted "$RUNNER_TEMP/first-boot.json"; then
+      ready=true
+      break
+    fi
+    if (( attempt < 3 )); then sleep 35; fi
   done
+  if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
+  if [[ $family == duo ]]; then
+    discover=0
+    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - > "$RUNNER_TEMP/discover.log" 2>&1 || discover=$?
+    echo "CoreDevice first enumeration exit=$discover"
+  fi
+  # Pay the first AXe framework load before the mandatory checks.
+  sleep 35
+  warm=0
+  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
+  echo "AXe first load exit=$warm"
+  sleep 12
   probe inventory xcrun simctl list devices booted -j
   selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
@@ -232,9 +244,11 @@ PY
     probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
     [[ -s "$RUNNER_TEMP/readiness.png" ]] || failed=1
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
+    sleep 15
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
   fi
+  sleep 3
   probe accessibility axe describe-ui --udid "$id"
   if [[ $family == duo ]]; then
     for sample in 1 2; do
@@ -251,6 +265,7 @@ PY
   fi
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
+  uptime
   echo "Starting native Rust case $QA_SIM_CASE"
   if [[ $family == duo ]]; then
     (cd src-tauri && bounded 480 "$test_exe" --ignored --exact "$test_id" --test-threads=1 --nocapture) 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
