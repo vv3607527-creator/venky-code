@@ -4,7 +4,10 @@
 
 Combining PR #5 (`4dcaed0`) and PR #7 (`c4938c3`, which includes PR #6 `413c365`) resolves the remaining moderate mobile advisories **and** keeps the `node-forge@1.6.0` and `rustls@0.23.47` / `cookie@0.18.4` fixes:
 
-- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 npm vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by [audit run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) (`4b3cbf2`, full & `--omit=dev`, zero Zod in production).
+- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 npm vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by [audit run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) (`4b3cbf2`, full & `--omit=dev`, zero Zod in production) **and** re-audited on `2027-01-01` after `ci` `53084057786` surfaced three new `mobile/` advisories — all patched strictly in-range in `mobile/package-lock.json` (`mobile/package.json` unchanged):
+  - `js-yaml`: `4.3.2 → 4.3.3` (high, `GHSA-2xrw-5p2q-h55j`).
+  - `minimatch`: `11.0.23 → 11.0.33` + `@isaacs/nonrecursive-glob-match` `1.1.11 → 1.1.15`, and stale dev-only nested `node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch@11.0.19` deduplicated onto hoisted `11.0.33` (`^11.0.1`) (moderate, `GHSA-p9q2-3w37-w9wr`, `GHSA-69rp-mmxg-f33g`).
+  - `ua-parser-js`: `0.7.41 → 0.7.42` and nested `fbjs/ua-parser-js` `1.0.41 → 1.0.42` (moderate, `GHSA-xmcr-vgrj-vxj8`).
 - **Overrides requiring explicit owner approval before merging to `main`:**
   - `mobile/package.json`: `"@expo/fingerprint": { "minimatch": "^11.0.23" }` (with `expo@~58.1.5` and `@expo/fingerprint@0.22.0`; removes `glob` completely from `mobile/`). **Compatibility note (reconciled from PR #9):** `@expo/fingerprint@0.22.0` declares `minimatch ^10.2.6`, so `11.0.23` is **outside its declared semver range** and requires explicit owner review before merging to `main`.
   - `website/package.json`: `"svgo": { "css-select": "7.0.0", "css-what": "8.1.0" }` and `"css-select": { "css-what": "8.1.0", "domutils": "4.1.2" }` (outside SVGO's declared ranges; verified by `website/selector.test.mjs`).
