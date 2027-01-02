@@ -56,3 +56,22 @@ export function needsReview(task: Session, now: number, stage: (task: Session) =
 export function readOpen(storage: Pick<Storage, 'getItem'>, key: string): boolean {
   try { return storage.getItem(key) === 'true'; } catch { return false; }
 }
+
+export type SidebarStatus = 'attention' | 'running' | 'limited' | 'failed' | '';
+
+export interface SidebarStatusInput {
+  task: Pick<Session, 'status' | 'taskStage' | 'cloud'>;
+  running: boolean;
+  needsAttention: boolean;
+  limited: boolean;
+}
+
+/** Derives a row's status indicator from live and persisted runtime state. */
+export function sidebarStatus({ task, running, needsAttention, limited }: SidebarStatusInput): SidebarStatus {
+  if (needsAttention) return 'attention';
+  if (running) return 'running';
+  if (limited) return 'limited';
+  if (task.taskStage === 'completed') return '';
+  if (task.status === 'error' || task.status === 'failed' || task.cloud?.stage === 'error') return 'failed';
+  return '';
+}

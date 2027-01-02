@@ -1,4 +1,75 @@
-# Dependency review — current Phase 6 disposition
+# Phase 7 dependency review
+
+## Integrated `0.3.54` preview candidate (`codex/phase7-integrated-0.3.54-rc`, updated 2 January 2027 UTC)
+
+Combining PR #5 (`4dcaed0`), PR #7 (`c4938c3`, which includes PR #6 `413c365`), PR #9 reconciliations (`ba7cb2f`), and the Jan 1 mobile lockfile patches (`8c2823fbabbeeecd5ad305a890afd251a0ac99e7`) resolves all npm advisories across all four lockfiles **and** retains the `node-forge@1.6.0` and `rustls@0.23.47` / `cookie@0.18.4` fixes:
+
+- **Desktop root (`.`), Relay (`relay/`), Website (`website/`), and Mobile (`mobile/`):** **0 npm vulnerabilities** (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`) verified by [Jan 2 CI audit run 53279655179](https://github.com/vv3607527-creator/venky-code/actions/runs/53279655179) (`8c2823f`, `advisories.mjs` total `0`, `npm audit --omit=dev` `0`, `No Zod in mobile production npm graph`), prior [audit run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) (`4b3cbf2`), and **local `npm audit --package-lock-only --json --audit-level=info` on `2027-01-02 UTC`** (exit `0` across `.`, `mobile/` full, `mobile/ --omit=dev`, `relay/`, `website/`). Jan 1 patches verified resolved in `mobile/package-lock.json` (`mobile/package.json` unchanged) after `ci` `53084057786` surfaced three new advisories:
+  - `js-yaml`: `4.3.2 → 4.3.3` (high, `GHSA-2xrw-5p2q-h55j`).
+  - `minimatch`: `11.0.23 → 11.0.33` + `@isaacs/nonrecursive-glob-match` `1.1.11 → 1.1.15`, and stale dev-only nested `node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch@11.0.19` deduplicated onto hoisted `11.0.33` (`^11.0.1`) (moderate, `GHSA-p9q2-3w37-w9wr`, `GHSA-69rp-mmxg-f33g`). Note: the ESLint dev stack (`eslint@9.39.5`, `@eslint/config-array@0.21.2`, `@eslint/eslintrc@3.3.7`, `eslint-plugin-import@2.32.0`, `eslint-plugin-react@7.37.5`) retains nested `minimatch@3.1.5` (`dev=true`).
+  - `ua-parser-js`: `0.7.41 → 0.7.42` and nested `fbjs/node_modules/ua-parser-js` `1.0.41 → 1.0.42` (moderate, `GHSA-xmcr-vgrj-vxj8`). `node-forge@1.6.0` and `zod@4.6.7` (dev-only) remain verified.
+- **Overrides requiring explicit owner approval before merging to `main` (declared vs resolved major jumps):**
+  - `mobile/package.json`: `"@expo/fingerprint": { "minimatch": "^11.0.23" }` — `@expo/fingerprint@0.22.0` (`dev=false`, via `expo@58.1.5`) declares `minimatch: ^10.2.6`, resolved to `node_modules/minimatch@11.0.33` (removes `glob` completely from `mobile/`). Outside its declared semver range; requires explicit owner sign-off.
+  - `website/package.json`: `"svgo": { "css-select": "7.0.0", "css-what": "8.1.0" }` and `"css-select": { "css-what": "8.1.0", "domutils": "4.1.2" }` — `svgo@4.1.0` (`dev=false`, via `astro@7.4.7`) declares `css-select: ^6.0.0`, `css-what: ^7.0.0`; resolved `css-select@7.0.0` (declares `css-what: ^8.0.0`, `domutils: ^4.0.2`), `css-what@8.1.0`, `domutils@4.1.2` (verified by `website/selector.test.mjs`).
+- **Rust (`src-tauri/Cargo.lock`):** `rustls@0.23.47`, `cookie@0.18.4`, `tauri@2.12.7`, `wry@0.57.4`, `tao@0.37.3`, `libappindicator@0.9.0`, `webkit2gtk@2.0.2`, `glib@0.18.5`, `gio@0.18.4`, `gtk@0.18.2`, `gdk@0.18.2`, `soup3@0.5.0`, `javascriptcore-rs@1.1.2`. Passed Grype `0.121.0 --fail-on high` in [run 53279655179](https://github.com/vv3607527-creator/venky-code/actions/runs/53279655179) (`8c2823f`) and [run 52510980232](https://github.com/vv3607527-creator/venky-code/actions/runs/52510980232) (`4b3cbf2`).
+  - **Open medium Rust finding (unsuppressed, `2027-01-02` crates.io/OSV verification):** `glib@0.18.5` ([`GHSA-wrw7-89jp-8q8g`](https://github.com/advisories/GHSA-wrw7-89jp-8q8g) / `RUSTSEC-2024-0429`, `glib::VariantStrIter` unsoundness, affects `>=0.15.0, <0.20.0`, fixed in `0.20.0+`). Zero `VariantStrIter` occurrences exist in `src-tauri/src/`. **No compatible `glib 0.18.x` or `webkit2gtk 2.x` fix exists**: newest `glib 0.18.*` is `0.18.5` (2023-12-30); newest `webkit2gtk 2.*` is `2.0.2` (2025-12-16, pins `glib ^0.18.0`). A fix exists **only via a semver-major gtk-rs bump**: `tauri@2.13.0` (2026-11-28) / `2.13.1` (2026-12-12) and `wry@0.58.0`–`0.58.3` (2026-12-30) moved Linux deps to `webkit2gtk ^3` (`3.0.0` / `3.1.0` → `gtk ^0.19.0`, `glib ^0.22.0` [latest `0.22.11`], `gio ^0.22.0`, `gdk ^0.19.0`, `soup3 ^0.9`, `javascriptcore-rs ^2`) and `libappindicator@0.10.0` (`gtk ^0.19`), which **breaks `src-tauri/Cargo.toml:66-68`** (`webkit2gtk = "2"`, `cairo-rs = "0.18"`, `gio = "0.18"`). Tracked as a major migration, not a drop-in patch.
+- **macOS Gatekeeper / XProtect hold:** On both ad-hoc development DMGs in `52503511373` (`73165ad`), `52510976529` (`4b3cbf2`), and **`53279649401` (`8c2823f`)** (Intel and Apple Silicon, `TeamIdentifier=not set`), `syspolicy_check distribution` reported both `Notary Ticket Missing` and fatal `Internal Xprotect Error` (`One or more files in your application triggered an Xprotect error.`), with no specific file named (`rejected`). Both macOS packages remain **ON HOLD / TEST-ONLY** until Developer ID signing, notarization, or Apple diagnostic review clarifies the cause.
+- **Upstream URL & GitHub Actions secrets hygiene (`2027-01-02`):** **0 unrequested `aicodeking/pandacode` release/updater/code URLs remain** on `8c2823f` (`src-tauri/tauri.conf.json:69-71` → `vv3607527-creator/venky-code` pubkey `2168A22AA1DE146D`; `website/src/lib/distribution.ts:4`; `website/src/pages/changelog.astro:45`); remaining hits are solely license/fork attributions, attribution tests, and historical/diagnostic docs. Only **2** Actions secrets exist (names only: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `2026-12-24`) and **0** Actions variables; zero secrets were printed or committed.
+
+## Compatibility assessment before testing (PR #7 standalone)
+
+The initial [inventory](https://github.com/vv3607527-creator/venky-code/actions/runs/52452194080) and [failing high gate](https://github.com/vv3607527-creator/venky-code/actions/runs/52452190743) at `413c365` found three high and seven moderate npm entries. The same four locks are on main at `47ad804`.
+
+- Mobile. Expo CLI 58.1.18 and @expo/code-signing-certificates 0.0.7 both accept node-forge ^1.4.0. Move only its lock entry from 1.4.5 to 1.6.0 with the registry integrity value. The engine floor and license are unchanged. No Expo SDK, React Native, Zod or Android signing changes. Test clean installs, lint diagnostics, Metro exports, mobile/relay interoperability and both Android profiles. The certificate handling advisories affect tooling. A production dependency classification alone does not establish reachability in packaged apps.
+- Website. With owner approval, test the exact website manifest and lock from [PR #5](https://github.com/vv3607527-creator/venky-code/pull/5) at `4dcaed0`. Astro stays 7.4.7 and SVGO stays 4.1.0. Even Astro 7.5.4 declares SVGO ^4.1.0. SVGO declares css-select ^6 and css-what ^7. The overrides force css-select 7.0.0 and css-what 8.1.0 outside those ranges. css-select 7 accepts domutils 4.1.2 and css-what 8.1.0. The Node >=20.19 requirement fits Astro's >=22.23.4. The lock also changes boolbase, dom-serializer, domelementtype, domhandler, entities and nth-check. ESM loading, selector parsing, matching, serialization and style inlining could break at build time. Require an SVG fixture through SVGO itself, a complete Astro build, both website engines, the full browser matrix and the unchanged high gate. Keep the override under review until SVGO supports the patched dependency graph. Do not deploy this experiment.
+- No forced mobile overrides or major SDK changes. Do not use the audit tool's proposed Expo 52 or Astro 5 downgrade. A failure blocks release even if a local reproduction succeeds.
+
+## Phase 7 standalone disposition (PR #7, `73165ad`, 29 December 2026 UTC)
+
+**High/critical audit gate: PASSED (`--audit-level=high` / Grype `--fail-on high`). Four moderate mobile entries remained on standalone PR #7 (resolved in the integrated branch above via PR #5's `expo@58.1.5` + scoped `minimatch` override).** Verified in CI ([audit run 52455536314](https://github.com/vv3607527-creator/venky-code/actions/runs/52455536314) at `6a13fd0`, [CI run 52455405284](https://github.com/vv3607527-creator/venky-code/actions/runs/52455405284) at `6435af5`) and reproduced locally with live registry lockfile audits (`npm audit --package-lock-only --json`) on `codex/phase7-final-verification` (`73165ad`).
+
+| Graph | Info | Low | Moderate | High | Critical | Status |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Desktop root (`.`) | 0 | 0 | 0 | 0 | 0 | Clean (note: `xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz` is a remote tarball; npm 12 rejects remote tarballs by default with `EALLOWREMOTE`, whereas CI uses Node 22/24 npm) |
+| Relay (`relay/`) | 0 | 0 | 0 | 0 | 0 | Clean |
+| Website (`website/`) | 0 | 0 | 0 | 0 | 0 | Clean under PR #5 selector overrides (`svgo` → `css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`); verified by `website/selector.test.mjs`, 5-page Astro build, Chrome/Intel WebKit/Linux WebKit |
+| Mobile (`mobile/`, full) | 0 | 0 | 4 | 0 | 0 | `node-forge` patched `1.4.5 → 1.6.0` (cleared high); `zod@4.6.7` remains dev-only (`--omit=dev` has zero Zod paths); 4 moderate entries remain |
+| Mobile (`mobile/`, `--omit=dev`) | 0 | 0 | 4 | 0 | 0 | Same 4 moderate tooling-chain entries; no live runtime exploit path demonstrated |
+| Rust (`src-tauri/Cargo.lock`, Grype 0.121.0) | — | — | — | 0 | 0 | Passed `--fail-on high` after updating `rustls 0.23.45 → 0.23.47` and `cookie 0.18.2 → 0.18.4` |
+
+### Disposition breakdown (fixed / inherited / accepted / unresolved)
+
+- **Fixed in Phase 7 branch (not yet merged to `main`):**
+  - `mobile/package-lock.json`: `node-forge 1.4.5 → 1.6.0` (commit `5585171`), clearing the 7 new high certificate-handling advisories (`GHSA-4f24-j528-49r3`, `GHSA-8vcw-c7rf-mfwq`, `GHSA-v27q-xm59-5w47`, `GHSA-j9p8-jr9h-jf4f`, `GHSA-9qhm-wq3j-j774`, `GHSA-q5xr-2c22-5qfr`, `GHSA-cr65-7wx4-q5vw`) within `^1.4.0`.
+  - `src-tauri/Cargo.lock`: `cookie 0.18.2 → 0.18.4` (commit `b6f7f23`) and `rustls 0.23.45 → 0.23.47` (commit `6435af5`), passing Grype `0.121.0 --fail-on high`, Linux `cargo test --lib` (1,421 passed), `native-mac26` (1,428 passed), and strict Clippy.
+  - `website/package.json` & `website/package-lock.json`: adopted PR #5's scoped overrides (`css-select@7.0.0`, `css-what@8.1.0`, `domutils@4.1.2`, commit `5585171`), clearing `css-what`/`css-select`/`svgo`/`astro` moderate entries; covered by `website/selector.test.mjs` and static Astro builds. Keep these overrides flagged for removal once upstream `svgo` supports `css-select@7` / `css-what@8`.
+- **Fixed earlier (on `main` via PR #3):** `katex@0.18.2` (low), `@expo/cli@58.1.18` (removed CLI Zod edge), `zod@4.6.7` (high, dev-only), `astro@7.4.7` (direct advisories), `@typescript-eslint/*@8.76.0`.
+- **Inherited & unresolved on standalone PR #7 (resolved in integrated `0.3.54` preview via PR #5 override):**
+  1. `mobile/glob@13.0.7` (moderate: `GHSA-qxr8-q827-836c` `>=13.0.5 <=14.0.5`, plus via `minimatch`; fix starts at `14.0.6`).
+  2. `mobile/minimatch@10.2.6` (moderate: `GHSA-g3hv-75wg-m249` `>=7.0.0 <11.0.1`, `GHSA-c859-jr93-m5j4` `>=7.4.0 <=11.0.7`; fix starts at `11.0.8`).
+  3. `mobile/@expo/fingerprint@0.21.6` (inherited via `minimatch`; npm suggests breaking `expo@52.0.49` downgrade).
+  4. `mobile/expo@58.0.19` (inherited via `@expo/fingerprint`; stays on SDK 58).
+- **Accepted / suppressed:** None suppressed. No audit threshold was lowered, and no major SDK downgrade or unverified `--force` change was applied.
+
+### Lockfile integrity and compatibility note
+
+- `relay/`, `website/`, and `mobile/` all install cleanly from committed lockfiles.
+- `main` (`47ad804`) does **not** yet include the Phase 7 `node-forge`, `rustls`/`cookie`, or `website`/`mobile` override commits until PR review and merge.
+
+---
+
+## Pre-0.3.54 baseline audit (2026-12-25, HEAD `47ad804`)
+
+Read-only `npm audit --package-lock-only --json` executed on 2026-12-25 found:
+- **Desktop root (`.`):** **0** vulnerabilities
+- **Relay (`relay/`):** **0** vulnerabilities
+- **Mobile (`mobile/`):** **4 moderate** (`glob@13.0.7`, `minimatch@10.2.6`, `@expo/fingerprint@0.21.6`, `expo@58.0.19`; 0 low/high/critical)
+- **Website (`website/`):** **2 high, 3 moderate** (`domutils@3.2.2` high, `css-select@6.0.0` high, `css-what@7.0.0` mod, `svgo@4.1.0` mod, `astro@7.4.7` mod) — newly surfaced high advisories compared with the December 21 run (`50739263094`)
+- **Rust (`src-tauri/Cargo.lock`):** v0.3.53 lockfile scan reported 3 Med / 3 Low (`cookie 0.18.2`, `glib 0.18.5`, `rustls 0.23.45`).
+
+---
+
+## Historical Phase 6 disposition (`0.3.52` / `df8e00b`)
 
 **High-severity audit gate passed. Release readiness remains BLOCKED.** The source candidate `df8e00bad371766f406dfee0e5782ca33601894f` retains the same manifests and lockfiles as the [21 December follow-up audit](https://github.com/vv3607527-creator/venky-code/actions/runs/50739263094). Phase 6 reviewed the audit logs, parent version constraints and the previous isolated compatible update experiments. No supported update resolves the remaining eight moderate package entries on this graph. No forced upgrade, override, advisory suppression or gate weakening occurred.
 

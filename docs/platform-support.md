@@ -1,8 +1,36 @@
 # Desktop platform support
 
-## Phase 6 current readiness
+## Phase 7 current readiness (updated 2 January 2027 UTC)
 
-Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. All six desktop packages and one Android ARM64 package are available for five days from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023). All are development packages; download the exact matching platform only. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).
+Integrated `0.3.54-RC` candidate ([Draft PR #8](https://github.com/vv3607527-creator/venky-code/pull/8), `codex/phase7-integrated-0.3.54-rc`, **`8c2823fbabbeeecd5ad305a890afd251a0ac99e7`**, unmerged off `main` `47ad804` / `v0.3.53`). All six desktop packages and one Android ARM64 APK were freshly built on attempt 1 and independently verified by `verify-development` in [run 53279649401](https://github.com/vv3607527-creator/venky-code/actions/runs/53279649401) (5-day retention, expiring **`2027-01-07T09:43:57Z–09:54:32Z`**; supersedes `52510976529` expiring `2027-01-03T11:34:26Z–11:52:38Z`). Competing `qa-development` run [`53250020501`](https://github.com/vv3607527-creator/venky-code/actions/runs/53250020501) (`6978870`) is a `0.3.53` baseline and **not** `0.3.54-RC`. [Exact checksums, URLs, and full report](qa-phase7.md) · [Superseded `4b3cbf2` table](qa-phase7.md#fresh-77-0354-rc-qa-packages-run-52510976529-verify-development-pass) · [Baseline PR #7 table](qa-phase7.md#4-fresh-phase-7-qa-packages-77-verified) · [Manual isolation kit](qa-phase7-manual.md) · [Security audit](qa-security.md).
+
+| Platform | `0.3.54-RC` package (`53279649401`, `8c2823f`) | Functional evidence and remaining limit |
+| --- | --- | --- |
+| Windows x64 (`windows-2022`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | `windows-pty` ([`53279673979`](https://github.com/vv3607527-creator/venky-code/actions/runs/53279673979), `1/1` + `3/3`) & prior PR #9 foreground workspace (`52559375484`) passed on disposable hosts; existing Windows 11 x64 laptop (reported `0.3.52`, updater pointing to `aicodeking/pandacode`) untouched. Physical laptop QA blocked. |
+| Windows 11 ARM64 (`windows-11-arm`) | PASS unsigned NSIS (`NotSigned`), verified `MZ` header | `windows-pty` ([`53279673979`](https://github.com/vv3607527-creator/venky-code/actions/runs/53279673979), `1/1` + `3/3`) & prior PR #9 loopback WebView2 (`52559375484`) passed. Hosted foreground keyboard remained blocked (`WWAHost` owns session 2 focus queue). Physical ARM64 keyboard QA blocked. |
+| Linux x64 (`ubuntu-22.04`) | PASS unsigned AppImage (ELF x86-64) | Prior native X11/Xvfb workspace & Git checks passed; `glib@0.18.5` medium advisory (`GHSA-wrw7-89jp-8q8g` / `RUSTSEC-2024-0429`; **no compatible `glib 0.18.x` / `webkit2gtk 2.x` fix**, only via semver-major `tauri@2.13.x` / `webkit2gtk ^3` / `glib ^0.22` bump breaking `Cargo.toml:66-68`). Bare-metal desktop/Wayland/portals untested. |
+| Linux ARM64 (`ubuntu-24.04-arm`) | PASS unsigned AppImage (ELF AArch64) | Prior native X11/Xvfb workspace & Git checks passed; same `glib@0.18.5` medium finding (zero `VariantStrIter` in `src-tauri/src/`). Bare-metal desktop/Wayland/portals untested. |
+| macOS Intel (`macos-15-intel`) | **ON HOLD** ad-hoc DMG (`TeamIdentifier=not set`, `TEST-ONLY`) | `Developer ID=no`, `stapled ticket=no`, `Gatekeeper=rejected`, and `syspolicy_check` reported fatal `Internal Xprotect Error` (no file named). Pending Developer ID signing, notarization, or Apple diagnostic review. |
+| macOS Apple Silicon (`macos-15`) | **ON HOLD** ad-hoc DMG (`TeamIdentifier=not set`, `TEST-ONLY`) | Same `Internal Xprotect Error` hold. `native-mac26` ([`53279687680`](https://github.com/vv3607527-creator/venky-code/actions/runs/53279687680)): **`1,435 passed; 0 failed; 61 ignored`**. **3 of 4** Xcode 27 simulator cases passed across Dec 30 runs (`live_duo_taps` `52565915163`, `live_duo_folds` `52699178762` Open `3.52 s` / Closed `2.20 s` `< 4 s`, `live_booted` `52699118209`); `live_agent_loop_sees_points_and_acts` remains open (no Rust code bug on `8c2823f` — shell probe in `53084077418` hit identical `AXe 2.4.1` `Error: Input stopped.` outside Rust). |
+| Android ARM64 (`ai.venky.mobile`) | PASS APK v2 (`CN=Android Debug`, `arm64-v8a`), 0 legacy demo markers | `android-both` ([`53279660911`](https://github.com/vv3607527-creator/venky-code/actions/runs/53279660911), attempt 1) passed API 33 phone (`1080×1920`) and API 35 tablet (`1600×2560`, `expo@58.1.5` + `supportsTablet: true`) with `mobile-no-demo` `2/2` and clean cold restart. Physical Vivo T1 5G (Android 14) untouched and **NOT TESTED / BLOCKED**. |
+| iPhone / iPad Safari PWA | `companion` ([`53279666370`](https://github.com/vv3607527-creator/venky-code/actions/runs/53279666370)) `10/10` + `mobile-no-demo` `3/3`; `safari-pwa` ([`53084071669`](https://github.com/vv3607527-creator/venky-code/actions/runs/53084071669), `ba7cb2f`) PASS both | Both iOS 26.2 `iPhone 17 Pro` (`402×714`) and `iPad Pro 13-inch (M5)` (`1032×1290`) passed on attempt 1 (zero `mobile/pwa/` changes since `ba7cb2f`). Physical Home Screen install & live auth blocked: `venky-code.vercel.app/` serves 487 B Vite SPA (`/connect/`, `/privacy/`, `/support/`, `/license/`, `/changelog/` all HTTP `404`), and `venky-connect` requires a **dedicated HTTPS `ORIGIN`** (not Vercel `website/dist/`). |
+
+**Production verdict: BLOCKED.** `0` npm vulnerabilities across all 4 lockfiles (`53279655179` + Jan 2 local) require explicit owner approval for two overrides (`@expo/fingerprint@0.22.0 → minimatch@^11.0.23` outside `^10.2.6`; `svgo@4.1.0` selector overrides). `deploy-connect.yml` dry-run cannot run until PR #8 merges (`HTTP 404` on `main`), only Tauri updater signing secrets are configured, and physical device QA / Mac XProtect hold remain open. Keep existing Windows and Android installations untouched.
+
+## Release status (as of 2026-12-25)
+
+- **Published `v0.3.53` (`47ad804`):** public **preview** release with unsigned/ad-hoc desktop
+  installers, debug-signed `VENKY-Android-arm64.apk`, signed updater `.sig` / `latest.json`, and
+  live Homebrew tap (`vv3607527-creator/homebrew-venky`). The `v0.3.53` `npm` job failed (`venky`
+  package collision + `setup-node` placeholder `NODE_AUTH_TOKEN`).
+- **Unreleased `0.3.54` candidate PR:** adds fail-closed production release gates (`release.yml`),
+  manual QA previews (`.github/workflows/preview.yml`), manual Connect/companion/website deploys
+  (`.github/workflows/deploy-connect.yml`), `npx venky-code` rename (**pending npm publication**),
+  and native iPadOS enablement (`supportsTablet: true`, **pending real iPad build and device verification**).
+
+## Phase 6 historical readiness (`0.3.52` / `df8e00b`)
+
+Historical Phase 6 candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df509f769c03ba7ad455225075a4728`. All six desktop packages and one Android ARM64 package were retained for five days from the [package run](https://github.com/vv3607527-creator/venky-code/actions/runs/50751827023) (expiring `2026-12-26 07:34–07:43 UTC`). All are development packages; download the exact matching platform only. [Checksums and expiry](qa-phase6.md#physical-device-qa-packages).
 
 | Platform | Phase 6 package | Functional evidence and remaining limit |
 | --- | --- | --- |
@@ -11,12 +39,12 @@ Candidate `df8e00bad371766f406dfee0e5782ca33601894f`; QA workflow `260919131df50
 | Ubuntu 22.04 x64 / Ubuntu 24.04 ARM64 | PASS unsigned AppImages, Xvfb launch | Native project, terminal and Git prior runs passed, Ubuntu x64 corrected dialog fix. Physical X11/XWayland and native Wayland limits below. |
 | Fedora 44 / Debian 13 x64 | Earlier AppImage container workflow passed | Bare-metal desktop and system portals untested. |
 | macOS Intel / Apple Silicon | PASS ad-hoc DMG integrity, architecture, development launch and normal quit | Gatekeeper rejected each; no Developer ID or staple. Native Xcode Duo role/tap, stable input and frame checks remain blocked pending healthy interactive host; four-second assertion intact. |
-| Android ARM64 phone/tablet | PASS build, app ABI and APK v2 debug signature | One package supports both form factors. Earlier x86_64 emulator demo passes are separate. Physical Vivo Android 14 and tablet installation, auth/resume and actual pairing untested. |
+| Android ARM64 phone/tablet | PASS build, app ABI and APK v2 debug signature | One package supports both form factors. Earlier x86_64 emulator demo passes are separate (demo mode removed in `ee645d7`). Physical Vivo Android 14 and tablet installation, auth/resume and actual pairing untested. |
 | iPhone / iPad Safari PWA | Prior synthetic gateway, offline shell and branded Safari passed | Actual physical standalone install/cold restart and approved staging live auth untested; no deployed public URL. |
 
-All release claims remain blocked by the remaining physical/native and signing requirements. [Manual kit](qa-phase6-manual.md) includes exact device checklists and owner approval boundaries.
+All production release claims remain blocked by the remaining physical/native, website/relay deployment, npm publish, and signing requirements. [Manual kit](qa-phase6-manual.md) includes exact device checklists and owner approval boundaries.
 
-VENKY Code has six desktop architecture targets across three operating systems. Each [GitHub Release](https://github.com/vv3607527-creator/venky-code/releases)
+VENKY Code has six desktop architecture targets across three operating systems plus Android ARM64. Each [GitHub Release](https://github.com/vv3607527-creator/venky-code/releases)
 carries one installer per target, built by `.github/workflows/release.yml`
 (see [releasing](releasing.md)). Windows and Linux builds are still previews:
 CI builds them and checks that the packaged app starts, but interactive desktop
@@ -30,28 +58,33 @@ validation is incomplete.
 | `windows-aarch64` | Windows 11 on ARM (arm64) | `VENKY-Windows-arm64-setup.exe` (current-user NSIS installer, native arm64) |
 | `linux-x86_64` | x64 Ubuntu 22.04 or a compatible newer distribution, glibc 2.35+, graphical X11 or XWayland session | `VENKY-Linux-x86_64.AppImage` built on Ubuntu 22.04 |
 | `linux-aarch64` | arm64 Ubuntu 24.04 or a compatible newer distribution, glibc 2.39+, graphical X11 or XWayland session | `VENKY-Linux-aarch64.AppImage` built on Ubuntu 24.04 |
-| `android-arm64` | Android ARM64 (`arm64-v8a`, package ID `ai.venky.mobile`) | `VENKY-Android-arm64.apk` (companion preview APK; demo mode removed) |
+| `android-arm64` | Android ARM64 (`arm64-v8a`, package ID `ai.venky.mobile`) | `VENKY-Android-arm64.apk` (production requires release keystore; `preview.yml` emits `VENKY-Android-arm64-development.apk`; demo mode removed) |
 
 Other architectures are not release targets, but you can try building them
-from source with `npm run tauri build`. On iOS, there is no App Store release yet:
-use TestFlight/EAS/Xcode (once configured with Apple credentials) or the companion
-PWA (`mobile/pwa/`). Demo mode has been removed on Android and iOS; connecting
-requires a configured Connect relay and GitHub OAuth app.
+from source with `npm run tauri build`. On iOS and iPadOS, native iPadOS is enabled
+in config (`supportsTablet: true` in `mobile/app.json`, **pending real build and
+device verification**), and there is no App Store release yet: use
+TestFlight/EAS/Xcode (once configured with Apple credentials and `eas init`) or the
+companion PWA (`mobile/pwa/`). Demo mode has been removed on Android and iOS
+(`ee645d7`); connecting requires a configured Connect relay and GitHub OAuth app.
 
-## Unsigned builds
+## Unsigned builds (preview workflows only from `0.3.54+`)
 
-Preview release builds are unsigned or ad-hoc signed until the maintainers configure
-platform signing secrets (see [releasing](releasing.md#distribution-signing)):
+The published `v0.3.53` release and manual `.github/workflows/preview.yml` runs are
+unsigned or ad-hoc signed. Starting in the `0.3.54` candidate PR, production
+`release.yml` fails closed unless all OS signing secrets are configured (see
+[releasing](releasing.md#distribution-signing-and-workflows)):
 
-- **macOS:** an unsigned preview build has an ad-hoc signature and is not notarized.
-  If macOS refuses to open it, run `xattr -dr com.apple.quarantine "/Applications/VENKY Code.app"`
-  once, or open **System Settings → Privacy & Security** and choose **Open Anyway**.
+- **macOS:** an unsigned preview build has an ad-hoc signature and is not notarized,
+  and **Open Anyway** in **System Settings → Privacy & Security** does not always
+  clear ad-hoc builds. Run `xattr -dr com.apple.quarantine "/Applications/VENKY Code.app"`
+  once instead.
 - **Windows:** without Authenticode signing secrets, SmartScreen may show an
   unknown-publisher warning. Choose **More info → Run anyway**.
 - **Linux:** mark the AppImage executable (see below).
-- **Android:** without release keystore secrets, `VENKY-Android-arm64.apk` is signed
-  with a generated debug/development key for preview sideloading only (it cannot
-  upgrade in place once a release keystore is adopted).
+- **Android:** `v0.3.53` and `preview.yml` (`VENKY-Android-arm64-development.apk`) are
+  signed with a generated debug/development key for preview sideloading only (they
+  cannot upgrade in place once a release keystore is adopted).
 
 Each asset has a `.sha256` file beside it so you can check the download.
 

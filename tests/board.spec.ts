@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
+
+const test = base.extend<{ boardSeed: string }>({ boardSeed: ['', { option: true }] });
 
 const board = (page: Page) => page.getByRole('region', { name: 'Project board', exact: true });
 const column = (page: Page, name: string) => board(page).getByRole('region', { name, exact: true });
@@ -60,8 +62,8 @@ async function queueTask(page: Page, title: string, description = ''): Promise<v
 }
 
 test.describe('project board', () => {
-  test.beforeEach(async ({ page }) => {
-    await installPreviewProbe(page);
+  test.beforeEach(async ({ page, boardSeed }) => {
+    await installPreviewProbe(page, boardSeed);
     await page.goto('/');
     await expect(page.locator('.task-item.selected .task-title')).toHaveText('Make search feel instant');
   });
@@ -200,18 +202,20 @@ test.describe('project board', () => {
     expect((await storedMessages(page, task.id)).find(message => message.role === 'user')?.content).toBe('Explain the install, dev, and test commands.');
   });
 
-  test('can reopen completed board work after switching back to the conversation view', async ({ page }) => {
-    await page.unroute('**/src/preview.ts*');
-    await installPreviewProbe(page, `Object.assign(sessions[1], { taskStage: 'completed', taskDescription: 'A completed navigation task.', completedAt: now });`);
-    await page.reload();
-    await openBoard(page);
-    await column(page, 'Completed').getByRole('button', { name: 'Open task: Refine the navigation', exact: true }).click();
-    await page.getByRole('button', { name: 'Conversation view', exact: true }).click();
-    await page.getByRole('button', { name: 'Reopen task', exact: true }).click();
-    await expect(prompt(page)).toBeEnabled();
-    expect(await savedTask(page, 'Refine the navigation')).toMatchObject({ taskStage: 'review', completedAt: null });
-    await openBoard(page);
-    await expect(column(page, 'Review').getByRole('button', { name: 'Open task: Refine the navigation', exact: true })).toBeVisible();
+  // Seed before navigation so WebKit needs only one preview load.
+  test.describe(() => {
+    test.use({ boardSeed: `Object.assign(sessions[1], { taskStage: 'completed', taskDescription: 'A completed navigation task.', completedAt: now });` });
+
+    test('can reopen completed board work after switching back to the conversation view', async ({ page }) => {
+      await openBoard(page);
+      await column(page, 'Completed').getByRole('button', { name: 'Open task: Refine the navigation', exact: true }).click();
+      await page.getByRole('button', { name: 'Conversation view', exact: true }).click();
+      await page.getByRole('button', { name: 'Reopen task', exact: true }).click();
+      await expect(prompt(page)).toBeEnabled();
+      expect(await savedTask(page, 'Refine the navigation')).toMatchObject({ taskStage: 'review', completedAt: null });
+      await openBoard(page);
+      await expect(column(page, 'Review').getByRole('button', { name: 'Open task: Refine the navigation', exact: true })).toBeVisible();
+    });
   });
 
   test('loads a long task description on demand and keeps its full instructions for editing and starting', async ({ page }) => {

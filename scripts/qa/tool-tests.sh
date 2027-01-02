@@ -37,6 +37,13 @@ if [[ $RUNNER_OS == macOS && ( ${LAB:-} == sim-isolated || ${LAB:-} == sim-phone
     live_duo_folds_shows_both_displays_and_taps_the_inner_one|live_duo_taps_by_label_and_point_on_the_inner_display) family=duo ;;
     *) echo 'Unknown simulator case'; exit 2 ;;
   esac
+  # Match the two installed simulator runtimes independently on xcode-27.
+  if [[ $LAB == sim-headless || $LAB == sim-duo-headless ]]; then
+    version=27.2
+    if [[ $family == duo ]]; then version=27.1; fi
+    export DEVELOPER_DIR="/Applications/Xcode_$version.app/Contents/Developer"
+    [[ -d $DEVELOPER_DIR ]] || { echo "::error::Xcode $version unavailable"; exit 1; }
+  fi
   xcodebuild -version
   sw_vers
   uname -m
@@ -108,19 +115,31 @@ PY
   echo "Case $QA_SIM_CASE; runtime $runtime; device type $device_type"
   cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
   if [[ $family == duo ]]; then
-    # Compile the real helper before boot to distinguish a toolchain failure from
-    # the simulator's CPU load. Rust still builds and signs its own helper.
-    helper_status=0
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib simulator:: -- --test-threads=1
+    # Select the exact executable Cargo produced. Avoid another Cargo graph
+    # traversal on a hot host between the readiness gates and the live test.
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --no-run --message-format=json > "$RUNNER_TEMP/cargo-artifacts.jsonl"
+    test_exe=$(python3 - "$RUNNER_TEMP/cargo-artifacts.jsonl" <<'PY'
+import json,pathlib,sys
+events=[json.loads(l) for l in open(sys.argv[1])]
+matches={e["executable"] for e in events if e.get("reason")=="compiler-artifact" and e.get("executable") and e["profile"].get("test") and e["target"]["src_path"].endswith("/src/lib.rs")}
+if len(matches)!=1: sys.exit("Expected one native library test binary")
+p=pathlib.Path(matches.pop()).resolve(strict=True)
+if not p.is_relative_to(pathlib.Path("src-tauri/target").resolve()): sys.exit("Unexpected compilation path")
+print(p)
+PY
+)
+    test_id="simulator::duo::tests::$QA_SIM_CASE"
+    "$test_exe" --ignored --list --exact "$test_id" | grep -Fx "$test_id: test"
+    # Compile and sign through the actual native helper path. Its normal cache
+    # survives across test processes on this disposable host.
     started=$SECONDS
-    bounded 120 xcrun --sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 \
-      -mios-simulator-version-min=17.0 -framework Foundation -framework IOKit \
-      src-tauri/src/simulator/duo_helper.m -o "$RUNNER_TEMP/qa-duo-helper" || helper_status=$?
-    printf 'SIMULATOR_PROBE clang-before-boot exit=%s duration=%ss\n' "$helper_status" "$((SECONDS - started))"
-    if (( helper_status == 0 )); then
-      bounded 40 codesign -f -s - "$RUNNER_TEMP/qa-duo-helper" || failed=1
-    else
-      failed=1
-    fi
+    (cd src-tauri && bounded 120 "$test_exe" --ignored --exact simulator::duo::tests::prepare_hosted_duo_helper) |
+      tee "$RUNNER_TEMP/prepare-helper.log"
+    grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/prepare-helper.log"
+    test -x "$RUNNER_TEMP/qa-duo-helper"
+    bounded 40 codesign --verify --strict "$RUNNER_TEMP/qa-duo-helper"
+    printf 'SIMULATOR_PROBE signed-helper-before-boot exit=0 duration=%ss\n' "$((SECONDS - started))"
   fi
   id=$(bounded 60 xcrun simctl create "VENKY QA $family" "$device_type" "$runtime")
   cleanup() {
@@ -132,7 +151,10 @@ PY
   }
   trap cleanup EXIT
   # Boot before displaying the device, so GUI launch does not race CoreSimulator boot.
-  bounded 240 xcrun simctl bootstatus "$id" -b || failed=1
+  if ! bounded 420 xcrun simctl bootstatus "$id" -b; then
+    echo '::error::Device boot failed before readiness checks'
+    exit 1
+  fi
   # Xcode 27 can provide Device Hub in place of the standalone Simulator app.
   # Launch the UI that is actually installed and preserve the real simctl test
   # even when GUI activation is unavailable.
@@ -166,7 +188,44 @@ PY
       failed=1
     fi
   }
+  selected_booted() {
+    python3 - "$id" "$1" <<'PY'
+import json,sys
+devices=json.load(open(sys.argv[2]))['devices']
+sys.exit(0 if any(d['udid']==sys.argv[1] and d['state']=='Booted' for ds in devices.values() for d in ds) else 1)
+PY
+  }
+  # First boot may finish before device services settle on a fresh 3-core host.
+  # Warm-up runs strictly outside all application measurements and never replaces a probe.
+  echo 'Letting post-boot services settle before the independent readiness checks'
+  sleep 90
+  ready=false
+  for attempt in 1 2 3; do
+    started=$SECONDS
+    status=0
+    bounded 60 xcrun simctl list devices booted -j >"$RUNNER_TEMP/first-boot.json" || status=$?
+    elapsed=$((SECONDS - started))
+    echo "Inventory warm-up $attempt status=$status duration=${elapsed}s"
+    if (( status == 0 && elapsed < 20 )) && selected_booted "$RUNNER_TEMP/first-boot.json"; then
+      ready=true
+      break
+    fi
+    if (( attempt < 3 )); then sleep 35; fi
+  done
+  if [[ $ready != true ]]; then echo '::warning::Inventory slow at end of warm-up, running strict probes'; fi
+  if [[ $family == duo ]]; then
+    discover=0
+    bounded 40 xcrun devicectl device info displays --device "$id" --json-output - > "$RUNNER_TEMP/discover.log" 2>&1 || discover=$?
+    echo "CoreDevice first enumeration exit=$discover"
+  fi
+  # Pay the first AXe framework load before the mandatory checks.
+  sleep 35
+  warm=0
+  bounded 40 axe describe-ui --udid "$id" > "$RUNNER_TEMP/axe-warmup.log" 2>&1 || warm=$?
+  echo "AXe first load exit=$warm"
+  sleep 12
   probe inventory xcrun simctl list devices booted -j
+  selected_booted "$RUNNER_TEMP/inventory.log" || failed=1
   probe springboard xcrun simctl spawn "$id" launchctl print system/com.apple.SpringBoard
   if [[ $family == duo ]]; then
     # Duo exposes two display targets. A bare screenshot is rejected as ambiguous.
@@ -185,10 +244,19 @@ PY
     probe screenshot xcrun simctl io "$id" screenshot "$RUNNER_TEMP/readiness.png"
     [[ -s "$RUNNER_TEMP/readiness.png" ]] || failed=1
     probe settings-launch xcrun simctl launch "$id" com.apple.Preferences
+    sleep 15
     probe settings-accessibility axe describe-ui --udid "$id"
     probe home-button axe button home --udid "$id"
   fi
+  sleep 3
   probe accessibility axe describe-ui --udid "$id"
+  if [[ $family == duo ]]; then
+    for sample in 1 2; do
+      label="resolver-$sample"
+      probe "$label" xcrun simctl list devices available -j
+      selected_booted "$RUNNER_TEMP/$label.log" || failed=1
+    done
+  fi
   echo "Simulator-related process state (host):"
   ps -ax -o state,%cpu,%mem,comm | grep -E 'CoreSimulator|DeviceHub|SimulatorTrampoline|SpringBoard|CoreDevice' | tail -n 25 || true
   if (( failed != 0 )); then
@@ -197,8 +265,13 @@ PY
   fi
   export VENKY_QA_SIMULATOR="$id"
   # Stream only the exact synthetic simulator case and enforce a process-group deadline.
+  uptime
   echo "Starting native Rust case $QA_SIM_CASE"
-  bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  if [[ $family == duo ]]; then
+    (cd src-tauri && bounded 480 "$test_exe" --ignored --exact "$test_id" --test-threads=1 --nocapture) 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  else
+    bounded 480 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib "$QA_SIM_CASE" -- --ignored --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/sim-case.log" || failed=1
+  fi
   grep -Eq '^test result: ok\. 1 passed' "$RUNNER_TEMP/sim-case.log" || failed=1
   exit "$failed"
 elif [[ $RUNNER_OS == macOS ]]; then

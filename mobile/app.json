@@ -2,15 +2,15 @@
   "expo": {
     "name": "VENKY Code",
     "slug": "venky",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "version": "0.3.54",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "venky",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "ai.venky.mobile",
       "buildNumber": "1",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "icon": "./assets/images/icon.png",
       "infoPlist": {
         "CFBundleDisplayName": "VENKY Code",

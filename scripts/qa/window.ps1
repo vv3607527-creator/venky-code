@@ -98,6 +98,23 @@ try {
 } finally { $image.Dispose() }
 
 if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
+    if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true') {
+        Add-Type -Path (Join-Path $PSScriptRoot 'arm-desktop.cs')
+        [void][ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $true)
+        if (![ArmDesktop]::DesktopReady($hwnd, $Application.Id, $true)) {
+            throw 'The owned window is not on the active input desktop. No keyboard input sent.'
+        }
+    }
+    function Assert-InputOwner {
+        if ($Application.HasExited -or !$Application.Responding -or
+            [VenkyWindow]::ForegroundProcess() -ne $Application.Id -or
+            [VenkyWindow]::GetForegroundWindow() -ne $hwnd) { throw 'App lost keyboard focus' }
+        if ($env:QA_WINDOWS_KEYBOARD_ARM -eq 'true' -and
+            (![ArmDesktop]::DesktopReady($hwnd, $Application.Id, $false) -or
+             ![ArmDesktop]::OwnsQueue($hwnd, $Application.Id, $false))) {
+            throw 'The ARM64 app does not own the active keyboard queue. Input withheld.'
+        }
+    }
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.Application]::DoEvents()
     [VenkyWindow]::Focus($hwnd)
@@ -114,6 +131,7 @@ if ($env:QA_INTERACT -eq 'true' -and !$env:QA_WEBVIEW_PORT) {
         return
     }
     Write-Output "Owned window has foreground keyboard focus (PID $($Application.Id))"
+    Assert-InputOwner
     [System.Windows.Forms.SendKeys]::SendWait('^,')
     Start-Sleep -Seconds 3
     if ($Application.HasExited -or !$Application.Responding) { throw 'Unresponsive after shortcut' }
@@ -143,6 +161,7 @@ if ($env:QA_WINDOWS_WORKSPACE -eq 'true') {
         if ($Application.HasExited -or !$Application.Responding -or [VenkyWindow]::GetForegroundWindow() -ne $hwnd) {
             throw 'App lost focus before input'
         }
+        Assert-InputOwner
         [System.Windows.Forms.SendKeys]::SendWait($Keys)
     }
     function ConvertTo-SendKeysLiteral([string]$Value) {

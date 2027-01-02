@@ -50,6 +50,7 @@ def assert_sign_in_without_demo():
         if 'venky code' in joined and (
             'sign in with github' in joined
             or 'not configured in this build' in joined
+            or "isn't configured in this build" in joined
         ):
             print('Verified Sign In screen with no demo mode controls')
             return

@@ -4,6 +4,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { memo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { glanceOf, elapsedLabel } from '../store/inbox.ts';
 import { taskKey, useConnect } from '../store/index.ts';
 import { subagentActive, subagentName, summarizeTools, traceText, describeTool, type Subagent } from '../store/trace.ts';
@@ -12,6 +13,8 @@ import { outdated } from '../connect/rpc.ts';
 import { useBackdrop } from '../ui/Backdrop.tsx';
 import { HarnessLogo } from '../ui/harness.tsx';
 import { Icon } from '../ui/Icon.tsx';
+import { READABLE_MAX_WIDTH } from '../ui/layout.ts';
+import { useDetailLeftInset } from '../ui/split.tsx';
 import { ModelBadge } from '../ui/ToolCards.tsx';
 import { StatusMark, useNow } from '../ui/Trace.tsx';
 import { useColors } from '../ui/theme.ts';
@@ -103,6 +106,8 @@ export default function AgentsScreen() {
   const { device = '', session = '' } = useLocalSearchParams<{ device: string; session: string }>();
   const colors = useColors();
   const backdrop = useBackdrop();
+  const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   const team = useTeam(device, session);
   useWatchWorkers(device, team);
   const subagents = useConnect(s => s.live[taskKey(device, session)]?.subagents ?? NONE);
@@ -111,7 +116,9 @@ export default function AgentsScreen() {
   const now = useNow(workers.some(workerActive) || subagents.some(subagentActive));
   const empty = !workers.length && !subagents.length;
   return (
-    <ScrollView style={{ backgroundColor: backdrop.background }} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+    <ScrollView style={{ backgroundColor: backdrop.background }}
+      contentContainerStyle={[styles.page, { paddingLeft: 16 + leftInset, paddingRight: 16 + insets.right, paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+      contentInsetAdjustmentBehavior="automatic">
       <Stack.Screen options={{ title: 'Agents' }} />
       {team && team !== 'outdated' && workers.length > 0 && (
         <Section title={`Team workers${team.rounds.max ? ` · round ${team.rounds.used} of ${team.rounds.max}` : ''}`}>
@@ -131,7 +138,7 @@ export default function AgentsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 18, paddingBottom: 40 },
+  page: { padding: 16, gap: 18, paddingBottom: 40, width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center' },
   spinner: { marginTop: 80 },
   note: { fontSize: 15, textAlign: 'center', marginTop: 24, paddingHorizontal: 16 },
   section: { gap: 6 },

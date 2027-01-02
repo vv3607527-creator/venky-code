@@ -18,6 +18,8 @@ import { ApprovalCard, InputCard } from '../../../ui/requests.tsx';
 import { isActive } from '../../../ui/status.tsx';
 import { Icon } from '../../../ui/Icon.tsx';
 import { HeaderBlur, TaskHeader } from '../../../ui/TaskHeader.tsx';
+import { TRANSCRIPT_MAX_WIDTH } from '../../../ui/layout.ts';
+import { useDetailLeftInset } from '../../../ui/split.tsx';
 import { useColors } from '../../../ui/theme.ts';
 import { useBackdrop } from '../../../ui/Backdrop.tsx';
 import { Transcript } from '../../../ui/transcript.tsx';
@@ -87,6 +89,7 @@ export default function TaskScreen() {
   const { device = '', session = '' } = useLocalSearchParams<{ device: string; session: string }>();
   const backdrop = useBackdrop();
   const insets = useSafeAreaInsets();
+  const leftInset = useDetailLeftInset();
   // With Liquid Glass the header is transparent (TaskHeader): the transcript runs under it, inset
   // by its height, with HeaderBlur behind the bar.
   const header = useHeaderHeight();
@@ -125,19 +128,21 @@ export default function TaskScreen() {
     <WorkerNamesContext.Provider value={names}>
     <View style={[styles.screen, { backgroundColor: backdrop.background }]}>
       <TaskHeader deviceId={device} sessionId={session} running={running} title={task?.title || 'Task'} pull={pull} agents={agents} bot={bot} />
-      {/* Side insets: the iPhone Duo's rail, or a landscape notch. */}
-      <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      {/* Side insets: the iPhone Duo's rail, or a landscape notch/cutout. */}
+      <View style={[styles.screen, { paddingLeft: leftInset, paddingRight: insets.right }]}>
         <Transcript deviceId={device} sessionId={session} top={(hasGlass ? header : 0) + 12} bottom={bottom + keyboard + 12} listRef={list} onAway={setAway} />
         <HeaderBlur height={header} />
-        <View style={[styles.dock, { left: insets.left, right: insets.right, bottom: keyboard, paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]} onLayout={e => setBottom(e.nativeEvent.layout.height)} pointerEvents="box-none">
-          <Floaters deviceId={device} sessionId={session} running={running} away={away} onLatest={latest} />
-          {requests && (
-            <ScrollView style={styles.requests} contentContainerStyle={styles.requestList} keyboardShouldPersistTaps="handled">
-              {approvals.map(r => <ApprovalCard key={r.requestId} deviceId={device} sessionId={session} request={r} />)}
-              {inputs.map(r => <InputCard key={r.requestId} deviceId={device} sessionId={session} request={r} />)}
-            </ScrollView>
-          )}
-          <Composer deviceId={device} sessionId={session} running={running} bot={bot} />
+        <View style={[styles.dock, { left: leftInset, right: insets.right, bottom: keyboard, paddingBottom: keyboard ? 8 : Math.max(insets.bottom, 10) }]} onLayout={e => setBottom(e.nativeEvent.layout.height)} pointerEvents="box-none">
+          <View style={styles.dockInner} pointerEvents="box-none">
+            <Floaters deviceId={device} sessionId={session} running={running} away={away} onLatest={latest} />
+            {requests && (
+              <ScrollView style={styles.requests} contentContainerStyle={styles.requestList} keyboardShouldPersistTaps="handled">
+                {approvals.map(r => <ApprovalCard key={r.requestId} deviceId={device} sessionId={session} request={r} />)}
+                {inputs.map(r => <InputCard key={r.requestId} deviceId={device} sessionId={session} request={r} />)}
+              </ScrollView>
+            )}
+            <Composer deviceId={device} sessionId={session} running={running} bot={bot} />
+          </View>
         </View>
       </View>
     </View>
@@ -147,7 +152,8 @@ export default function TaskScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  dock: { position: 'absolute', bottom: 0 },
+  dock: { position: 'absolute', bottom: 0, alignItems: 'center' },
+  dockInner: { width: '100%', maxWidth: TRANSCRIPT_MAX_WIDTH + 24 },
   requests: { maxHeight: 380, flexGrow: 0 },
   requestList: { gap: 8, paddingBottom: 8 },
   floaters: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingBottom: 8 },

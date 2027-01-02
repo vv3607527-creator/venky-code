@@ -4,7 +4,7 @@ import { install, supportedPlatforms } from '../installer.mjs';
 
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) {
-  console.log(`Usage: npx venky [--dry-run] [--help] [--version]
+  console.log(`Usage: npx venky-code [--dry-run] [--help] [--version]
 
 Downloads the latest VENKY Code release from GitHub, verifies its signature and
 installs it (${supportedPlatforms().join(', ')}).
@@ -15,7 +15,7 @@ installs it (${supportedPlatforms().join(', ')}).
   console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version);
 } else {
   install({ dryRun: args.includes('--dry-run') }).catch(error => {
-    console.error(`venky: ${error.message}`);
+    console.error(`venky-code: ${error.message}`);
     process.exit(1);
   });
 }

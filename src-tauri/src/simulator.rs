@@ -381,19 +381,21 @@ impl Simulators {
             None => screen.shown(self.display(&device.udid)),
         })
     }
-    /// Move the hinge to the pose, remember it and start the new display's stream at once,
-    /// so its first frame is being captured while the window hears back. Folds queue and
+    /// Move the hinge and invalidate the previous display. Only an inspector requesting
+    /// frames should start capture: agents can fold without a viewer. Folds queue and
     /// only the newest waiting one runs; an overtaken fold returns at once.
     pub fn fold(&self, udid: &str, pose: duo::Pose) -> Result<(), String> {
         self.folds
             .run(|overtaken| {
+                // Let the previous display's worker wind down during the hinge sweep.
+                self.streams.stop(udid);
                 // The device's pose, not the record: a sweep from where the hinge is not does not move it.
                 let displays = duo::fold(udid, self.pose(udid), pose, overtaken)?;
                 self.poses.lock().map_err(|e| e.to_string())?.insert(udid.to_string(), pose);
                 let Some(displays) = displays else { return Ok(()) };
                 self.duo_displays.lock().map_err(|e| e.to_string())?.insert(udid.to_string(), (Instant::now(), displays));
+                // A poll during the sweep may have restarted the old display.
                 self.streams.stop(udid);
-                self.streams.start(udid, Some(duo::display_for(pose)));
                 Ok(())
             })
             .unwrap_or(Ok(()))

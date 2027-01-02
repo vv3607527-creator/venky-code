@@ -1,6 +1,7 @@
-// The iPhone Duo's sidebar (split.tsx), on the Inbox tab and in tasks: the VENKY Code header, every
-// computer's tasks in one compact list (the open task highlighted), its bots after Unsent, and a floating glass search
-// field that filters it. Tasks open as the current task route in the pane beside it.
+// Responsive sidebar (split.tsx) on iPhone Duo, iPadOS and large Android tablets: the VENKY Code
+// header, every computer's tasks in one compact list (the open task highlighted), its bots after
+// Unsent, and a floating glass search field that filters it. Tasks open as the current task route
+// in the pane beside it.
 import { Image } from 'expo-image';
 import { useGlobalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -13,15 +14,14 @@ import { Material, useWallpaperShown } from './Backdrop.tsx';
 import { Glass } from './Glass.tsx';
 import { Icon } from './Icon.tsx';
 import { InboxRow } from './InboxRow.tsx';
+import { sidebarWidthFor } from './layout.ts';
 import { useColors } from './theme.ts';
 import { useInbox } from './useInbox.ts';
 
-const SHARE = 0.32;
-const MIN_WIDTH = 300;
 const SEARCH = 48;
 const ORDER: (Section | 'bots')[] = ['running', 'needs', 'recent', 'unsent', 'bots', 'settled', 'snoozed'];
 
-export const useSidebarWidth = () => Math.max(MIN_WIDTH, Math.round(useWindowDimensions().width * SHARE));
+export const useSidebarWidth = () => sidebarWidthFor(useWindowDimensions().width);
 
 type Item = { section: Section; row: Row } | { section: 'bots'; row: BotItem };
 
@@ -47,7 +47,7 @@ export function Sidebar() {
   const empty = query.trim() ? 'No matching threads.' : !hosts.length ? 'Turn on remote access on a computer signed in to the same GitHub account to see its tasks here.' : 'No tasks yet.';
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.sidebar, { width: width + insets.left, paddingLeft: insets.left, backgroundColor: wallpaper ? undefined : colors.grouped }]}>
+    <KeyboardAvoidingView behavior="padding" style={[styles.sidebar, { width: width + insets.left, paddingLeft: insets.left, borderRightColor: colors.separator, backgroundColor: wallpaper ? undefined : colors.grouped }]}>
       {/* Over the wallpaper the sidebar is a system blur material, like iPadOS. */}
       {wallpaper && <Material material="systemThinMaterial" style={StyleSheet.absoluteFill} />}
       <View style={[styles.header, { paddingTop: insets.top + 18 }]}>
@@ -81,7 +81,7 @@ export function Sidebar() {
 }
 
 const styles = StyleSheet.create({
-  sidebar: { height: '100%' },
+  sidebar: { height: '100%', borderRightWidth: StyleSheet.hairlineWidth },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 12, paddingBottom: 10 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   mark: { width: 26, height: 26, borderRadius: 7 },

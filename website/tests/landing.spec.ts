@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const screenshots = join(tmpdir(), 'venky-landing-checks');
-const repo = 'https://github.com/aicodeking/pandacode';
+const repo = 'https://github.com/vv3607527-creator/venky-code';
+const upstream = 'https://github.com/aicodeking/pandacode';
 const releases = `${repo}/releases/latest`;
 const issues = `${repo}/issues`;
 const test = base.extend<{ browserHealth: void }>({
@@ -58,10 +59,11 @@ test('hero, supported harnesses, and complete page have valid resources and resp
   for (const id of ['hero-distribution', 'download-distribution']) {
     const disclosure = page.locator(`#${id}`);
     await expect(disclosure).toContainText('macOS · Windows · Linux');
-    await expect(disclosure).toContainText('Signed and notarized by Apple');
-    await expect(disclosure).not.toContainText('Unsigned build');
+    await expect(disclosure).toContainText('ad-hoc signed / unsigned (not yet Apple notarized)');
     await expect(disclosure).toContainText('Windows x64 and arm64: unsigned installer');
     await expect(disclosure).toContainText('Linux x86_64 and aarch64: AppImage');
+    await expect(disclosure).toContainText('npx venky-code');
+    await expect(disclosure).toContainText('pending npm publication');
     await expect(disclosure).toContainText('Apple silicon or Intel · macOS 12+');
     await expect(page.locator(`[data-download][aria-describedby~="${id}"]`)).toHaveCount(1);
   }
@@ -69,14 +71,18 @@ test('hero, supported harnesses, and complete page have valid resources and resp
   for (const name of ['Claude Code', 'Codex', 'Kimi Code', 'OpenCode', 'GLM', 'Antigravity']) {
     await expect(page.locator('.harness-list')).toContainText(name);
   }
-  for (const section of ['#hero-demo', '#whats-new', '.nf-grid', '#experience', '.overlay-feature', '#your-space', '#open-source', '#comparison', '#download', '#preview-notes']) {
+  for (const section of ['#hero-demo', '#whats-new', '.nf-grid', '#experience', '.overlay-feature', '#your-space', '#mobile', '#open-source', '#comparison', '#download', '#preview-notes']) {
     await page.locator(section).scrollIntoViewIfNeeded();
     await expectNoOverflow(page);
   }
+  await expect(page.locator('#mobile')).toContainText('iPhone & iPad');
+  await expect(page.locator('#mobile')).toContainText('Conceptual wireframe preview');
+  await expect(page.locator('#mobile img')).toHaveCount(0);
   await expect(page.locator('#preview-notes')).toContainText('free, open-source software');
   await expect(page.locator('#preview-notes')).toContainText('provider subscriptions and model usage are separate');
-  await expect(page.locator('#preview-notes')).toContainText('Apple silicon and Intel Macs, Windows x64 and arm64, and Linux x86_64 and aarch64 are published on GitHub Releases');
-  await expect(page.locator('#preview-notes').getByRole('link', { name: 'VENKY Code License' })).toHaveAttribute('href', '/license/');
+  await expect(page.locator('#preview-notes')).toContainText('Apple silicon and Intel Macs, Windows x64 and arm64, and Linux x86_64 and aarch64');
+  await expect(page.locator('#preview-notes').getByRole('link', { name: 'PandaCode', exact: true })).toHaveAttribute('href', upstream);
+  await expect(page.locator('#preview-notes').getByRole('link', { name: 'PandaCode License' })).toHaveAttribute('href', '/license/');
   await expect(page.locator('#preview-notes').getByRole('link', { name: /Report an issue/ })).toHaveAttribute('href', issues);
   await expect.poll(() => page.locator('img:visible').evaluateAll(images => images.filter(image => !(image as HTMLImageElement).complete || !(image as HTMLImageElement).naturalWidth).map(image => (image as HTMLImageElement).src))).toEqual([]);
   const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
@@ -235,7 +241,7 @@ test('the open-source section explains the license, privacy and building from so
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('Free to use.Open to everyone.');
   for (const fact of ['MIT-based license.', 'No account.', 'No telemetry.', 'Bring your own agents.', 'Built in the open.']) await expect(section).toContainText(fact);
   const build = section.locator('pre');
-  for (const command of [`git clone ${repo}.git`, 'cd venky', 'npm ci', 'npm run desktop']) await expect(build).toContainText(command);
+  for (const command of [`git clone ${repo}.git`, 'cd venky-code', 'npm ci', 'npm run desktop']) await expect(build).toContainText(command);
   await expect(section.getByRole('link', { name: /Star on GitHub/ })).toHaveAttribute('href', repo);
   await expect(section.getByRole('link', { name: /Contribute/ })).toHaveAttribute('href', issues);
   await expect(section.getByRole('link', { name: /Read the license/ })).toHaveAttribute('href', '/license/');
@@ -436,7 +442,7 @@ test('server-rendered hero and feature copy remain visible without JavaScript', 
   await expect(page.locator('.download-content .button')).toHaveAttribute('href', releases);
   await expect(page.locator('#open-source pre')).toContainText('npm run desktop');
   await expect(page.locator('#download-distribution')).toBeVisible();
-  await expect(page.locator('#download-distribution')).toContainText('Signed and notarized by Apple');
+  await expect(page.locator('#download-distribution')).toContainText('ad-hoc signed / unsigned (not yet Apple notarized)');
   await expectPreviewDisclosures(page);
   await expectPrivacyDetails(page);
   await expectComparison(page);

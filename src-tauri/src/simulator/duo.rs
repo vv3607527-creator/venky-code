@@ -28,6 +28,11 @@ const HELPER: &str = include_str!("duo_helper.m");
 /// (Xcode 27.1, 10 open/close cycles each: jump 5/10, 0.1 s 0/10, 0.2 s 10/10 in 0.8 s,
 /// 0.8 s 10/10 in 1.65 s). The window animates the fold itself meanwhile.
 const SWEEP_SECONDS: &str = "0.2";
+/// On opening, give SpringBoard more samples as the hinge crosses the
+/// midpoint. A missed open otherwise costs two more helper launches.
+fn sweep_seconds(from: u32, to: u32) -> &'static str {
+    if from == 0 && to > 90 { "0.45" } else { SWEEP_SECONDS }
+}
 /// A close sent right after the last switch was lost (0/10 at once, 16/16 after 0.3 s).
 const SETTLE: Duration = Duration::from_millis(500);
 /// A lost move is retried after this: switches take about 0.8 s.
@@ -299,19 +304,44 @@ impl LatestWins {
     }
 }
 
+fn crosses_displays(from: Pose, to: Pose) -> bool {
+    display_for(from) != display_for(to)
+}
+
 /// Move the hinge from `from` to `to`, then wait until the matching display is active.
 /// Returns the displays as last read, so callers need not ask `devicectl` again, or
 /// `None` when `overtaken` says a newer fold is waiting, which then does the waiting.
 pub fn fold(udid: &str, from: Pose, to: Pose, overtaken: &dyn Fn() -> bool) -> Result<Option<Vec<Display>>, String> {
     let _hinge = HINGE.lock().unwrap_or_else(PoisonError::into_inner);
-    let sweep = |a: u32, b: u32| helper(udid, &["hinge-sweep".into(), a.to_string(), b.to_string(), SWEEP_SECONDS.into()]);
+    let sweep = |a: u32, b: u32| helper(udid, &["hinge-sweep".into(), a.to_string(), b.to_string(), sweep_seconds(a, b).into()]);
     let wanted = to != Pose::Closed;
     let last = SWITCHED.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(u, _)| u == udid).map(|(_, at)| *at);
     std::thread::sleep(last.map_or(Duration::ZERO, |at| SETTLE.saturating_sub(at.elapsed())));
-    sweep(from.degrees(), to.degrees())?;
-    let switched = match wait(udid, wanted, RETRY_AFTER, overtaken) {
+    // Start CoreDevice discovery while the simulator helper is still running.
+    // Only a confirmed *different* display can satisfy the early check. If
+    // the first sample is stale, continue polling within the same retry budget.
+    let (sample, remaining) = if crosses_displays(from, to) {
+        std::thread::scope(|scope| -> Result<_, String> {
+            let reader = scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(450));
+                displays_with_timeout(udid, RETRY_AFTER)
+            });
+            sweep(from.degrees(), to.degrees())?;
+            let swept = Instant::now();
+            let list = reader.join().map_err(|_| "Duo display reader stopped.".to_string())?.ok();
+            let confirmed = list.filter(|ds| active(ds).map(|d| d.inner) == Some(wanted));
+            Ok((confirmed, RETRY_AFTER.saturating_sub(swept.elapsed())))
+        })?
+    } else {
+        sweep(from.degrees(), to.degrees())?;
+        (None, RETRY_AFTER)
+    };
+    if overtaken() { return Ok(None); }
+    let switched = match sample.map(Some).or_else(|| wait(udid, wanted, remaining, overtaken)) {
         Some(done) => done,
         None => {
+            #[cfg(test)]
+            eprintln!("Duo recovery after {from:?} -> {to:?}");
             helper(udid, &["hinge".into(), MIDWAY.to_string()])?;
             std::thread::sleep(SETTLE * 2);
             sweep(MIDWAY, to.degrees())?;
@@ -408,6 +438,23 @@ mod tests {
         assert!(UNAVAILABLE.contains("Xcode 27.1") && UNAVAILABLE.contains("macOS 26.6"));
     }
     #[test]
+    fn only_initial_opening_changes_the_sweep() {
+        for pose in [Pose::Open, Pose::Book] {
+            assert_eq!(sweep_seconds(Pose::Closed.degrees(), pose.degrees()), "0.45");
+            assert_eq!(sweep_seconds(pose.degrees(), Pose::Closed.degrees()), SWEEP_SECONDS);
+            assert_eq!(sweep_seconds(MIDWAY, pose.degrees()), SWEEP_SECONDS);
+        }
+        assert_eq!(sweep_seconds(Pose::Book.degrees(), Pose::Open.degrees()), SWEEP_SECONDS);
+    }
+    #[test]
+    fn early_display_confirmation_requires_a_change_of_screen() {
+        assert!(crosses_displays(Pose::Closed, Pose::Book));
+        assert!(crosses_displays(Pose::Open, Pose::Closed));
+        assert!(!crosses_displays(Pose::Book, Pose::Open));
+        assert!(!crosses_displays(Pose::Closed, Pose::Closed));
+    }
+
+    #[test]
     fn poses_pick_their_display_and_the_device_wins_over_the_record() {
         assert_eq!(display_for(Pose::Closed), "primary");
         assert_eq!(display_for(Pose::Book), "primary-1");
@@ -501,6 +548,17 @@ mod tests {
         let args = build_args(Path::new("/c/h.m"), Path::new("/c/h.tmp"));
         assert_eq!(args.join(" "), "-sdk iphonesimulator clang -fobjc-arc -O2 -arch arm64 -mios-simulator-version-min=17.0 -framework Foundation -framework IOKit /c/h.m -o /c/h.tmp");
         assert!(HELPER.contains("Copyright (c) 2026 Karolina Samorek") && HELPER.contains("Permission is hereby granted") && HELPER.contains("hinge-sweep") && HELPER.contains("VENKY Code additions: `home`"));
+    }
+
+    /// Exercise the same compiler, signature and cache used by the live cases.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires a hosted Xcode runner with a simulator SDK"]
+    fn prepare_hosted_duo_helper() {
+        assert_eq!(std::env::var("RUNNER_ENVIRONMENT").as_deref(), Ok("github-hosted"));
+        let binary = helper_path().expect("build and sign the simulator helper before boot");
+        let output = PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap()).join("qa-duo-helper");
+        std::fs::copy(binary, output).expect("stage the same helper for touchscreen and Home probes");
     }
 
     /// Needs Xcode 27.1, AXe and a booted iPhone Duo: `cargo test -- --ignored live_duo_taps`

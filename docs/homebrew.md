@@ -22,13 +22,20 @@ brew install vv3607527-creator/homebrew-venky/venky          # Linux x86_64 or a
   (`depends_on :linux`); on macOS use the cask. AppImages may need FUSE 2 (`libfuse2`).
 
 The cask has no preflight or postflight scripts and does not remove the quarantine
-flag, so macOS shows its usual first-launch prompt for an unsigned app.
+flag, so macOS blocks unsigned/ad-hoc preview builds on first launch (**Open Anyway**
+does not always clear ad-hoc builds; run
+`xattr -dr com.apple.quarantine "/Applications/VENKY Code.app"` once, or wait for a
+Developer ID signed and notarized production release).
+
+Once published to npm, `npx venky-code` (**pending npm publication — not yet operational**)
+will offer an alternative terminal installer.
 
 ## How it stays current
 
-The tap updates itself, so releasing VENKY Code needs no change here and no secret in
-this repository. Its `.github/workflows/update.yml` runs every 3 hours and on demand
-(`workflow_dispatch`). It:
+The tap updates itself, so releasing VENKY Code requires no manual commit here. Its
+`.github/workflows/update.yml` runs every 3 hours, on demand (`workflow_dispatch`), and
+optionally on `repository_dispatch` (`venky-release`) when `HOMEBREW_TAP_TOKEN` is
+configured in `vv3607527-creator/venky-code`. It:
 
 1. reads the latest release tag of `vv3607527-creator/venky-code` with `gh api`
    (exiting cleanly if no release exists yet) and stops unless it matches

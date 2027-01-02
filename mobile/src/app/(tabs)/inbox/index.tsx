@@ -11,6 +11,7 @@ import { BotRow } from '../../../ui/BotRow.tsx';
 import { useStatus } from '../../../store/index.ts';
 import { Icon } from '../../../ui/Icon.tsx';
 import { InboxRow } from '../../../ui/InboxRow.tsx';
+import { READABLE_MAX_WIDTH } from '../../../ui/layout.ts';
 import { Menu, type MenuItem } from '../../../ui/Menu.tsx';
 import { NewThread } from '../../../ui/NewThread.tsx';
 import { useSplit } from '../../../ui/split.tsx';
@@ -23,7 +24,7 @@ const FOLDED: (Section | 'bots')[] = ['snoozed', 'settled'];
 
 type Item = { type: 'header'; section: Section | 'bots'; count: number; open?: boolean } | { type: 'row'; section: Section; row: Row; last: boolean } | { type: 'bot'; row: BotItem; last: boolean };
 
-/** On the iPhone Duo the sidebar is the inbox, so this route is the New thread pane. */
+/** In split view (iPhone Duo, iPadOS, large Android tablets) the sidebar is the inbox, so this route is the New thread pane. */
 export default function InboxRoute() {
   return useSplit() ? <NewThread /> : <Inbox />;
 }
@@ -100,7 +101,7 @@ function Inbox() {
         style={{ backgroundColor: backdrop.background }}
         // Automatic adds the tab bar's inset; the padding keeps the last row off the bar's glass.
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: 16 }}
+        contentContainerStyle={{ width: '100%', maxWidth: READABLE_MAX_WIDTH, alignSelf: 'center', paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: 16 }}
         data={items}
         keyExtractor={item => (item.type === 'header' ? `h/${item.section}` : item.type === 'bot' ? item.row.key : `${item.section}/${item.row.key}`)}
         renderItem={render}

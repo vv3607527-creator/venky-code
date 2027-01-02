@@ -106,7 +106,8 @@ Capabilities actually invoked during this session:
   `VENKY Code` / `venky` across source, tests, docs, website, scripts, workflows,
   mobile, packages and native config (554 files touched by the mechanical pass).
   - Display name: **VENKY Code**.
-  - npm package: `venky`; Rust crates: `venky` / `venky_lib`; Tauri product name
+  - npm package: `venky` (later renamed to `venky-code` in the `0.3.54` candidate PR;
+    pending npm publication); Rust crates: `venky` / `venky_lib`; Tauri product name
     `VENKY Code`, identifier `ai.venky.desktop`, window title `VENKY Code`, tray
     title `VENKY Code`.
   - App MCP server/tool namespace: `mcp__venky_architect__venky_*`;
@@ -116,7 +117,7 @@ Capabilities actually invoked during this session:
   - Env keys renamed consistently: `VENKYCODE_RELAY_URL`,
     `VENKYCODE_GITHUB_CLIENT_ID`, `EXPO_PUBLIC_VENKYCODE_*`, `VENKYCODE_*_PUBLIC_KEY`,
     `VENKYCODE_TEST_CHROME`, `VENKYCODE_SMOKE_*`, `VENKYCODE_DB_PATH`,
-    `EXPO_PUBLIC_VENKYCODE_DEMO`.
+    `EXPO_PUBLIC_VENKYCODE_DEMO` (removed in commit `ee645d7` along with mobile demo mode).
 - Fork attribution added: About screen fork row
   (`src/about-settings.ts`), README "Fork notice" section.
 - File renames: `mobile/src/store/pandacode-tools.ts` → `venky-tools.ts`,

@@ -1,0 +1,27 @@
+{
+  // VENKY Code Connect web companion gateway (served under /connect/).
+  // Deploy relay/ (venky-relay) first, then build this app with `node mobile/pwa/build.mjs`.
+  "name": "venky-connect",
+  "main": "gateway.mjs",
+  "compatibility_date": "2026-09-02",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  // Service binding to the Connect relay Worker (relay/wrangler.jsonc).
+  "services": [
+    { "binding": "RELAY", "service": "venky-relay" }
+  ],
+  "ratelimits": [
+    { "name": "LIMIT", "namespace_id": "2001", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // Required runtime configuration — set in Cloudflare dashboard / deploy workflow, never hardcode account IDs or secrets here:
+  //   ORIGIN            Exact HTTPS origin serving /connect/, e.g. "https://connect.example.com" (no trailing slash)
+  //   GITHUB_CLIENT_ID  GitHub OAuth App client ID with Device Flow enabled (same app as relay)
+  // Optional custom domain route:
+  //   "routes": [{ "pattern": "connect.example.com", "custom_domain": true }]
+  "vars": {},
+  "observability": { "enabled": true }
+}

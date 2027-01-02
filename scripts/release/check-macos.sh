@@ -39,12 +39,12 @@ if xcrun stapler validate "$app"; then ticket=yes; fi
 if spctl --assess --type execute -vv "$app"; then accepted=yes; fi
 echo "$EXPECTED_ARCH Developer ID=$developer stapled ticket=$ticket Gatekeeper=$accepted" | tee -a "$GITHUB_STEP_SUMMARY"
 if [[ $developer != yes || $ticket != yes || $accepted != yes ]]; then
-  if [[ ${ALLOW_UNSIGNED_MACOS:-false} == true ]]; then
+  if [[ ${ALLOW_UNSIGNED_MACOS:-false} == true || ${VENKY_ALLOW_UNSIGNED:-false} == true ]]; then
     echo "::warning::macOS $EXPECTED_ARCH is PREVIEW / UNSIGNED (ad-hoc). Developer ID signing and notarization have not passed."
-    echo "**PREVIEW / UNSIGNED (ad-hoc)** — macOS distribution checks did not pass (ALLOW_UNSIGNED_MACOS=true)." >> "$GITHUB_STEP_SUMMARY"
+    echo "**PREVIEW / UNSIGNED (ad-hoc)** — macOS distribution checks did not pass (preview mode enabled)." >> "$GITHUB_STEP_SUMMARY"
   else
     echo "::warning::macOS $EXPECTED_ARCH is TEST-ONLY. Distribution checks did not pass."
     echo "**TEST ONLY** — macOS distribution is blocked." >> "$GITHUB_STEP_SUMMARY"
-    [[ $PUBLISHING == false ]] || exit 1
+    [[ ${PUBLISHING:-true} == false ]] || exit 1
   fi
 fi

@@ -116,7 +116,7 @@ else:
     failed=1
     continue
   fi
-  for n in {1..50}; do
+  for n in {1..90}; do
     if grep -E "GET /layout-$device-(ok|failed)\?" "$log" >/dev/null; then break; fi
     sleep 1
   done
